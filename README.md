@@ -84,11 +84,16 @@ from the original photo's estimate; `python -m ml.robustness`). The same food sh
 | Phone turned 90° | 13% | **0%** | **0%** |
 | Camera further away (plate at 0.6× size) | 43% | 40% | **5%** |
 | Camera 1.5× closer (plate edges cut off) | 78% | 77% | 62% |
+| Photo saved as JPEG (quality 75) | 6% | 6% | 5% |
+| Lighting 20% darker | 2% | 1% | 6% |
 
 - **Phone orientation:** handled by design. The app averages the four turns, so a turned photo gives the
   same average by construction; the 0% is a check that this works, not a finding about the model.
 - **Camera height:** handled by the one-time calibration (`scripts/calibrate_camera.py`). It scales the
   photo so the site's standard plate looks the size plates do in the training photos.
+- **Compression and lighting:** a JPEG upload moves the estimate about 5%, well inside the model's
+  typical error. Darker lighting barely moves the model (1–2%), but the plate finder used by calibration
+  sees a darker plate as a slightly different size (6%), so calibrate under the canteen's normal lighting.
 - **Camera too close:** this still fails, because part of the plate is outside the photo. The setup guide
   and the calibration script both say to fit the whole plate in frame.
 

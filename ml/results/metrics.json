@@ -271,6 +271,14 @@
           "phone_turned_90": {
             "mean_change_pct": 12.83520121547816,
             "mae_g": 32.54452975969691
+          },
+          "jpeg_quality_75": {
+            "mean_change_pct": 5.542174234027111,
+            "mae_g": 31.165977039138312
+          },
+          "lighting_20pct_darker": {
+            "mean_change_pct": 1.7037858610433805,
+            "mae_g": 30.384339115733525
           }
         }
       },
@@ -288,6 +296,14 @@
           "phone_turned_90": {
             "mean_change_pct": 2.7861328680069547e-14,
             "mae_g": 27.78096617964319
+          },
+          "jpeg_quality_75": {
+            "mean_change_pct": 5.643619567090957,
+            "mae_g": 29.56661437494579
+          },
+          "lighting_20pct_darker": {
+            "mean_change_pct": 1.3215648964673294,
+            "mae_g": 27.742260921987395
           }
         }
       },
@@ -305,6 +321,14 @@
           "phone_turned_90": {
             "mean_change_pct": 2.7861328680069547e-14,
             "mae_g": 27.78096617964319
+          },
+          "jpeg_quality_75": {
+            "mean_change_pct": 5.0481478622865055,
+            "mae_g": 28.073852546808943
+          },
+          "lighting_20pct_darker": {
+            "mean_change_pct": 6.415746753248368,
+            "mae_g": 26.09382029681431
           }
         }
       }
