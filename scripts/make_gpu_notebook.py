@@ -24,7 +24,7 @@ def code(text: str) -> dict:
 
 
 INTRO = """
-# Plate Waste Tracker: GPU fine-tune
+# Platewise: GPU fine-tune
 
 Fine-tunes the DINOv2-small food-mass model on Nutrition5k overhead photos (Google Research, CC BY 4.0).
 Runs on **Kaggle** or **Google Colab** free GPUs; expect roughly 20–40 minutes in total.

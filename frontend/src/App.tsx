@@ -55,7 +55,7 @@ export default function App() {
     <div className="app">
       <header className="topbar">
         <a href="#/" className="logo" style={{ color: "inherit", textDecoration: "none" }}>
-          <Logo /> Plate Waste Tracker
+          <Logo /> Platewise
         </a>
         <nav className="nav" aria-label="Main">
           {PAGES.map((p) => (

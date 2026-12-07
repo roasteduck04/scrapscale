@@ -43,7 +43,7 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
     settings.upload_dir.mkdir(parents=True, exist_ok=True)
     conn = db.connect(settings.db_path)
 
-    app = FastAPI(title="Plate Waste Tracker")
+    app = FastAPI(title="Platewise")
     app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["*"], allow_headers=["*"])
     app.mount("/uploads", StaticFiles(directory=settings.upload_dir), name="uploads")
 

@@ -1,4 +1,4 @@
-# Plate Waste Tracker
+# Platewise
 
 Photograph returned trays at a canteen, estimate how much food was left on each plate, and show canteen
 operators which dishes and portion sizes create the most waste, so they can cut it at the source.
