@@ -30,3 +30,4 @@ Thumbs.db
 
 # The shipped models are small enough to commit
 !models/*.pt
+!models/*.npz

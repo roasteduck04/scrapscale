@@ -47,8 +47,8 @@ def test_shipped_model_loads_and_predicts():
     from ml.predict import MassEstimator
 
     model_dir = REPO / "models"
-    if not MassEstimator.available(model_dir):
-        pytest.skip("no model in models/")
+    # Fail, not skip: a missing model means the repo or image would ship without one.
+    assert MassEstimator.available(model_dir), "no model in models/ (is it committed?)"
     est = MassEstimator(model_dir)
     grams = est.grams(plate_photo())
     assert np.isfinite(grams) and 0 <= grams < 1500
