@@ -99,7 +99,10 @@ def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = Non
     for d in days_list:
         d["waste_share"] = d["waste_g"] / d["served_g"] if d["served_g"] else 0.0
 
-    advice = suggestions(by_dish, days)
+    has_small = {r[0] for r in conn.execute(
+        "SELECT menu_item_id FROM portion_changes WHERE kind = 'small_option'")}
+    advice = [a for a in suggestions(by_dish, days)
+              if not (a["kind"] == "small_option" and a["menu_item_id"] in has_small)]
     # one saving per dish (a cut and a small serving for the same dish overlap)
     per_dish_saving: dict[int, float] = {}
     for a in advice:
@@ -128,7 +131,7 @@ def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = Non
         "by_dish": by_dish,
         "daily": days_list,
         "suggestions": advice,
-        "portion_changes": portion_change_impact(conn),
+        "portion_changes": portion_change_impact(conn, now=now),
         "methods": methods,
     }
 
@@ -210,7 +213,7 @@ def _days_at_portion(d: dict, days: int) -> float:
     return max(1.0, days * d["current_trays"] / d["trays"]) if d["trays"] else float(days)
 
 
-def portion_change_impact(conn: sqlite3.Connection, days: int = 14) -> list[dict]:
+def portion_change_impact(conn: sqlite3.Connection, days: int = 14, now: datetime | None = None) -> list[dict]:
     """Avoidable waste per tray in the `days` before vs after each portion change.
 
     Also reports the same for dishes whose portion did not change over those weeks (the comparison
@@ -240,8 +243,13 @@ def portion_change_impact(conn: sqlite3.Connection, days: int = 14) -> list[dict
         # A small serving added alongside: judge the dish as a whole (standard + small servings).
         ids = tuple(i for i in (c["menu_item_id"], c["new_item_id"]) if i is not None)
         dish = f"t.menu_item_id IN ({','.join('?' * len(ids))})"
-        before, n_before = avg(dish, ids, lo, at)
-        after, n_after = avg(dish, ids, at, hi)
+        if c["kind"] == "portion":
+            # compare servings at the old size with servings at the new size, nothing in between
+            before, n_before = avg(dish + " AND t.portion_g = ?", (*ids, c["old_g"]), lo, at)
+            after, n_after = avg(dish + " AND t.portion_g = ?", (*ids, c["new_g"]), at, hi)
+        else:
+            before, n_before = avg(dish, ids, lo, at)
+            after, n_after = avg(dish, ids, at, hi)
         # comparison group: dishes with no portion change inside the same four weeks
         changed = sorted({i for i, when in all_changes if lo <= when < hi})
         marks = ",".join("?" * len(changed))
@@ -255,6 +263,8 @@ def portion_change_impact(conn: sqlite3.Connection, days: int = 14) -> list[dict
             "old_g": c["old_g"], "new_g": c["new_g"], "kind": c["kind"],
             "before_avg_waste_g": before, "after_avg_waste_g": after,
             "trays_before": n_before, "trays_after": n_after,
+            # whole days of "after" so far: the dashboard waits for a few before showing a verdict
+            "days_after": max(0.0, ((now or datetime.now()) - at).total_seconds() / 86400),
             "comparison_before_avg_waste_g": ctrl_before, "comparison_after_avg_waste_g": ctrl_after,
             "net_change_share": net,
         })

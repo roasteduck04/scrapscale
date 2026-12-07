@@ -9,8 +9,8 @@ the same grams, so we report the mean relative change from the original predicti
 under each change, for three set-ups:
   - single view:      one prediction, no calibration
   - rotation average: average of the four quarter turns
-  - + calibration:    also the one-time site calibration (scripts/calibrate_camera.py), computed from
-                      the median plate size seen by that "camera" - the way a canteen would set it up
+  - + calibration:    also the one-time site calibration (scripts/calibrate_camera.py): the median
+                      plate size seen by that "camera" against the fixed training reference
 Results merge into ml/results/metrics.json under "robustness".
 """
 
@@ -84,8 +84,11 @@ def evaluate(model_dir: str, rows: list[dict]) -> dict:
         for name, fn in VARIANTS.items():
             shot = [fn(im) for im in images]
             if calibrate:
-                # the site calibrates once, from how big plates look to this camera
-                est.camera_zoom = camera_zoom(shot) / camera_zoom(images)
+                # The site calibrates once, as scripts/calibrate_camera.py does: how big plates look to
+                # this camera against the fixed training reference (REFERENCE_PLATE_FRACTION), with no
+                # knowledge of the original photos. (Here from the median plate in these photos; a site
+                # uses its own empty plate, which can be noisier.)
+                est.camera_zoom = camera_zoom(shot)
             pred = np.array([est.grams(im) for im in shot])
             est.camera_zoom = 1.0
             change = np.abs(pred - base) / np.maximum(base, 1)

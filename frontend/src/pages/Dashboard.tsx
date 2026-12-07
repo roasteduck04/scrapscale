@@ -357,15 +357,27 @@ function PartAdvice({ m }: { m: NonNullable<Suggestion["mostly_left"]> }) {
   );
 }
 
+// Wait this long after a change before judging it: day-to-day noise is larger than a week's effect.
+const MIN_DAYS_AFTER = 3;
+
 function Impact({ stats }: { stats: Stats }) {
-  const done = stats.portion_changes.filter((c) => c.before_avg_waste_g != null && c.after_avg_waste_g != null && c.trays_after >= 5);
-  if (done.length === 0) return null;
+  const ready = (c: Stats["portion_changes"][number]) =>
+    c.before_avg_waste_g != null && c.after_avg_waste_g != null && c.trays_after >= 5 && (c.days_after ?? 0) >= MIN_DAYS_AFTER;
+  const done = stats.portion_changes.filter(ready);
+  const waiting = stats.portion_changes.filter((c) => !ready(c));
+  if (stats.portion_changes.length === 0) return null;
   return (
     <div className="card">
       <h2>Did it work?</h2>
       <p className="card-sub">
         Waste per tray in the two weeks before and after each change, against dishes that didn't change
       </p>
+      {waiting.map((c) => (
+        <p key={"w" + c.changed_at + c.menu_item_id} className="why">
+          {c.name}: {c.kind === "small_option" ? `small serving added` : `${c.old_g} g → ${c.new_g} g`} on{" "}
+          {fmt.date(c.changed_at)}. The check appears after {MIN_DAYS_AFTER} days and at least 5 trays.
+        </p>
+      ))}
       {done.map((c) => {
         const before = c.before_avg_waste_g!, after = c.after_avg_waste_g!;
         const change = (after - before) / before;

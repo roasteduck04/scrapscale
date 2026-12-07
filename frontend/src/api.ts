@@ -69,6 +69,7 @@ export type PortionChange = {
   after_avg_waste_g: number | null;
   trays_before: number;
   trays_after: number;
+  days_after?: number;
   comparison_before_avg_waste_g: number | null;
   comparison_after_avg_waste_g: number | null;
   net_change_share: number | null;

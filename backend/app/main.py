@@ -111,6 +111,8 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
         try:
             with write_lock:
                 parent = None
+                if item.inedible_g >= item.portion_g:
+                    raise HTTPException(422, "bones and shells must weigh less than the serving")
                 if item.small_of is not None:
                     parent = conn.execute("SELECT * FROM menu_items WHERE id = ?", (item.small_of,)).fetchone()
                     if parent is None:
@@ -196,7 +198,7 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (datetime.now().isoformat(timespec="seconds"), result.menu_item_id, name, result.leftover_g,
                  result.portion_g, result.method, result.dish_method, result.llm_leftover_g, result.notes,
-                 None if result.leftover_g <= 0 else mostly_left, bones))
+                 None if result.leftover_g - bones <= 0 else mostly_left, bones))
             conn.commit()
         return tray(cur.lastrowid)
 
@@ -225,10 +227,12 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
     def mark_clean(tray_id: int):
         """Staff confirm a just-scanned plate was actually clean: record zero instead of the estimate."""
         with write_lock:
-            row = conn.execute("SELECT created_at FROM trays WHERE id = ? AND method != 'simulated'",
+            row = conn.execute("SELECT created_at, leftover_g, notes FROM trays WHERE id = ? AND method != 'simulated'",
                                (tray_id,)).fetchone()
             if row is None:
                 raise HTTPException(404, "no such tray")
+            if row["leftover_g"] == 0:
+                return tray(tray_id)  # already clean
             if datetime.now() - datetime.fromisoformat(row["created_at"]) > timedelta(minutes=CLEAN_WINDOW_MIN):
                 raise HTTPException(409, f"only a tray scanned in the last {CLEAN_WINDOW_MIN} minutes can be "
                                          "marked clean; delete it from the Tray log instead")

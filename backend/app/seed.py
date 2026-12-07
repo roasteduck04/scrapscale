@@ -40,7 +40,7 @@ PROFILE = {
     "Laksa": (0.7, 0.14),
     "Char kway teow": (0.7, 0.09),
     "Mala xiang guo": (1.1, 0.08),
-    "Chicken chop with fries": (0.9, 0.24),
+    "Chicken chop with fries": (0.9, 0.26),
     "Yong tau foo": (0.8, 0.07),
 }
 # Simulation only: what is mostly left on a plate of each dish, when staff tag it (they tap a tag on
@@ -75,12 +75,15 @@ def simulate(conn, days: int, seed: int = 7, end: datetime | None = None):
     items = {r["name"]: r for r in conn.execute("SELECT * FROM menu_items")}
     names = [n for n in PROFILE if n in items]
     weights = [PROFILE[n][0] for n in names]
-    end = (end or datetime.now()).replace(hour=0, minute=0, second=0, microsecond=0)
-    start = end - timedelta(days=days - 1)
+    # history runs up to now: trays later today would sit in the future and look like real "after" data
+    cutoff = end or datetime.now()
+    end = cutoff.replace(hour=0, minute=0, second=0, microsecond=0)
+    # `days` full days before today, plus today up to now, so any 28-day view is full at any hour
+    start = end - timedelta(days=days)
     change_at = start + timedelta(days=CHANGE_DAY - 1, hours=6)
 
     rows = []
-    for day in range(days):
+    for day in range(days + 1):
         date = start + timedelta(days=day)
         weekend = date.weekday() >= 5
         n = int(rng.gauss(60 if weekend else 160, 12))
@@ -109,6 +112,8 @@ def simulate(conn, days: int, seed: int = 7, end: datetime | None = None):
             if left - item["inedible_g"] > 20 and rng.random() < TAG_RATE:
                 mix = LEFT_MIX[name]
                 tag = rng.choices(list(mix), list(mix.values()))[0]
+            if ts > cutoff:
+                continue  # drawn anyway, so the random stream (and the demo numbers) stay the same
             rows.append((ts.isoformat(timespec="seconds"), item["id"], None, round(left, 1), portion, "simulated",
                          "simulated", None, "simulated demo data", tag, item["inedible_g"]))
     conn.executemany(

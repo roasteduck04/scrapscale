@@ -334,3 +334,54 @@ def test_adding_a_small_serving_is_tracked_like_a_portion_change(make_client):
     assert r.status_code == 201
     (change,) = c.get("/api/stats").json()["portion_changes"]
     assert change["kind"] == "small_option" and change["old_g"] == 380 and change["new_g"] == 260
+
+
+def test_simulated_history_never_runs_into_the_future(make_client):
+    c = make_client()
+    conn = c.app.state.conn
+    now = datetime(2026, 12, 8, 3, 45)
+    seed.simulate(conn, days=7, end=now)
+    latest = conn.execute("SELECT MAX(created_at) FROM trays").fetchone()[0]
+    assert datetime.fromisoformat(latest) <= now
+
+
+def test_a_change_is_judged_only_after_a_few_days_at_the_new_size(make_client):
+    c = make_client()
+    conn = c.app.state.conn
+    seed.simulate(conn, days=28)
+    dish = chicken_rice_id(c)
+    c.patch(f"/api/menu/{dish}", json={"portion_g": 300})
+    latest = c.get("/api/stats").json()["portion_changes"][-1]
+    # just applied: no trays at the new size yet, and no days of "after"
+    assert latest["new_g"] == 300 and latest["trays_after"] == 0 and latest["days_after"] < 0.01
+
+
+def test_small_serving_suggestion_disappears_once_added(make_client):
+    c = make_client()
+    seed.simulate(c.app.state.conn, days=28)
+    small = [s for s in c.get("/api/stats").json()["suggestions"] if s["kind"] == "small_option"]
+    assert small, "the demo data should suggest a small serving"
+    s = small[0]
+    assert c.post("/api/menu", json={"name": s["name"] + " (small)", "portion_g": s["suggested_portion_g"],
+                                     "small_of": s["menu_item_id"]}).status_code == 201
+    after = c.get("/api/stats").json()["suggestions"]
+    assert not any(x["kind"] == "small_option" and x["menu_item_id"] == s["menu_item_id"] for x in after)
+
+
+def test_new_dish_bones_must_weigh_less_than_the_serving(make_client):
+    c = make_client()
+    assert c.post("/api/menu", json={"name": "Odd", "portion_g": 5, "inedible_g": 900}).status_code == 422
+
+
+def test_marking_clean_twice_is_harmless(make_client):
+    c = make_client(mass=FakeMass(70.0), empty_plate_g=60.0)
+    t = post_tray(c, menu_item_id=chicken_rice_id(c)).json()
+    c.post(f"/api/trays/{t['id']}/clean")
+    again = c.post(f"/api/trays/{t['id']}/clean").json()
+    assert again["notes"].count("marked clean") == 1
+
+
+def test_mostly_left_tag_dropped_when_only_bones_are_left(make_client):
+    c = make_client(mass=FakeMass(10.0))  # chicken rice has 15 g of bones
+    t = post_tray(c, menu_item_id=chicken_rice_id(c), mostly_left="meat").json()
+    assert t["waste_g"] == 0 and t["mostly_left"] is None
