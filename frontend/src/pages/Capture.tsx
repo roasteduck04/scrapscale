@@ -44,7 +44,7 @@ export default function Capture({ health }: { health: Health | null }) {
     setError(null);
   }
 
-  async function submit() {
+  async function submit(clean = false) {
     if (!file) return;
     setBusy(true);
     setError(null);
@@ -52,7 +52,9 @@ export default function Capture({ health }: { health: Health | null }) {
       const photo = await downscale(file);
       const tray = await api.addTray(photo, {
         menuItemId: dishId ? Number(dishId) : undefined,
-        leftoverFraction: amountByHand ? fraction : undefined,
+        // A clean plate is recorded as exactly zero: the photo model always sees a little "food"
+        // (sauce, crumbs, the plate pattern), which would otherwise add false waste.
+        leftoverFraction: clean ? 0 : amountByHand ? fraction : undefined,
       });
       setResult(tray);
     } catch (e) {
@@ -129,9 +131,15 @@ export default function Capture({ health }: { health: Health | null }) {
 
           {error && <div className="banner error" role="alert">{error}</div>}
 
-          <button className="btn primary" disabled={!ready || busy} onClick={submit}>
-            {busy ? "Analysing…" : "Analyse tray"}
-          </button>
+          <div className="btn-row">
+            <button className="btn primary" disabled={!ready || busy} onClick={() => submit()}>
+              {busy ? "Analysing…" : "Analyse tray"}
+            </button>
+            <button className="btn" disabled={!file || !(dishId || canDetectDish) || busy} onClick={() => submit(true)}
+              title="Nothing edible left: record zero waste">
+              Clean plate
+            </button>
+          </div>
         </div>
       )}
     </div>
@@ -151,7 +159,11 @@ function Result({ tray, onNext }: { tray: Tray; onNext: () => void }) {
       <div className="dish">{tray.name}</div>
       <div>
         <div style={{ fontSize: 30, fontWeight: 650 }}>
-          {fmt.g(tray.waste_g)} g <span style={{ fontSize: 16, color: "var(--ink-2)", fontWeight: 500 }}>left uneaten</span>
+          {fmt.g(tray.waste_g)} g{" "}
+          {tray.uncertainty_g != null && (
+            <span style={{ fontSize: 18, color: "var(--ink-2)", fontWeight: 500 }}>± {fmt.g(tray.uncertainty_g)} g </span>
+          )}
+          <span style={{ fontSize: 16, color: "var(--ink-2)", fontWeight: 500 }}>left uneaten</span>
         </div>
         <div className="meter" aria-hidden="true"><div style={{ width: `${share * 100}%` }} /></div>
         <div style={{ color: "var(--ink-2)", fontSize: 14 }}>
@@ -163,6 +175,12 @@ function Result({ tray, onNext }: { tray: Tray; onNext: () => void }) {
         <span className="pill">Dish: {tray.dish_method === "vision_llm" ? "Vision AI" : "Chosen by hand"}</span>
         {tray.llm_leftover_g != null && <span className="pill">Vision AI estimate: {fmt.g(tray.llm_leftover_g)} g</span>}
       </div>
+      {tray.uncertainty_g != null && (
+        <p style={{ margin: 0, color: "var(--ink-2)", fontSize: 13 }}>
+          ± is the model's typical error for this amount on held-out test plates. Per-dish totals over many
+          trays are much tighter than one plate.
+        </p>
+      )}
       {tray.notes && <p style={{ margin: 0, color: "var(--ink-2)" }}>{tray.notes}</p>}
       <button className="btn primary" onClick={onNext}>Scan the next tray</button>
     </div>

@@ -183,6 +183,9 @@ input.inline { width: 84px; padding: 5px 8px; border: 1px solid var(--line); bor
   main { padding: 16px; }
   .topbar { padding: 10px 16px; gap: 12px; flex-wrap: wrap; }
   .status-dots { display: none; }
+  /* every page link stays visible on a phone: the nav gets its own row and wraps */
+  .nav { width: 100%; flex-wrap: wrap; overflow: visible; gap: 2px; }
+  .nav a { padding: 6px 10px; font-size: 14px; }
   .cols-2 { grid-template-columns: 1fr; }
   .tile .value { font-size: 24px; }
   .tile.hero .value { font-size: 44px; }
@@ -191,3 +194,5 @@ input.inline { width: 84px; padding: 5px 8px; border: 1px solid var(--line); bor
 }
 .why { color: var(--ink-2); font-size: 14px; }
 .fine { color: var(--ink-2); font-size: 13px; }
+.btn-row { display: flex; gap: 8px; }
+.btn-row .btn.primary { flex: 1; }

@@ -165,6 +165,10 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
         out["waste_g"] = max(0.0, out["leftover_g"] - out["inedible_g"])
         out["waste_share"] = out["waste_g"] / out["portion_g"] if out["portion_g"] else 0.0
         out["photo_url"] = f"/uploads/{out['photo']}" if out["photo"] else None
+        out["uncertainty_g"] = None
+        if out["method"] == "model":
+            mass = state["mass_model"]
+            out["uncertainty_g"] = estimators.typical_error_g(out["leftover_g"], getattr(mass, "name", None))
         return out
 
     @app.get("/api/trays")

@@ -217,3 +217,11 @@ def test_tray_list_limit_is_clamped(make_client):
         post_tray(c, menu_item_id=dish)
     assert len(c.get("/api/trays?limit=-1").json()) == 1
     assert len(c.get("/api/trays?limit=2").json()) == 2
+
+
+def test_model_estimates_carry_a_typical_error(make_client):
+    c = make_client(mass=FakeMass(60.0))
+    tray = post_tray(c, menu_item_id=chicken_rice_id(c)).json()
+    assert tray["method"] == "model" and tray["uncertainty_g"] > 0
+    manual = post_tray(c, menu_item_id=chicken_rice_id(c), leftover_fraction=0).json()
+    assert manual["uncertainty_g"] is None and manual["waste_g"] == 0

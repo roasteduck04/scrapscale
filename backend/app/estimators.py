@@ -10,9 +10,12 @@ If neither can answer, the caller must supply the dish and/or leftover share by 
 from __future__ import annotations
 
 import base64
+import functools
 import io
+import json
 import logging
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Literal
 
 from PIL import Image, ImageOps
@@ -57,6 +60,37 @@ def load_photo(data: bytes) -> Image.Image:
 
 
 # ---------------------------------------------------------------- our model
+
+METRICS = Path(__file__).resolve().parents[2] / "ml" / "results" / "metrics.json"
+
+
+@functools.lru_cache(maxsize=4)
+def _error_buckets(fine_tuned: bool) -> list[tuple[float, float, float]]:
+    """(low g, high g, mean abs error g) per plate-size bucket for the model the app is running."""
+    try:
+        m = json.loads(METRICS.read_text())
+    except (OSError, ValueError):
+        return []
+    if fine_tuned and m.get("finetuned", {}).get("test_by_size"):
+        rows = m["finetuned"]["test_by_size"]
+    elif m.get("deployed_inference", {}).get("test_by_size"):
+        rows = m["deployed_inference"]["test_by_size"]
+    else:
+        rows = m.get("results", {}).get(m.get("best_on_val", ""), {}).get("test_by_size", [])
+    out = []
+    for r in rows:
+        lo, _, hi = r["grams"].partition("-")
+        out.append((float(lo), float(hi) if hi else float("inf"), float(r["mae_g"])))
+    return out
+
+
+def typical_error_g(grams: float, model_name: str | None) -> float | None:
+    """The model's mean absolute error on held-out test plates of about this weight."""
+    for lo, hi, mae in _error_buckets("fine-tuned" in (model_name or "")):
+        if lo <= grams < hi:
+            return mae
+    return None
+
 
 class MassModel:
     _instance = None

@@ -17,6 +17,7 @@ export type Tray = {
   dish_method: string;
   llm_leftover_g: number | null;
   notes: string;
+  uncertainty_g?: number | null;
 };
 
 export type DishStat = {
