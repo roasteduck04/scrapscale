@@ -115,6 +115,10 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
             row = conn.execute("SELECT * FROM menu_items WHERE id = ?", (item_id,)).fetchone()
             if row is None:
                 raise HTTPException(404, "no such dish")
+            portion = patch.portion_g if patch.portion_g is not None else row["portion_g"]
+            bones = patch.inedible_g if patch.inedible_g is not None else row["inedible_g"]
+            if bones >= portion:
+                raise HTTPException(422, "bones and shells must weigh less than the serving")
             if patch.portion_g is not None and patch.portion_g != row["portion_g"]:
                 conn.execute("INSERT INTO portion_changes (menu_item_id, changed_at, old_g, new_g) VALUES (?, ?, ?, ?)",
                              (item_id, datetime.now().isoformat(timespec="seconds"), row["portion_g"], patch.portion_g))

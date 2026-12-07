@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install (CPU torch)
+        run: |
+          pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements.txt
+      # The slow test also runs the shipped model end to end (downloads DINOv2-small, ~88 MB).
+      - name: Backend and model tests
+        run: python -m pytest -q
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Build the web app
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the deploy image
+        run: docker build -t platewise .
+      - name: Start it and check health
+        run: |
+          docker run -d -p 7860:7860 --name platewise platewise
+          for i in $(seq 1 60); do
+            if curl -fsS localhost:7860/api/health; then exit 0; fi
+            sleep 2
+          done
+          docker logs platewise
+          exit 1

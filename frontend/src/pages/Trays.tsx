@@ -46,7 +46,7 @@ export default function Trays() {
                 <div style={{ fontWeight: 650 }}>{fmt.g(t.waste_g)} g</div>
                 <div style={{ color: "var(--ink-2)", fontSize: 13 }}>{fmt.pct(t.waste_share)} of serving</div>
               </div>
-              <button className="btn small hide-sm" onClick={() => remove(t)} aria-label={`Delete ${t.name} tray`}>
+              <button className="btn small" onClick={() => remove(t)} aria-label={`Delete ${t.name} tray`}>
                 Delete
               </button>
             </div>

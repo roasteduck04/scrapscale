@@ -4,6 +4,7 @@ import { api, type MenuItem } from "../api";
 export default function Menu() {
   const [menu, setMenu] = useState<MenuItem[]>([]);
   const [drafts, setDrafts] = useState<Record<number, string>>({});
+  const [inedible, setInedible] = useState<Record<number, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const [form, setForm] = useState({ name: "", stall: "", portion_g: "", inedible_g: "0" });
@@ -12,14 +13,29 @@ export default function Menu() {
     api.menu().then(setMenu).catch((e) => setError(e.message));
   }, []);
 
-  async function savePortion(m: MenuItem) {
-    const value = Number(drafts[m.id]);
-    if (!value || value === m.portion_g) return;
+  const changed = (m: MenuItem) =>
+    (drafts[m.id] != null && Number(drafts[m.id]) !== m.portion_g) ||
+    (inedible[m.id] != null && Number(inedible[m.id]) !== m.inedible_g);
+
+  async function save(m: MenuItem) {
+    const portion = drafts[m.id] != null ? Number(drafts[m.id]) : m.portion_g;
+    const bones = inedible[m.id] != null ? Number(inedible[m.id]) : m.inedible_g;
+    if (!portion || portion < 1 || bones < 0 || bones >= portion) {
+      setError(`${m.name}: the serving must be at least 1 g and more than the bones and shells.`);
+      return;
+    }
+    const patch: { portion_g?: number; inedible_g?: number } = {};
+    if (portion !== m.portion_g) patch.portion_g = portion;
+    if (bones !== m.inedible_g) patch.inedible_g = bones;
+    if (!Object.keys(patch).length) return;
     try {
-      const updated = await api.updateMenu(m.id, { portion_g: value });
+      const updated = await api.updateMenu(m.id, patch);
       setMenu((ms) => ms.map((x) => (x.id === m.id ? updated : x)));
       setDrafts(({ [m.id]: _, ...rest }) => rest);
-      setSaved(`${m.name}: serving changed to ${value} g. The dashboard will compare waste before and after.`);
+      setInedible(({ [m.id]: _, ...rest }) => rest);
+      setSaved(patch.portion_g != null
+        ? `${m.name}: serving changed to ${portion} g. The dashboard will compare waste before and after.`
+        : `${m.name}: bones and shells set to ${bones} g.`);
       setError(null);
     } catch (e) {
       setError((e as Error).message);
@@ -68,10 +84,16 @@ export default function Menu() {
                     onChange={(e) => setDrafts((d) => ({ ...d, [m.id]: e.target.value }))}
                   />
                 </td>
-                <td className="num">{m.inedible_g}</td>
                 <td className="num">
-                  {drafts[m.id] != null && Number(drafts[m.id]) !== m.portion_g && (
-                    <button className="btn small primary" onClick={() => savePortion(m)}>Save</button>
+                  <input
+                    className="inline" type="number" min={0} aria-label={`${m.name} bones and shells in grams`}
+                    value={inedible[m.id] ?? String(m.inedible_g)}
+                    onChange={(e) => setInedible((d) => ({ ...d, [m.id]: e.target.value }))}
+                  />
+                </td>
+                <td className="num">
+                  {changed(m) && (
+                    <button className="btn small primary" onClick={() => save(m)}>Save</button>
                   )}
                 </td>
               </tr>

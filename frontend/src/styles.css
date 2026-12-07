@@ -190,7 +190,10 @@ input.inline { width: 84px; padding: 5px 8px; border: 1px solid var(--line); bor
   .tile .value { font-size: 24px; }
   .tile.hero .value { font-size: 44px; }
   .tray-row { grid-template-columns: 56px 1fr auto; }
+  .tray-row > .btn { grid-column: 2 / -1; justify-self: end; }
   .hide-sm { display: none; }
+  input.inline { width: 62px; padding: 5px 6px; }
+  td, th { padding-left: 4px; padding-right: 4px; }
 }
 .why { color: var(--ink-2); font-size: 14px; }
 .fine { color: var(--ink-2); font-size: 13px; }

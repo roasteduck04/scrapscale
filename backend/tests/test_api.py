@@ -122,6 +122,15 @@ def test_portion_change_is_logged(make_client):
     assert c.post("/api/menu", json={"name": "Chicken rice", "portion_g": 300}).status_code == 409
 
 
+def test_bones_can_be_edited_but_not_exceed_the_serving(make_client):
+    c = make_client()
+    cid = chicken_rice_id(c)
+    assert c.patch(f"/api/menu/{cid}", json={"inedible_g": 25}).json()["inedible_g"] == 25
+    assert c.patch(f"/api/menu/{cid}", json={"inedible_g": 400}).status_code == 422
+    assert c.patch(f"/api/menu/{cid}", json={"portion_g": 20}).status_code == 422
+    assert c.get("/api/stats").json()["portion_changes"] == []
+
+
 def test_simulated_trays_hidden_from_log_by_default(make_client):
     c = make_client()
     seed.simulate(c.app.state.conn, days=3, end=datetime(2026, 12, 1))
