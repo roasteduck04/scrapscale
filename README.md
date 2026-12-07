@@ -61,10 +61,20 @@ port 5173; on the same Wi-Fi a phone can open the capture page at the machine's 
 Optional:
 - **Vision model:** `ant auth login` (or set `ANTHROPIC_API_KEY`). It then identifies the dish and gives a
   comparison estimate. Set `PLATE_VISION_LLM=off` to disable it.
-- **Our model:** train it (below); the backend loads `data/models/` automatically on start.
-Without either, staff pick the dish and enter the amount by hand.
+- **Our model:** a small trained model ships in `models/` and loads automatically. Models you train
+  yourself (below) go to `data/models/` and take priority.
+Without a vision model, staff pick the dish from the menu.
 
 Simulated trays are stored with `method = 'simulated'` and the dashboard labels them as demo data.
+
+## Deploy
+The `Dockerfile` builds the web app and serves everything from one container on `$PORT` (default 7860),
+with CPU-only PyTorch. It seeds the menu and labelled demo history on start. Works on Hugging Face Spaces
+(Docker SDK), Render or Fly.io; add `ANTHROPIC_API_KEY` as a secret to turn on dish detection.
+```
+docker build -t platewise . && docker run -p 7860:7860 platewise
+```
+A canteen needs only one old phone or tablet on a stand above the tray return, opening the capture page.
 
 ## Train the model
 ```

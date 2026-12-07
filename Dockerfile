@@ -1,0 +1,26 @@
+# Platewise: one container serving the API and the built web app.
+# Works on Hugging Face Spaces (Docker), Render, Fly.io or any Docker host.
+FROM node:22-slim AS web
+WORKDIR /web
+COPY frontend/package*.json ./
+RUN npm ci
+COPY frontend/ ./
+RUN npm run build
+
+FROM python:3.12-slim
+WORKDIR /app
+ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 HF_HOME=/app/.hf PORT=7860
+# CPU-only PyTorch keeps the image small; inference on one photo takes well under a second.
+RUN pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+COPY requirements.txt ./
+RUN pip install -r requirements.txt
+# Bake the DINOv2 backbone into the image so the first scan isn't slow.
+RUN python -c "from transformers import AutoModel, AutoImageProcessor as P; m='facebook/dinov2-small'; AutoModel.from_pretrained(m); P.from_pretrained(m)"
+COPY backend/ backend/
+COPY ml/ ml/
+COPY models/ models/
+COPY --from=web /web/dist frontend/dist
+RUN chmod -R a+rwX /app
+EXPOSE 7860
+# On start: Singapore menu + labelled simulated history ending today (skipped if already there), then serve.
+CMD ["sh", "-c", "python -m backend.app.seed --simulate && uvicorn backend.app.main:app --host 0.0.0.0 --port ${PORT}"]

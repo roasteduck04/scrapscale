@@ -7,6 +7,14 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 
 
+def _default_model_dir() -> Path:
+    """Locally trained models in data/models win; else the small model committed in models/."""
+    local = REPO / "data" / "models"
+    if any((local / f).exists() for f in ("mass_finetuned.pt", "mass_head.joblib")):
+        return local
+    return REPO / "models"
+
+
 def _flag(name: str, default: str) -> str:
     return os.environ.get(name, default).strip().lower()
 
@@ -15,7 +23,7 @@ def _flag(name: str, default: str) -> str:
 class Settings:
     db_path: Path = field(default_factory=lambda: Path(os.environ.get("PLATE_DB", REPO / "data" / "app.db")))
     upload_dir: Path = field(default_factory=lambda: Path(os.environ.get("PLATE_UPLOADS", REPO / "data" / "uploads")))
-    model_dir: Path = field(default_factory=lambda: Path(os.environ.get("PLATE_MODEL_DIR", REPO / "data" / "models")))
+    model_dir: Path = field(default_factory=lambda: Path(os.environ.get("PLATE_MODEL_DIR", _default_model_dir())))
     # Vision LLM for dish identification and as the comparison baseline.
     # "auto": on when ANTHROPIC_API_KEY is set; "on": always try; "off": never.
     vision_llm: str = field(default_factory=lambda: _flag("PLATE_VISION_LLM", "auto"))
