@@ -43,6 +43,21 @@ PROFILE = {
     "Chicken chop with fries": (0.9, 0.24),
     "Yong tau foo": (0.8, 0.07),
 }
+# Simulation only: what is mostly left on a plate of each dish, when staff tag it (they tap a tag on
+# TAG_RATE of plates with real leftovers).
+LEFT_MIX = {
+    "Chicken rice": {"rice": 0.7, "meat": 0.1, "vegetables": 0.1, "sides": 0.1},
+    "Economy rice (2 veg 1 meat)": {"rice": 0.55, "vegetables": 0.3, "meat": 0.1, "sides": 0.05},
+    "Nasi lemak": {"rice": 0.6, "sides": 0.25, "meat": 0.1, "vegetables": 0.05},
+    "Fried rice": {"rice": 0.8, "sides": 0.2},
+    "Mee goreng": {"noodles": 0.75, "sides": 0.25},
+    "Laksa": {"noodles": 0.6, "sides": 0.4},
+    "Char kway teow": {"noodles": 0.8, "sides": 0.2},
+    "Mala xiang guo": {"vegetables": 0.45, "meat": 0.25, "noodles": 0.2, "sides": 0.1},
+    "Chicken chop with fries": {"sides": 0.55, "vegetables": 0.3, "meat": 0.15},
+    "Yong tau foo": {"vegetables": 0.5, "noodles": 0.3, "sides": 0.2},
+}
+TAG_RATE = 0.6
 CHANGE_DISH, CHANGE_DAY, CHANGE_TO_G = "Chicken rice", 15, 330
 PORTION_EFFECT = 0.3   # extra grams eaten per extra gram served
 DRIFT = 0.08           # other dishes' waste falls 8% over the period for reasons unrelated to portions
@@ -90,11 +105,15 @@ def simulate(conn, days: int, seed: int = 7, end: datetime | None = None):
             else:
                 share = min(1.0, max(0.0, rng.betavariate(1.2, 1.2 / PROFILE[name][1] - 1.2)))
                 left = share * drift * portion + item["inedible_g"] * rng.random()
+            tag = None
+            if left - item["inedible_g"] > 20 and rng.random() < TAG_RATE:
+                mix = LEFT_MIX[name]
+                tag = rng.choices(list(mix), list(mix.values()))[0]
             rows.append((ts.isoformat(timespec="seconds"), item["id"], None, round(left, 1), portion, "simulated",
-                         "simulated", None, "simulated demo data"))
+                         "simulated", None, "simulated demo data", tag))
     conn.executemany(
         """INSERT INTO trays (created_at, menu_item_id, photo, leftover_g, portion_g, method, dish_method,
-                              llm_leftover_g, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""", rows)
+                              llm_leftover_g, notes, mostly_left) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", rows)
     item = items[CHANGE_DISH]
     conn.execute("INSERT INTO portion_changes (menu_item_id, changed_at, old_g, new_g) VALUES (?, ?, ?, ?)",
                  (item["id"], change_at.isoformat(timespec="seconds"), MENU[0][2], CHANGE_TO_G))

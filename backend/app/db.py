@@ -5,6 +5,10 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
+# What was mostly left on the plate: one optional tap at the tray return. It turns "cut the portion"
+# into specific advice ("offer less rice by default").
+LEFTOVER_KINDS = ("rice", "noodles", "vegetables", "meat", "sides")  # sides: fries, sambal, soup...
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS menu_items (
     id              INTEGER PRIMARY KEY,
@@ -24,7 +28,8 @@ CREATE TABLE IF NOT EXISTS trays (
     method          TEXT NOT NULL,          -- model | vision_llm | manual | simulated
     dish_method     TEXT NOT NULL DEFAULT 'manual',  -- how the dish was identified
     llm_leftover_g  REAL,                   -- vision-LLM estimate kept for comparison
-    notes           TEXT NOT NULL DEFAULT ''
+    notes           TEXT NOT NULL DEFAULT '',
+    mostly_left     TEXT                    -- optional one-tap tag: rice | noodles | vegetables | meat | sides
 );
 CREATE INDEX IF NOT EXISTS trays_created ON trays(created_at);
 CREATE INDEX IF NOT EXISTS trays_item ON trays(menu_item_id);
@@ -45,4 +50,9 @@ def connect(path: Path) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.executescript(SCHEMA)
+    # databases created before a column existed get it added
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(trays)")}
+    if "mostly_left" not in cols:
+        conn.execute("ALTER TABLE trays ADD COLUMN mostly_left TEXT")
+        conn.commit()
     return conn

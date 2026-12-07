@@ -78,6 +78,10 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
 
     # ------------------------------------------------------------ status
 
+    @app.get("/api/leftover-kinds")
+    def leftover_kinds():
+        return list(db.LEFTOVER_KINDS)
+
     @app.get("/api/health")
     def health():
         vision, mass = get_estimators()
@@ -129,8 +133,11 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
         photo: UploadFile = File(...),
         menu_item_id: int | None = Form(None),
         leftover_fraction: float | None = Form(None),
+        mostly_left: str | None = Form(None),
         est=Depends(get_estimators),
     ):
+        if mostly_left is not None and mostly_left not in db.LEFTOVER_KINDS:
+            raise HTTPException(422, f"mostly_left must be one of {', '.join(db.LEFTOVER_KINDS)}")
         data = photo.file.read(MAX_PHOTO_BYTES + 1)
         if len(data) > MAX_PHOTO_BYTES:
             raise HTTPException(413, "photo is larger than 12 MB")
@@ -148,10 +155,11 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
         with write_lock:
             cur = conn.execute(
                 """INSERT INTO trays (created_at, menu_item_id, photo, leftover_g, portion_g, method,
-                                      dish_method, llm_leftover_g, notes)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                      dish_method, llm_leftover_g, notes, mostly_left)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (datetime.now().isoformat(timespec="seconds"), result.menu_item_id, name, result.leftover_g,
-                 result.portion_g, result.method, result.dish_method, result.llm_leftover_g, result.notes))
+                 result.portion_g, result.method, result.dish_method, result.llm_leftover_g, result.notes,
+                 None if result.leftover_g <= 0 else mostly_left))
             conn.commit()
         return tray(cur.lastrowid)
 

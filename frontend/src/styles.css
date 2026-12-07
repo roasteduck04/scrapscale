@@ -196,3 +196,12 @@ input.inline { width: 84px; padding: 5px 8px; border: 1px solid var(--line); bor
 .fine { color: var(--ink-2); font-size: 13px; }
 .btn-row { display: flex; gap: 8px; }
 .btn-row .btn.primary { flex: 1; }
+.label-text { font-size: 14px; color: var(--ink-2); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.chip {
+  border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 6px 12px;
+  font-size: 14px; cursor: pointer; color: var(--ink);
+}
+.chip:hover { background: var(--surface-2); }
+.chip.on { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); font-weight: 600; }
+.tag { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--ink-2); margin-left: 6px; vertical-align: middle; }

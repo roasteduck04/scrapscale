@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, LabelList, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
-import { api, fmt, type DayStat, type DishStat, type Stats, type Suggestion } from "../api";
+import { api, fmt, LEFTOVER_LABEL, type DayStat, type DishStat, type Stats, type Suggestion } from "../api";
 import { InfoIcon, WarnIcon } from "../icons";
 
 const RANGES = [7, 14, 28] as const;
@@ -65,6 +65,9 @@ export default function Dashboard() {
                 {fmt.kg(totals.waste_kg)}<span className="unit">kg</span>
               </div>
               <div className="note">bones and shells excluded</div>
+              <div className="note" title="Scanned trays only, scaled to a year. CO2e: 1.6 kg per kg of food wasted, from Qian et al. (2022).">
+                ≈ {fmt.kg(totals.per_year_kg / 1000)} t a year at this rate · ≈ {fmt.kg((totals.per_year_kg * totals.co2e_per_kg) / 1000)} t CO₂e
+              </div>
             </div>
             <Tile label="Trays scanned" value={fmt.int(totals.trays)} />
             <Tile label="Waste per tray" value={fmt.g(totals.avg_waste_g)} unit="g" />
@@ -80,7 +83,7 @@ export default function Dashboard() {
               </WithTable>
             </div>
             <div className="stack">
-              <Suggestions items={stats.suggestions} onApplied={load} />
+              <Suggestions items={stats.suggestions} onApplied={load} totals={totals} />
               <Impact stats={stats} />
             </div>
           </section>
@@ -153,7 +156,7 @@ function DishChart({ rows }: { rows: DishStat[] }) {
           <CartesianGrid horizontal={false} stroke="var(--grid)" />
           <XAxis type="number" tickLine={false} axisLine={{ stroke: "var(--axis)" }} allowDecimals={false} />
           <YAxis type="category" dataKey="name" width={130} tickLine={false} axisLine={{ stroke: "var(--axis)" }} interval={0}
-            tickFormatter={(n: string) => n.replace(/\s*\(.*\)$/, "")} />
+            tickFormatter={(n: string) => n.replace(/\s*\((?!small\)).*\)$/, "")} />
           <Tooltip
             cursor={{ fill: "var(--surface-2)" }}
             content={({ active, payload }) => {
@@ -252,19 +255,24 @@ function DayTable({ rows }: { rows: DayStat[] }) {
 
 // ------------------------------------------------------------------ actions
 
-function Suggestions({ items, onApplied }: { items: Suggestion[]; onApplied: () => void }) {
-  const [busy, setBusy] = useState<number | null>(null);
+function Suggestions({ items, onApplied, totals }: { items: Suggestion[]; onApplied: () => void; totals: Stats["totals"] }) {
+  const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const keyOf = (s: Suggestion) => `${s.menu_item_id}-${s.kind}`;
 
   async function apply(s: Suggestion) {
-    const more = Math.round(s.share_wanting_more * 100);
-    if (!confirm(`Change the ${s.name} serving from ${s.current_portion_g} g to ${s.suggested_portion_g} g?
+    if (s.kind === "cut") {
+      const more = Math.round(s.share_wanting_more * 100);
+      if (!confirm(`Change the ${s.name} serving from ${s.current_portion_g} g to ${s.suggested_portion_g} g?
 
 ` +
-      `About ${more}% of diners ate more than that, so offer a free top-up on request.`)) return;
-    setBusy(s.menu_item_id);
+        `About ${more}% of diners ate more than that, so offer a free top-up on request.`)) return;
+    } else if (!confirm(`Add "${s.name} (small)" at ${s.suggested_portion_g} g to the menu, next to the ` +
+      `${s.current_portion_g} g serving?`)) return;
+    setBusy(keyOf(s));
     try {
-      await api.updateMenu(s.menu_item_id, { portion_g: s.suggested_portion_g });
+      if (s.kind === "cut") await api.updateMenu(s.menu_item_id, { portion_g: s.suggested_portion_g });
+      else await api.addSmallOption(s.menu_item_id, s.suggested_portion_g);
       onApplied();
     } catch (e) {
       setError(String((e as Error).message));
@@ -277,8 +285,15 @@ function Suggestions({ items, onApplied }: { items: Suggestion[]; onApplied: () 
     <div className="card">
       <h2>Suggested portion changes</h2>
       <p className="card-sub">
-        Where at least 15% of the serving routinely comes back: a serving that still covers 85% of diners
+        Where at least 15% of the serving routinely comes back. Savings count only food that would have been
+        thrown away.
       </p>
+      {items.length > 0 && (
+        <p className="why" style={{ marginTop: -8 }}>
+          All of these together: about <strong>{fmt.int(Math.round(totals.suggested_saving_kg_per_year))} kg</strong> less food
+          waste a year (≈ {fmt.int(Math.round(totals.suggested_saving_kg_per_year * totals.co2e_per_kg))} kg CO₂e).
+        </p>
+      )}
       {error && <div className="banner error">{error}</div>}
       {items.length === 0 ? (
         <div className="row" style={{ color: "var(--ink-2)", fontSize: 14 }}>
@@ -286,21 +301,38 @@ function Suggestions({ items, onApplied }: { items: Suggestion[]; onApplied: () 
         </div>
       ) : (
         items.map((s) => (
-          <div className="suggestion" key={s.menu_item_id}>
+          <div className="suggestion" key={keyOf(s)}>
             <div>
               <div className="what">
-                {s.name}: <span className="arrow">{s.current_portion_g} g → {s.suggested_portion_g} g</span>
+                {s.kind === "cut" ? (
+                  <>{s.name}: <span className="arrow">{s.current_portion_g} g → {s.suggested_portion_g} g</span></>
+                ) : (
+                  <>{s.name}: <span className="arrow">add a {s.suggested_portion_g} g small serving</span></>
+                )}
               </div>
               <div className="why">
                 {fmt.pct(s.waste_share)} of each serving is left ·{" "}
                 <span className="saving">saves about {s.projected_saving_kg_per_week.toFixed(1)} kg a week</span>
                 <span className="fine">
-                  {" "}· {fmt.pct(s.share_wanting_more)} of diners would ask for a top-up · from {s.trays} trays
+                  {" "}·{" "}
+                  {s.kind === "cut"
+                    ? `still enough for ${fmt.pct(1 - s.share_wanting_more)} of diners; the rest ask for a top-up`
+                    : `${fmt.pct(s.small_takers_share ?? 0)} of diners eat no more than this`}
+                  {" "}· from {s.trays} trays
                 </span>
               </div>
+              {s.mostly_left && (
+                <div className="fine" style={{ marginTop: 2 }}>
+                  Mostly {LEFTOVER_LABEL[s.mostly_left.kind].toLowerCase()} comes back ({fmt.pct(s.mostly_left.share)} of{" "}
+                  {s.mostly_left.tagged} tagged plates)
+                  {s.mostly_left.kind === "sides"
+                    ? ": make the side optional."
+                    : `: serve less ${LEFTOVER_LABEL[s.mostly_left.kind].toLowerCase()} by default, more on request.`}
+                </div>
+              )}
             </div>
-            <button className="btn small" onClick={() => apply(s)} disabled={busy === s.menu_item_id}>
-              Apply
+            <button className="btn small" onClick={() => apply(s)} disabled={busy === keyOf(s)}>
+              {s.kind === "cut" ? "Apply" : "Add"}
             </button>
           </div>
         ))

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, fmt, METHOD_LABEL, type Health, type MenuItem, type Tray } from "../api";
+import { api, fmt, LEFTOVER_LABEL, METHOD_LABEL, type Health, type LeftoverKind, type MenuItem, type Tray } from "../api";
 import { CameraIcon, CheckIcon, InfoIcon } from "../icons";
 
 /** Shrink phone photos before upload: 12 MB in, ~300 KB out, same information for the model. */
@@ -22,6 +22,7 @@ export default function Capture({ health }: { health: Health | null }) {
   const [dishId, setDishId] = useState<string>("");
   const [manual, setManual] = useState(false);
   const [fraction, setFraction] = useState(0.25);
+  const [mostlyLeft, setMostlyLeft] = useState<LeftoverKind | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<Tray | null>(null);
@@ -55,6 +56,7 @@ export default function Capture({ health }: { health: Health | null }) {
         // A clean plate is recorded as exactly zero: the photo model always sees a little "food"
         // (sauce, crumbs, the plate pattern), which would otherwise add false waste.
         leftoverFraction: clean ? 0 : amountByHand ? fraction : undefined,
+        mostlyLeft: clean ? undefined : mostlyLeft ?? undefined,
       });
       setResult(tray);
     } catch (e) {
@@ -70,6 +72,7 @@ export default function Capture({ health }: { health: Health | null }) {
     setResult(null);
     setDishId("");
     setManual(false);
+    setMostlyLeft(null);
     input.current?.click();
   }
 
@@ -110,6 +113,19 @@ export default function Capture({ health }: { health: Health | null }) {
                 <option key={m.id} value={m.id}>{m.name}</option>
               ))}
             </select>
+          </div>
+
+          <div className="field">
+            <span className="label-text" id="left-label">What's mostly left? <span className="fine">(optional)</span></span>
+            <div className="chips" role="radiogroup" aria-labelledby="left-label">
+              {(Object.keys(LEFTOVER_LABEL) as LeftoverKind[]).map((k) => (
+                <button key={k} type="button" role="radio" aria-checked={mostlyLeft === k}
+                  className={mostlyLeft === k ? "chip on" : "chip"}
+                  onClick={() => setMostlyLeft(mostlyLeft === k ? null : k)}>
+                  {LEFTOVER_LABEL[k]}
+                </button>
+              ))}
+            </div>
           </div>
 
           {amountByHand ? (

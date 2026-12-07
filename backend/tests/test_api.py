@@ -158,17 +158,21 @@ def test_stats_and_suggestions_on_simulated_data(make_client):
     assert all(sug["name"] != "Chicken rice" for sug in s["suggestions"])
 
 
-def dish_with(waste: list[float], portion=400.0, trays=None):
+def dish_with(waste: list[float], portion=400.0, trays=None, tags=None):
     """A by_dish entry as stats.summary builds it, from per-tray waste at today's portion."""
     n = len(waste)
     return {"menu_item_id": 1, "name": "X", "portion_g": portion, "trays": trays or n, "current_trays": n,
-            "_waste": list(waste), "_eaten": [portion - w for w in waste]}
+            "_waste": list(waste), "_eaten": [portion - w for w in waste], "mostly_left": tags or {}}
+
+
+def cuts(items):
+    return [s for s in items if s["kind"] == "cut"]
 
 
 def test_suggestion_rule():
     # 100 trays: diners eat 250..349 g of a 400 g serving (waste 51..150 g, 25% on average)
     waste = [400 - (250 + i) for i in range(100)]
-    (s,) = stats.suggestions([dish_with(waste)], days=7)
+    (s,) = cuts(stats.suggestions([dish_with(waste)], days=7))
     # enough for 85% of diners: the 85th percentile of eaten (334.15 g), rounded up to 10 g
     assert s["suggested_portion_g"] == 340
     assert s["share_wanting_more"] == pytest.approx(0.09)
@@ -182,12 +186,12 @@ def test_suggestion_rule():
 def test_no_cut_when_many_diners_finish_the_plate():
     # Half finish everything, half leave 200 g: 25% wasted on average, but a cut would leave
     # half the diners hungry, so no suggestion.
-    assert stats.suggestions([dish_with([0.0] * 50 + [200.0] * 50)], days=7) == []
+    assert cuts(stats.suggestions([dish_with([0.0] * 50 + [200.0] * 50)], days=7)) == []
 
 
 def test_savings_only_count_food_that_would_be_wasted():
     # 10% finish everything; 90% leave 200 g. Serving 200 g covers 90% of diners.
-    (s,) = stats.suggestions([dish_with([0.0] * 10 + [200.0] * 90)], days=7)
+    (s,) = cuts(stats.suggestions([dish_with([0.0] * 10 + [200.0] * 90)], days=7))
     assert s["suggested_portion_g"] == 200
     assert s["share_wanting_more"] == pytest.approx(0.10)
     # the 10 who finished would get a top-up, so nothing is "saved" on their trays
@@ -242,3 +246,29 @@ def test_vision_failure_still_reported_when_it_is_needed(make_client):
     c = make_client(vision=BrokenVision(), mass=FakeMass(40.0))
     r = post_tray(c)  # no dish picked: only the vision model could identify it
     assert r.status_code == 422 and "rate limited" in r.json()["detail"]
+
+
+
+def test_small_serving_offered_when_many_diners_eat_much_less():
+    # Half finish everything, half leave 200 g: no cut (see above), but a 280 g small serving fits half.
+    (s,) = stats.suggestions([dish_with([0.0] * 50 + [200.0] * 50)], days=7)
+    assert s["kind"] == "small_option" and s["suggested_portion_g"] == 280
+    assert s["small_takers_share"] == pytest.approx(0.5)
+    # those who'd take it waste 200 g now; the small serving removes up to 120 g of that
+    assert s["projected_saving_kg_per_week"] == pytest.approx(120 * 50 / 1000)
+
+
+def test_mostly_left_names_the_component_only_when_it_dominates():
+    waste = [400 - (250 + i) for i in range(100)]
+    (s,) = cuts(stats.suggestions([dish_with(waste, tags={"rice": 30, "meat": 10})], days=7))
+    assert s["mostly_left"] == {"kind": "rice", "share": 0.75, "tagged": 40}
+    (s,) = cuts(stats.suggestions([dish_with(waste, tags={"rice": 5, "meat": 5, "sides": 5})], days=7))
+    assert s["mostly_left"] is None
+
+
+def test_mostly_left_tag_is_validated_and_dropped_for_clean_plates(make_client):
+    c = make_client(mass=FakeMass(80.0))
+    dish = chicken_rice_id(c)
+    assert post_tray(c, menu_item_id=dish, mostly_left="cake").status_code == 422
+    assert post_tray(c, menu_item_id=dish, mostly_left="rice").json()["mostly_left"] == "rice"
+    assert post_tray(c, menu_item_id=dish, leftover_fraction=0, mostly_left="rice").json()["mostly_left"] is None

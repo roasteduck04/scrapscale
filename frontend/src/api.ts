@@ -18,6 +18,7 @@ export type Tray = {
   llm_leftover_g: number | null;
   notes: string;
   uncertainty_g?: number | null;
+  mostly_left?: LeftoverKind | null;
 };
 
 export type DishStat = {
@@ -41,8 +42,16 @@ export type Suggestion = {
   suggested_portion_g: number;
   waste_share: number;
   trays: number;
+  kind: "cut" | "small_option";
   share_wanting_more: number;
+  small_takers_share?: number;
+  mostly_left: { kind: LeftoverKind; share: number; tagged: number } | null;
   projected_saving_kg_per_week: number;
+};
+
+export type LeftoverKind = "rice" | "noodles" | "vegetables" | "meat" | "sides";
+export const LEFTOVER_LABEL: Record<LeftoverKind, string> = {
+  rice: "Rice", noodles: "Noodles", vegetables: "Vegetables", meat: "Meat or fish", sides: "Sides or sauce",
 };
 
 export type PortionChange = {
@@ -62,7 +71,10 @@ export type PortionChange = {
 
 export type Stats = {
   window: { days: number; since: string; until: string };
-  totals: { trays: number; waste_kg: number; waste_share: number; avg_waste_g: number };
+  totals: {
+    trays: number; waste_kg: number; waste_share: number; avg_waste_g: number;
+    per_year_kg: number; suggested_saving_kg_per_year: number; co2e_per_kg: number;
+  };
   by_dish: DishStat[];
   daily: DayStat[];
   suggestions: Suggestion[];
@@ -112,14 +124,23 @@ export const api = {
   addMenu: (item: Omit<MenuItem, "id">) => request<MenuItem>("/api/menu", json("POST", item)),
   updateMenu: (id: number, patch: Partial<Pick<MenuItem, "portion_g" | "inedible_g">>) =>
     request<MenuItem>(`/api/menu/${id}`, json("PATCH", patch)),
+  addSmallOption: async (id: number, portion: number) => {
+    const all = await request<MenuItem[]>("/api/menu");
+    const base = all.find((m) => m.id === id);
+    if (!base) throw new Error("dish not found");
+    return request<MenuItem>("/api/menu", json("POST", {
+      name: `${base.name} (small)`, stall: base.stall, portion_g: portion, inedible_g: base.inedible_g,
+    }));
+  },
   stats: (days: number) => request<Stats>(`/api/stats?days=${days}`),
   trays: (limit = 50) => request<Tray[]>(`/api/trays?limit=${limit}`),
   deleteTray: (id: number) => request<void>(`/api/trays/${id}`, { method: "DELETE" }),
-  addTray: (photo: Blob, opts: { menuItemId?: number; leftoverFraction?: number }) => {
+  addTray: (photo: Blob, opts: { menuItemId?: number; leftoverFraction?: number; mostlyLeft?: LeftoverKind }) => {
     const form = new FormData();
     form.append("photo", photo, "tray.jpg");
     if (opts.menuItemId != null) form.append("menu_item_id", String(opts.menuItemId));
     if (opts.leftoverFraction != null) form.append("leftover_fraction", String(opts.leftoverFraction));
+    if (opts.mostlyLeft != null) form.append("mostly_left", opts.mostlyLeft);
     return request<Tray>("/api/trays", { method: "POST", body: form });
   },
 };

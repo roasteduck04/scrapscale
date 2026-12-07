@@ -13,6 +13,17 @@ MIN_WASTE_SHARE = 0.15
 # Suggested serving: enough for this share of diners (a percentile of the amount actually eaten),
 # rounded up to 10 g. The rest can ask for a free top-up, so nobody goes hungry.
 COVER_SHARE = 0.85
+# Second kind of advice: where many diners eat much less than the standard serving, offer a small
+# serving (this share of the standard) alongside it, if at least MIN_SMALL_TAKERS of diners would fit.
+SMALL_SERVING = 0.7
+MIN_SMALL_TAKERS = 0.30
+# Climate cost of wasted food, kg CO2e per kg. Derived from Qian et al. (2022), Ecosystem Health and
+# Sustainability 8(1): 2.51 Mt CO2e for 1.55 Mt of food wasted in Chinese university canteens in 2018
+# (a canteen food mix; it covers producing the food, not its disposal).
+CO2E_PER_KG = 2.51 / 1.55
+# "Mostly left" tags: name the component when one kind is at least this share of tagged trays.
+MIN_TAGGED = 10
+MIN_KIND_SHARE = 0.5
 
 
 def _avoidable(leftover_g: float, inedible_g: float) -> float:
@@ -54,7 +65,11 @@ def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = Non
             "trays": 0, "waste_g": 0.0, "served_g": 0.0,
             # trays served at today's portion: the only fair basis for a new suggestion
             "current_trays": 0, "current_waste_g": 0.0, "_eaten": [], "_waste": [],
+            "mostly_left": {},
         })
+        kind = r["mostly_left"] if "mostly_left" in r.keys() else None
+        if kind:
+            d["mostly_left"][kind] = d["mostly_left"].get(kind, 0) + 1
         d["trays"] += 1
         d["waste_g"] += w
         d["served_g"] += r["portion_g"]
@@ -81,6 +96,11 @@ def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = Non
         d["waste_share"] = d["waste_g"] / d["served_g"] if d["served_g"] else 0.0
 
     advice = suggestions(by_dish, days)
+    # one saving per dish (a cut and a small serving for the same dish overlap)
+    per_dish_saving: dict[int, float] = {}
+    for a in advice:
+        per_dish_saving[a["menu_item_id"]] = max(per_dish_saving.get(a["menu_item_id"], 0.0),
+                                                 a["projected_saving_kg_per_week"])
     for d in by_dish:
         del d["_eaten"], d["_waste"]
 
@@ -95,6 +115,11 @@ def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = Non
             "waste_kg": waste_g / 1000,
             "waste_share": waste_g / served_g if served_g else 0.0,
             "avg_waste_g": waste_g / total if total else 0.0,
+            # the waste on scanned trays in this window, scaled to a year (a floor when only a sample
+            # of trays is scanned)
+            "per_year_kg": waste_g / 1000 / max(1, days) * 365,
+            "suggested_saving_kg_per_year": sum(per_dish_saving.values()) * 52,
+            "co2e_per_kg": CO2E_PER_KG,
         },
         "by_dish": by_dish,
         "daily": days_list,
@@ -112,6 +137,16 @@ def _percentile(values: list[float], q: float) -> float:
     return v[lo] + (v[hi] - v[lo]) * (pos - lo)
 
 
+def _top_leftover(d: dict) -> dict | None:
+    """The component most often left, if one clearly dominates the tagged trays."""
+    tags = d.get("mostly_left") or {}
+    total = sum(tags.values())
+    if total < MIN_TAGGED:
+        return None
+    kind, n = max(tags.items(), key=lambda kv: kv[1])
+    return {"kind": kind, "share": n / total, "tagged": total} if n / total >= MIN_KIND_SHARE else None
+
+
 def suggestions(by_dish: list[dict], days: int) -> list[dict]:
     out = []
     for d in by_dish:
@@ -123,24 +158,30 @@ def suggestions(by_dish: list[dict], days: int) -> list[dict]:
         share = sum(waste) / n / d["portion_g"]
         if share < MIN_WASTE_SHARE:
             continue
+        per_week = n / _days_at_portion(d, days) * 7
+        common = {"menu_item_id": d["menu_item_id"], "name": d["name"], "current_portion_g": d["portion_g"],
+                  "waste_share": share, "trays": n, "mostly_left": _top_leftover(d)}
+
+        # 1. a smaller standard serving that still covers most diners
         new_portion = max(10.0, math.ceil(_percentile(eaten, COVER_SHARE) / 10) * 10)
-        if new_portion >= d["portion_g"]:
-            continue
-        cut = d["portion_g"] - new_portion
-        # Only food that would have been thrown away counts as saved: a diner who leaves 20 g
-        # saves 20 g, not the whole cut. Diners who eat more than the new serving get a top-up.
-        saved_per_tray = sum(min(w, cut) for w in waste) / n
-        trays_per_week = n / _days_at_portion(d, days) * 7
-        out.append({
-            "menu_item_id": d["menu_item_id"],
-            "name": d["name"],
-            "current_portion_g": d["portion_g"],
-            "suggested_portion_g": new_portion,
-            "waste_share": share,
-            "trays": n,
-            "share_wanting_more": sum(e > new_portion for e in eaten) / n,
-            "projected_saving_kg_per_week": saved_per_tray * trays_per_week / 1000,
-        })
+        if new_portion < d["portion_g"]:
+            cut = d["portion_g"] - new_portion
+            # Only food that would have been thrown away counts as saved: a diner who leaves 20 g
+            # saves 20 g, not the whole cut. Diners who eat more than the new serving get a top-up.
+            saved = sum(min(w, cut) for w in waste) / n
+            out.append({**common, "kind": "cut", "suggested_portion_g": new_portion,
+                        "share_wanting_more": sum(e > new_portion for e in eaten) / n,
+                        "projected_saving_kg_per_week": saved * per_week / 1000})
+
+        # 2. a small serving offered alongside the standard one
+        small = max(10.0, math.floor(d["portion_g"] * SMALL_SERVING / 10) * 10)
+        takers = [(e, w) for e, w in zip(eaten, waste) if e <= small]
+        if len(takers) / n >= MIN_SMALL_TAKERS:
+            cut = d["portion_g"] - small
+            saved = sum(min(w, cut) for _, w in takers) / n
+            out.append({**common, "kind": "small_option", "suggested_portion_g": small,
+                        "share_wanting_more": 0.0, "small_takers_share": len(takers) / n,
+                        "projected_saving_kg_per_week": saved * per_week / 1000})
     return sorted(out, key=lambda s: s["projected_saving_kg_per_week"], reverse=True)
 
 
