@@ -48,6 +48,15 @@ python -m ml.features     # frozen DINOv2 features (~7 min on a laptop CPU, fast
 python -m ml.train        # ridge / MLP heads vs a median baseline -> ml/results/metrics.json
 python -m ml.finetune     # optional, GPU: fine-tune the backbone end to end
 ```
+
+**No GPU?** `notebooks/finetune_gpu.ipynb` runs the fine-tune on a free Kaggle or Colab GPU. It carries its
+own copy of the code and downloads the data itself. Upload it, turn on the GPU (and Internet on Kaggle),
+Run all, then:
+```
+python scripts/import_finetune_results.py finetune_results.zip
+```
+The import installs the fine-tuned model only if it beats the current one on the test split.
+After changing anything in `ml/`, rebuild the notebook with `python scripts/make_gpu_notebook.py`.
 Accuracy is reported on Nutrition5k's official test split. Nutrition5k is US cafeteria food, so accuracy on
 Singapore dishes will be lower until the model is checked against locally weighed plates.
 

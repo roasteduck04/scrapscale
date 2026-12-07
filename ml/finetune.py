@@ -11,6 +11,7 @@ Saves <out>/mass_finetuned.pt and merges its test metrics into ml/results/metric
 import argparse
 import csv
 import json
+import os
 import time
 from pathlib import Path
 
@@ -22,7 +23,7 @@ from torch.utils.data import DataLoader, Dataset
 from torchvision import transforms
 
 from ml.backbone import DEFAULT_BACKBONE, pick_device
-from ml.train import metrics
+from ml.train import by_size, metrics
 
 MEAN, STD = (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)  # DINOv2 / ImageNet normalisation
 
@@ -86,7 +87,7 @@ def main():
     ap.add_argument("--epochs", type=int, default=15)
     ap.add_argument("--batch", type=int, default=32)
     ap.add_argument("--lr", type=float, default=2e-5, help="backbone LR; the head uses 50x this")
-    ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--workers", type=int, default=min(4, os.cpu_count() or 1))
     ap.add_argument("--limit", type=int, default=0, help="rows per split (smoke test)")
     args = ap.parse_args()
 
@@ -111,7 +112,11 @@ def main():
     steps = args.epochs * len(loaders["train"])
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=[args.lr, args.lr * 50], total_steps=steps, pct_start=0.1)
     use_amp = device.type == "cuda"
-    scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
+    # bfloat16 needs Ampere or newer; the free T4 / P100 GPUs on Colab and Kaggle need float16 + loss scaling.
+    amp_dtype = torch.bfloat16 if use_amp and torch.cuda.is_bf16_supported() else torch.float16
+    scaler = torch.amp.GradScaler("cuda", enabled=use_amp and amp_dtype == torch.float16)
+    if use_amp:
+        print(f"GPU: {torch.cuda.get_device_name()} | mixed precision: {amp_dtype}")
     loss_fn = nn.SmoothL1Loss(beta=0.1)  # on log-grams
 
     out_dir = Path(args.out)
@@ -124,7 +129,7 @@ def main():
         start, total = time.time(), 0.0
         for x, y in loaders["train"]:
             x, y = x.to(device), y.to(device)
-            with torch.autocast(device.type, dtype=torch.bfloat16, enabled=use_amp):
+            with torch.autocast(device.type, dtype=amp_dtype, enabled=use_amp):
                 loss = loss_fn(model(x).float(), y)
             opt.zero_grad(set_to_none=True)
             scaler.scale(loss).backward()
@@ -140,13 +145,15 @@ def main():
             torch.save({"backbone": args.backbone, "state_dict": model.state_dict()}, best_path)
 
     model.load_state_dict(torch.load(best_path, map_location=device)["state_dict"])
-    test = metrics(*reversed(predict_grams(model, loaders["test"], device)))
+    test_pred, test_true = predict_grams(model, loaders["test"], device)
+    test = metrics(test_true, test_pred)
     print(f"test MAE {test['mae_g']:.1f} g | MAPE {test['mape_pct']:.1f}% | within 20%: {test['within_20pct']:.0%}")
 
     if not args.limit:  # never overwrite real metrics with a smoke test
         path = Path(args.metrics)
         report = json.loads(path.read_text()) if path.exists() else {}
-        report["finetuned"] = {"backbone": args.backbone, "epochs": args.epochs, "val_best_mae_g": best_mae, "test": test}
+        report["finetuned"] = {"backbone": args.backbone, "epochs": args.epochs, "val_best_mae_g": best_mae,
+                               "test": test, "test_by_size": by_size(test_true, test_pred)}
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(report, indent=2))
 
