@@ -39,9 +39,9 @@ class FakeMass:
 
 @pytest.fixture
 def make_client(tmp_path):
-    def _make(vision=None, mass=None):
+    def _make(vision=None, mass=None, admin_token=""):
         settings = Settings(db_path=tmp_path / "t.db", upload_dir=tmp_path / "up", model_dir=tmp_path / "m",
-                            vision_llm="off")
+                            vision_llm="off", admin_token=admin_token)
         app = create_app(settings, vision=vision, mass_model=mass)
         app.state.conn.execute("DELETE FROM menu_items")
         seed.seed_menu(app.state.conn)
@@ -59,7 +59,8 @@ def post_tray(client, **form):
 
 
 def test_health_reports_estimators(make_client):
-    assert make_client().get("/api/health").json() == {"ok": True, "vision_llm": False, "mass_model": None}
+    assert make_client().get("/api/health").json() == {"ok": True, "vision_llm": False, "mass_model": None,
+                                                           "admin_token_required": False}
     assert make_client(FakeVision(), FakeMass()).get("/api/health").json()["mass_model"] == "fake"
 
 
@@ -148,16 +149,71 @@ def test_stats_and_suggestions_on_simulated_data(make_client):
         assert sug["projected_saving_kg_per_week"] > 0
     change = s["portion_changes"][0]
     assert change["after_avg_waste_g"] < change["before_avg_waste_g"]
+    # the comparison group drifts down a little on its own; the net effect is smaller than the raw drop
+    assert change["comparison_after_avg_waste_g"] < change["comparison_before_avg_waste_g"]
+    raw = change["after_avg_waste_g"] / change["before_avg_waste_g"] - 1
+    assert raw < change["net_change_share"] < 0
+    assert "_eaten" not in s["by_dish"][0]
     # Chicken rice was already cut to 330 g; trays at the old 380 g must not drive a new suggestion.
     assert all(sug["name"] != "Chicken rice" for sug in s["suggestions"])
 
 
+def dish_with(waste: list[float], portion=400.0, trays=None):
+    """A by_dish entry as stats.summary builds it, from per-tray waste at today's portion."""
+    n = len(waste)
+    return {"menu_item_id": 1, "name": "X", "portion_g": portion, "trays": trays or n, "current_trays": n,
+            "_waste": list(waste), "_eaten": [portion - w for w in waste]}
+
+
 def test_suggestion_rule():
-    dish = {"menu_item_id": 1, "name": "X", "portion_g": 400.0, "avg_waste_g": 100.0, "waste_share": 0.25, "trays": 70}
-    (s,) = stats.suggestions([dish], days=7)
-    assert s["suggested_portion_g"] == 330  # (400 - 100) * 1.1 = 330
-    assert s["projected_saving_kg_per_week"] == pytest.approx(70 * 70 / 1000)
-    assert stats.suggestions([{**dish, "trays": 5}], days=7) == []
-    assert stats.suggestions([{**dish, "avg_waste_g": 40.0}], days=7) == []  # 10% < 15% threshold
-    # only trays at the current portion count: 70 trays, but just 8 at today's serving
-    assert stats.suggestions([{**dish, "current_trays": 8, "current_waste_g": 800.0}], days=7) == []
+    # 100 trays: diners eat 250..349 g of a 400 g serving (waste 51..150 g, 25% on average)
+    waste = [400 - (250 + i) for i in range(100)]
+    (s,) = stats.suggestions([dish_with(waste)], days=7)
+    # enough for 85% of diners: the 85th percentile of eaten (334.15 g), rounded up to 10 g
+    assert s["suggested_portion_g"] == 340
+    assert s["share_wanting_more"] == pytest.approx(0.09)
+    # saved = sum(min(waste, 60 g cut)): every tray left at least 51 g, so most save the full 60 g
+    saved = sum(min(w, 60) for w in waste) / 100
+    assert s["projected_saving_kg_per_week"] == pytest.approx(saved * 100 / 1000)
+    assert stats.suggestions([dish_with(waste[:5])], days=7) == []  # too few trays
+    assert stats.suggestions([dish_with([40.0] * 50)], days=7) == []  # 10% < 15% threshold
+
+
+def test_no_cut_when_many_diners_finish_the_plate():
+    # Half finish everything, half leave 200 g: 25% wasted on average, but a cut would leave
+    # half the diners hungry, so no suggestion.
+    assert stats.suggestions([dish_with([0.0] * 50 + [200.0] * 50)], days=7) == []
+
+
+def test_savings_only_count_food_that_would_be_wasted():
+    # 10% finish everything; 90% leave 200 g. Serving 200 g covers 90% of diners.
+    (s,) = stats.suggestions([dish_with([0.0] * 10 + [200.0] * 90)], days=7)
+    assert s["suggested_portion_g"] == 200
+    assert s["share_wanting_more"] == pytest.approx(0.10)
+    # the 10 who finished would get a top-up, so nothing is "saved" on their trays
+    assert s["projected_saving_kg_per_week"] == pytest.approx(200 * 90 / 1000)
+
+
+def test_admin_token_guards_edits_but_not_scanning(make_client):
+    c = make_client(mass=FakeMass(), admin_token="s3cret")
+    dish = chicken_rice_id(c)
+    assert c.patch(f"/api/menu/{dish}", json={"portion_g": 300}).status_code == 401
+    assert c.patch(f"/api/menu/{dish}", json={"portion_g": 300}, headers={"X-Admin-Token": "nope"}).status_code == 401
+    assert c.patch(f"/api/menu/{dish}", json={"portion_g": 300}, headers={"X-Admin-Token": "s3cret"}).status_code == 200
+    tray = post_tray(c, menu_item_id=dish)
+    assert tray.status_code == 201  # a mounted tablet scans without a login
+    assert c.delete(f"/api/trays/{tray.json()['id']}").status_code == 401
+    assert c.delete(f"/api/trays/{tray.json()['id']}", headers={"X-Admin-Token": "s3cret"}).status_code == 204
+
+
+def test_unknown_api_route_is_404_not_the_web_app(make_client):
+    assert make_client().get("/api/does-not-exist").status_code == 404
+
+
+def test_tray_list_limit_is_clamped(make_client):
+    c = make_client(mass=FakeMass())
+    dish = chicken_rice_id(c)
+    for _ in range(3):
+        post_tray(c, menu_item_id=dish)
+    assert len(c.get("/api/trays?limit=-1").json()) == 1
+    assert len(c.get("/api/trays?limit=2").json()) == 2

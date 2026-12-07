@@ -44,6 +44,8 @@ PROFILE = {
     "Yong tau foo": (0.8, 0.07),
 }
 CHANGE_DISH, CHANGE_DAY, CHANGE_TO_G = "Chicken rice", 15, 330
+PORTION_EFFECT = 0.3   # extra grams eaten per extra gram served
+DRIFT = 0.08           # other dishes' waste falls 8% over the period for reasons unrelated to portions
 
 
 def seed_menu(conn):
@@ -76,13 +78,18 @@ def simulate(conn, days: int, seed: int = 7, end: datetime | None = None):
             portion = item["portion_g"]
             if name == CHANGE_DISH:
                 portion = MENU[0][2] if ts < change_at else CHANGE_TO_G
-            # people eat roughly what they want, so a smaller serving mostly removes leftovers
-            appetite = rng.gauss(MENU[0][2] * (1 - PROFILE[name][1]), 45) if name == CHANGE_DISH else None
+            # People eat roughly what they want, but a bit more of a bigger serving (the portion-size
+            # effect), so a smaller serving removes most, not all, of the leftovers.
+            appetite = (rng.gauss(MENU[0][2] * (1 - PROFILE[name][1]) + PORTION_EFFECT * (portion - MENU[0][2]), 45)
+                        if name == CHANGE_DISH else None)
+            # A mild canteen-wide drift (e.g. exam weeks), so the before/after check has to compare
+            # against unchanged dishes rather than credit the portion change with everything.
+            drift = 1 - DRIFT * day / max(1, days - 1)
             if appetite is not None:
                 left = max(0.0, portion - max(0.0, appetite)) + item["inedible_g"]
             else:
                 share = min(1.0, max(0.0, rng.betavariate(1.2, 1.2 / PROFILE[name][1] - 1.2)))
-                left = share * portion + item["inedible_g"] * rng.random()
+                left = share * drift * portion + item["inedible_g"] * rng.random()
             rows.append((ts.isoformat(timespec="seconds"), item["id"], None, round(left, 1), portion, "simulated",
                          "simulated", None, "simulated demo data"))
     conn.executemany(

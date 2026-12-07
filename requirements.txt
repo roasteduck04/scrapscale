@@ -1,18 +1,21 @@
+# Tested versions (Python 3.12). Upper bounds keep a fresh install, e.g. the Docker build, on the
+# same major versions the model and tests were checked with.
 # API
-fastapi>=0.115
-uvicorn[standard]>=0.30
-python-multipart>=0.0.9
-pydantic>=2.7
-anthropic>=2.17
-pillow>=10.0
+fastapi>=0.115,<1
+uvicorn[standard]>=0.30,<1
+python-multipart>=0.0.9,<0.1
+pydantic>=2.7,<3
+anthropic>=2.17,<3
+pillow>=10.0,<12
 
 # ML (install the CUDA build of torch on a GPU machine: https://pytorch.org/get-started/locally/)
-numpy>=1.26
-scikit-learn>=1.5
-joblib>=1.4
-torch>=2.3
-torchvision>=0.18
-transformers>=4.45
+numpy>=1.26,<3
+scikit-learn>=1.5,<1.8
+joblib>=1.4,<2
+torch>=2.3,<3
+torchvision>=0.18,<1
+transformers>=4.45,<6
+opencv-python-headless>=4.8,<5
 
 # dev
-pytest>=8.0
+pytest>=8.0,<9

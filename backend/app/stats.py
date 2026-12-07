@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import sqlite3
 from datetime import datetime, timedelta
 
@@ -9,8 +10,9 @@ from datetime import datetime, timedelta
 # on average at least this share of the serving came back as avoidable waste.
 MIN_TRAYS = 10
 MIN_WASTE_SHARE = 0.15
-# Suggested serving = average amount actually eaten x this headroom, rounded to 10 g.
-HEADROOM = 1.10
+# Suggested serving: enough for this share of diners (a percentile of the amount actually eaten),
+# rounded up to 10 g. The rest can ask for a free top-up, so nobody goes hungry.
+COVER_SHARE = 0.85
 
 
 def _avoidable(leftover_g: float, inedible_g: float) -> float:
@@ -51,7 +53,7 @@ def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = Non
             "portion_g": r["current_portion_g"], "inedible_g": r["inedible_g"],
             "trays": 0, "waste_g": 0.0, "served_g": 0.0,
             # trays served at today's portion: the only fair basis for a new suggestion
-            "current_trays": 0, "current_waste_g": 0.0,
+            "current_trays": 0, "current_waste_g": 0.0, "_eaten": [], "_waste": [],
         })
         d["trays"] += 1
         d["waste_g"] += w
@@ -59,6 +61,8 @@ def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = Non
         if r["portion_g"] == r["current_portion_g"]:
             d["current_trays"] += 1
             d["current_waste_g"] += w
+            d["_eaten"].append(max(0.0, r["portion_g"] - w))
+            d["_waste"].append(w)
         day = daily.setdefault(r["created_at"][:10], {"date": r["created_at"][:10], "trays": 0, "waste_g": 0.0, "served_g": 0.0})
         day["trays"] += 1
         day["waste_g"] += w
@@ -76,6 +80,10 @@ def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = Non
     for d in days_list:
         d["waste_share"] = d["waste_g"] / d["served_g"] if d["served_g"] else 0.0
 
+    advice = suggestions(by_dish, days)
+    for d in by_dish:
+        del d["_eaten"], d["_waste"]
+
     methods = dict(conn.execute(
         "SELECT method, COUNT(*) FROM trays WHERE created_at >= ? AND created_at < ? GROUP BY method",
         (since, until)).fetchall())
@@ -90,63 +98,98 @@ def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = Non
         },
         "by_dish": by_dish,
         "daily": days_list,
-        "suggestions": suggestions(by_dish, days),
+        "suggestions": advice,
         "portion_changes": portion_change_impact(conn),
         "methods": methods,
     }
+
+
+def _percentile(values: list[float], q: float) -> float:
+    v = sorted(values)
+    pos = q * (len(v) - 1)
+    lo = int(pos)
+    hi = min(lo + 1, len(v) - 1)
+    return v[lo] + (v[hi] - v[lo]) * (pos - lo)
 
 
 def suggestions(by_dish: list[dict], days: int) -> list[dict]:
     out = []
     for d in by_dish:
         # Judge only trays served at the current portion; older ones reflect a serving that no longer exists.
-        n = d.get("current_trays", d["trays"])
+        eaten, waste = d["_eaten"], d["_waste"]
+        n = len(eaten)
         if n < MIN_TRAYS:
             continue
-        avg_waste = d.get("current_waste_g", d["avg_waste_g"] * n) / n
-        share = avg_waste / d["portion_g"]
+        share = sum(waste) / n / d["portion_g"]
         if share < MIN_WASTE_SHARE:
             continue
-        eaten = d["portion_g"] - avg_waste
-        new_portion = max(10.0, round(eaten * HEADROOM / 10) * 10)
+        new_portion = max(10.0, math.ceil(_percentile(eaten, COVER_SHARE) / 10) * 10)
         if new_portion >= d["portion_g"]:
             continue
-        trays_per_week = d["trays"] / days * 7
+        cut = d["portion_g"] - new_portion
+        # Only food that would have been thrown away counts as saved: a diner who leaves 20 g
+        # saves 20 g, not the whole cut. Diners who eat more than the new serving get a top-up.
+        saved_per_tray = sum(min(w, cut) for w in waste) / n
+        trays_per_week = n / _days_at_portion(d, days) * 7
         out.append({
             "menu_item_id": d["menu_item_id"],
             "name": d["name"],
             "current_portion_g": d["portion_g"],
             "suggested_portion_g": new_portion,
             "waste_share": share,
-            # Assumes diners eat the same amount after the change; the before/after
-            # comparison in portion_changes checks that assumption with real data.
-            "projected_saving_kg_per_week": (d["portion_g"] - new_portion) * trays_per_week / 1000,
+            "trays": n,
+            "share_wanting_more": sum(e > new_portion for e in eaten) / n,
+            "projected_saving_kg_per_week": saved_per_tray * trays_per_week / 1000,
         })
     return sorted(out, key=lambda s: s["projected_saving_kg_per_week"], reverse=True)
 
 
+def _days_at_portion(d: dict, days: int) -> float:
+    """Days in the window the current portion was served (all of them unless it changed recently)."""
+    return max(1.0, days * d["current_trays"] / d["trays"]) if d["trays"] else float(days)
+
+
 def portion_change_impact(conn: sqlite3.Connection, days: int = 14) -> list[dict]:
-    """Average avoidable waste per tray in the `days` before vs after each portion change."""
+    """Avoidable waste per tray in the `days` before vs after each portion change.
+
+    Also reports the same for dishes whose portion did not change over those weeks (the comparison
+    group), so a canteen-wide shift (exam weeks, a new supplier) isn't credited to the portion change.
+    `net_change_share` is the change in waste per tray for the dish minus the comparison group's change,
+    both as a share of their own "before" level.
+    """
     out = []
     changes = conn.execute(
         """SELECT p.*, m.name, m.inedible_g FROM portion_changes p
            JOIN menu_items m ON m.id = p.menu_item_id ORDER BY p.changed_at""").fetchall()
+    all_changes = [(c["menu_item_id"], datetime.fromisoformat(c["changed_at"])) for c in changes]
+
+    def avg(where: str, params: tuple, since: datetime, until: datetime):
+        rows = conn.execute(
+            f"""SELECT t.leftover_g, m.inedible_g FROM trays t JOIN menu_items m ON m.id = t.menu_item_id
+                WHERE {where} AND t.created_at >= ? AND t.created_at < ?""",
+            (*params, since.isoformat(), until.isoformat())).fetchall()
+        vals = [_avoidable(r["leftover_g"], r["inedible_g"]) for r in rows]
+        return (sum(vals) / len(vals), len(vals)) if vals else (None, 0)
+
     for c in changes:
         at = datetime.fromisoformat(c["changed_at"])
-
-        def avg(since: datetime, until: datetime):
-            rows = conn.execute(
-                "SELECT leftover_g FROM trays WHERE menu_item_id = ? AND created_at >= ? AND created_at < ?",
-                (c["menu_item_id"], since.isoformat(), until.isoformat())).fetchall()
-            vals = [_avoidable(r["leftover_g"], c["inedible_g"]) for r in rows]
-            return (sum(vals) / len(vals), len(vals)) if vals else (None, 0)
-
-        before, n_before = avg(at - timedelta(days=days), at)
-        after, n_after = avg(at, at + timedelta(days=days))
+        lo, hi = at - timedelta(days=days), at + timedelta(days=days)
+        before, n_before = avg("t.menu_item_id = ?", (c["menu_item_id"],), lo, at)
+        after, n_after = avg("t.menu_item_id = ?", (c["menu_item_id"],), at, hi)
+        # comparison group: dishes with no portion change inside the same four weeks
+        changed = sorted({i for i, when in all_changes if lo <= when < hi})
+        marks = ",".join("?" * len(changed))
+        ctrl_before, _ = avg(f"t.menu_item_id NOT IN ({marks})", tuple(changed), lo, at)
+        ctrl_after, _ = avg(f"t.menu_item_id NOT IN ({marks})", tuple(changed), at, hi)
+        net = None
+        if before and after is not None and ctrl_before and ctrl_after is not None:
+            net = (after - before) / before - (ctrl_after - ctrl_before) / ctrl_before
         out.append({
             "menu_item_id": c["menu_item_id"], "name": c["name"], "changed_at": c["changed_at"],
             "old_g": c["old_g"], "new_g": c["new_g"],
             "before_avg_waste_g": before, "after_avg_waste_g": after,
             "trays_before": n_before, "trays_after": n_after,
+            "comparison_before_avg_waste_g": ctrl_before, "comparison_after_avg_waste_g": ctrl_after,
+            "net_change_share": net,
         })
     return out

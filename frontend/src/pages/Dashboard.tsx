@@ -257,7 +257,11 @@ function Suggestions({ items, onApplied }: { items: Suggestion[]; onApplied: () 
   const [error, setError] = useState<string | null>(null);
 
   async function apply(s: Suggestion) {
-    if (!confirm(`Change the ${s.name} serving from ${s.current_portion_g} g to ${s.suggested_portion_g} g?`)) return;
+    const more = Math.round(s.share_wanting_more * 100);
+    if (!confirm(`Change the ${s.name} serving from ${s.current_portion_g} g to ${s.suggested_portion_g} g?
+
+` +
+      `About ${more}% of diners ate more than that, so offer a free top-up on request.`)) return;
     setBusy(s.menu_item_id);
     try {
       await api.updateMenu(s.menu_item_id, { portion_g: s.suggested_portion_g });
@@ -272,7 +276,9 @@ function Suggestions({ items, onApplied }: { items: Suggestion[]; onApplied: () 
   return (
     <div className="card">
       <h2>Suggested portion changes</h2>
-      <p className="card-sub">Dishes where at least 15% of the serving routinely comes back</p>
+      <p className="card-sub">
+        Where at least 15% of the serving routinely comes back: a serving that still covers 85% of diners
+      </p>
       {error && <div className="banner error">{error}</div>}
       {items.length === 0 ? (
         <div className="row" style={{ color: "var(--ink-2)", fontSize: 14 }}>
@@ -288,6 +294,9 @@ function Suggestions({ items, onApplied }: { items: Suggestion[]; onApplied: () 
               <div className="why">
                 {fmt.pct(s.waste_share)} of each serving is left ·{" "}
                 <span className="saving">saves about {s.projected_saving_kg_per_week.toFixed(1)} kg a week</span>
+                <span className="fine">
+                  {" "}· {fmt.pct(s.share_wanting_more)} of diners would ask for a top-up · from {s.trays} trays
+                </span>
               </div>
             </div>
             <button className="btn small" onClick={() => apply(s)} disabled={busy === s.menu_item_id}>
@@ -306,7 +315,9 @@ function Impact({ stats }: { stats: Stats }) {
   return (
     <div className="card">
       <h2>Did it work?</h2>
-      <p className="card-sub">Waste per tray in the two weeks before and after each portion change</p>
+      <p className="card-sub">
+        Waste per tray in the two weeks before and after each change, against dishes that didn't change
+      </p>
       {done.map((c) => {
         const before = c.before_avg_waste_g!, after = c.after_avg_waste_g!;
         const change = (after - before) / before;
@@ -319,6 +330,17 @@ function Impact({ stats }: { stats: Stats }) {
                 {change < 0 ? "▼" : "▲"} {Math.abs(Math.round(change * 100))}% per tray
               </span>
             </div>
+            {c.comparison_before_avg_waste_g != null && c.comparison_after_avg_waste_g != null && c.net_change_share != null && (
+              <div className="why">
+                Other dishes over the same weeks: {fmt.g(c.comparison_before_avg_waste_g)} g →{" "}
+                {fmt.g(c.comparison_after_avg_waste_g)} g. Net effect of the change:{" "}
+                <strong>
+                  {c.net_change_share < 0 ? "−" : "+"}
+                  {Math.abs(Math.round(c.net_change_share * 100))}%
+                </strong>{" "}
+                waste per tray.
+              </div>
+            )}
           </div>
         );
       })}

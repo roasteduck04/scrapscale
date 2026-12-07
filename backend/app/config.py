@@ -28,6 +28,11 @@ class Settings:
     # "auto": on when ANTHROPIC_API_KEY is set; "on": always try; "off": never.
     vision_llm: str = field(default_factory=lambda: _flag("PLATE_VISION_LLM", "auto"))
     vision_model: str = field(default_factory=lambda: os.environ.get("PLATE_VISION_MODEL", "claude-opus-5-5"))
+    # Camera calibration for this site: run scripts/calibrate_camera.py on a photo of the empty
+    # standard plate taken from the mounted camera. 1.0 = same framing as the training photos.
+    camera_zoom: float = field(default_factory=lambda: float(os.environ.get("PLATE_CAMERA_ZOOM", "1.0")))
+    # When set, editing the menu and deleting trays need this token (X-Admin-Token header).
+    admin_token: str = field(default_factory=lambda: os.environ.get("PLATE_ADMIN_TOKEN", ""))
     cors_origins: list[str] = field(default_factory=lambda: os.environ.get(
         "PLATE_CORS", "http://localhost:5173,http://127.0.0.1:5173").split(","))
 

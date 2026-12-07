@@ -2,7 +2,14 @@
 
 The backend uses this when a trained model exists in <model_dir>:
   - mass_finetuned.pt  (from ml.finetune, preferred), or
-  - mass_head.joblib   (from ml.train, frozen features + light head).
+  - mass_head.npz      (from ml.train: frozen features + ridge, stored as plain weights), or
+  - mass_head.joblib   (from ml.train when an MLP head won).
+Every model records its preprocessing ("crop"), and the same is applied here.
+
+At inference the photo is first zoomed by the site's camera calibration (camera_zoom, 1.0 = a camera
+at the training rig's height), then predicted at all four quarter turns and averaged (in log space):
+a plate photographed from above has no "up", so the estimate shouldn't depend on which way the
+phone was held.
 """
 
 from __future__ import annotations
@@ -12,21 +19,40 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from ml.plate import prepare, zoom
+
+ROTATIONS = (0, 90, 180, 270)
+
 FINETUNED = "mass_finetuned.pt"
+LINEAR = "mass_head.npz"
 HEAD = "mass_head.joblib"
 
 
 class MassEstimator:
-    def __init__(self, model_dir: str | Path):
+    def __init__(self, model_dir: str | Path, camera_zoom: float = 1.0, rotations=ROTATIONS):
         model_dir = Path(model_dir)
+        self.crop = "none"
+        self.camera_zoom, self.rotations = camera_zoom, tuple(rotations)
         if (model_dir / FINETUNED).exists():
             self._load_finetuned(model_dir / FINETUNED)
+        elif (model_dir / LINEAR).exists():
+            self._load_linear(model_dir / LINEAR)
         else:
             self._load_head(model_dir / HEAD)
 
     @staticmethod
     def available(model_dir: str | Path) -> bool:
-        return any((Path(model_dir) / f).exists() for f in (FINETUNED, HEAD))
+        return any((Path(model_dir) / f).exists() for f in (FINETUNED, LINEAR, HEAD))
+
+    def _load_linear(self, path: Path):
+        from ml.backbone import Backbone
+
+        d = np.load(path, allow_pickle=False)
+        w, b = d["weights"], float(d["bias"])
+        backbone = Backbone(str(d["backbone"]))
+        self.crop = str(d["crop"])
+        self.name = f"{backbone.name} + ridge"
+        self._predict_log = lambda ims: backbone.embed(ims) @ w + b
 
     def _load_head(self, path: Path):
         import joblib
@@ -35,8 +61,9 @@ class MassEstimator:
 
         bundle = joblib.load(path)
         head, backbone = bundle["model"], Backbone(bundle["backbone"])
+        self.crop = bundle.get("crop", "none")
         self.name = f"{bundle['backbone']} + {bundle.get('name', 'head')}"
-        self._predict = lambda im: float(np.expm1(head.predict(backbone.embed([im])))[0])
+        self._predict_log = lambda ims: head.predict(backbone.embed(ims))
 
     def _load_finetuned(self, path: Path):
         import torch
@@ -50,14 +77,17 @@ class MassEstimator:
         model.load_state_dict(ckpt["state_dict"])
         model.to(device).eval()
         tf = make_transform(train=False)
+        self.crop = ckpt.get("crop", "none")
         self.name = f"{ckpt['backbone']} fine-tuned"
 
-        def predict(im: Image.Image) -> float:
+        def predict_log(ims: list[Image.Image]) -> np.ndarray:
             with torch.inference_mode():
-                x = tf(im.convert("RGB")).unsqueeze(0).to(device)
-                return float(np.expm1(model(x).float().cpu().numpy())[0])
+                x = torch.stack([tf(im.convert("RGB")) for im in ims]).to(device)
+                return model(x).float().cpu().numpy()
 
-        self._predict = predict
+        self._predict_log = predict_log
 
     def grams(self, image: Image.Image) -> float:
-        return max(0.0, self._predict(image))
+        image = prepare(zoom(image.convert("RGB"), self.camera_zoom), self.crop)
+        views = [image.rotate(r, expand=True) if r else image for r in self.rotations]
+        return max(0.0, float(np.expm1(np.mean(self._predict_log(views)))))

@@ -189,3 +189,5 @@ input.inline { width: 84px; padding: 5px 8px; border: 1px solid var(--line); bor
   .tray-row { grid-template-columns: 56px 1fr auto; }
   .hide-sm { display: none; }
 }
+.why { color: var(--ink-2); font-size: 14px; }
+.fine { color: var(--ink-2); font-size: 13px; }

@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-EMBED = ["ml/__init__.py", "ml/backbone.py", "ml/prepare.py", "ml/train.py", "ml/finetune.py",
+EMBED = ["ml/__init__.py", "ml/backbone.py", "ml/plate.py", "ml/prepare.py", "ml/train.py", "ml/finetune.py",
          "scripts/download_nutrition5k.py"]
 
 
@@ -52,10 +52,11 @@ print("platform:", "Kaggle" if ON_KAGGLE else "Colab" if ON_COLAB else "local", 
 import torch
 assert torch.cuda.is_available(), "No GPU. Kaggle: Settings -> Accelerator -> GPU. Colab: Runtime -> Change runtime type -> T4 GPU."
 print("GPU:", torch.cuda.get_device_name(), "| torch", torch.__version__)
-try:
-    import transformers
-except ImportError:
-    subprocess.run([sys.executable, "-m", "pip", "install", "-q", "transformers"], check=True)
+for module, package in [("transformers", "transformers"), ("cv2", "opencv-python-headless")]:
+    try:
+        __import__(module)
+    except ImportError:
+        subprocess.run([sys.executable, "-m", "pip", "install", "-q", package], check=True)
 """
 
 DOWNLOAD = """
@@ -91,7 +92,9 @@ if ON_COLAB:
 def main():
     cells = [md(INTRO), code(SETUP), md("## Project code (copied from the repo)")]
     for rel in EMBED:
-        cells.append(code(f"%%writefile {rel}\n" + (REPO / rel).read_text(encoding="utf-8")))
+        body = (REPO / rel).read_text(encoding="utf-8")
+        # %%writefile refuses an empty cell body (e.g. an empty __init__.py), so give it a comment.
+        cells.append(code(f"%%writefile {rel}\n" + (body if body.strip() else "# package marker\n")))
     cells += [md("## Data"), code(DOWNLOAD), code(PREPARE), md("## Fine-tune"), code(TRAIN),
               md("## Package results"), code(PACKAGE)]
     nb = {

@@ -11,7 +11,7 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -47,6 +47,15 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
     app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["*"], allow_headers=["*"])
     app.mount("/uploads", StaticFiles(directory=settings.upload_dir), name="uploads")
 
+    # One SQLite connection is shared by the thread-pool endpoints; serialise writes so one request's
+    # commit can't include another's half-finished changes.
+    write_lock = threading.Lock()
+
+    def require_admin(x_admin_token: str | None = Header(default=None)):
+        """Menu edits and deletions need PLATE_ADMIN_TOKEN when it is set (scanning stays open)."""
+        if settings.admin_token and x_admin_token != settings.admin_token:
+            raise HTTPException(401, "admin token required")
+
     state = {"vision": vision, "mass_model": mass_model, "built": vision is not None or mass_model is not None}
     build_lock = threading.Lock()
 
@@ -76,6 +85,7 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
             "ok": True,
             "vision_llm": vision is not None,
             "mass_model": getattr(mass, "name", None) if mass is not None else None,
+            "admin_token_required": bool(settings.admin_token),
         }
 
     # ------------------------------------------------------------ menu
@@ -84,40 +94,44 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
     def list_menu():
         return [m.__dict__ for m in menu()]
 
-    @app.post("/api/menu", status_code=201)
+    @app.post("/api/menu", status_code=201, dependencies=[Depends(require_admin)])
     def add_menu(item: MenuIn):
         try:
-            cur = conn.execute("INSERT INTO menu_items (name, stall, portion_g, inedible_g) VALUES (?, ?, ?, ?)",
-                               (item.name.strip(), item.stall.strip(), item.portion_g, item.inedible_g))
-            conn.commit()
+            with write_lock:
+                cur = conn.execute("INSERT INTO menu_items (name, stall, portion_g, inedible_g) VALUES (?, ?, ?, ?)",
+                                   (item.name.strip(), item.stall.strip(), item.portion_g, item.inedible_g))
+                conn.commit()
         except db.sqlite3.IntegrityError:
             raise HTTPException(409, "a dish with that name already exists")
         return dict(conn.execute("SELECT * FROM menu_items WHERE id = ?", (cur.lastrowid,)).fetchone())
 
-    @app.patch("/api/menu/{item_id}")
+    @app.patch("/api/menu/{item_id}", dependencies=[Depends(require_admin)])
     def update_menu(item_id: int, patch: MenuPatch):
-        row = conn.execute("SELECT * FROM menu_items WHERE id = ?", (item_id,)).fetchone()
-        if row is None:
-            raise HTTPException(404, "no such dish")
-        if patch.portion_g is not None and patch.portion_g != row["portion_g"]:
-            conn.execute("INSERT INTO portion_changes (menu_item_id, changed_at, old_g, new_g) VALUES (?, ?, ?, ?)",
-                         (item_id, datetime.now().isoformat(timespec="seconds"), row["portion_g"], patch.portion_g))
-            conn.execute("UPDATE menu_items SET portion_g = ? WHERE id = ?", (patch.portion_g, item_id))
-        if patch.inedible_g is not None:
-            conn.execute("UPDATE menu_items SET inedible_g = ? WHERE id = ?", (patch.inedible_g, item_id))
-        conn.commit()
+        with write_lock:
+            row = conn.execute("SELECT * FROM menu_items WHERE id = ?", (item_id,)).fetchone()
+            if row is None:
+                raise HTTPException(404, "no such dish")
+            if patch.portion_g is not None and patch.portion_g != row["portion_g"]:
+                conn.execute("INSERT INTO portion_changes (menu_item_id, changed_at, old_g, new_g) VALUES (?, ?, ?, ?)",
+                             (item_id, datetime.now().isoformat(timespec="seconds"), row["portion_g"], patch.portion_g))
+                conn.execute("UPDATE menu_items SET portion_g = ? WHERE id = ?", (patch.portion_g, item_id))
+            if patch.inedible_g is not None:
+                conn.execute("UPDATE menu_items SET inedible_g = ? WHERE id = ?", (patch.inedible_g, item_id))
+            conn.commit()
         return dict(conn.execute("SELECT * FROM menu_items WHERE id = ?", (item_id,)).fetchone())
 
     # ------------------------------------------------------------ trays
 
+    # A plain def, not async: the model and the vision call are slow and blocking, so FastAPI runs
+    # this in its thread pool instead of stalling every other request on the event loop.
     @app.post("/api/trays", status_code=201)
-    async def add_tray(
+    def add_tray(
         photo: UploadFile = File(...),
         menu_item_id: int | None = Form(None),
         leftover_fraction: float | None = Form(None),
         est=Depends(get_estimators),
     ):
-        data = await photo.read(MAX_PHOTO_BYTES + 1)
+        data = photo.file.read(MAX_PHOTO_BYTES + 1)
         if len(data) > MAX_PHOTO_BYTES:
             raise HTTPException(413, "photo is larger than 12 MB")
         vision, mass = est
@@ -131,13 +145,14 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
         img.thumbnail((1600, 1600))
         img.save(settings.upload_dir / name, format="JPEG", quality=85)
 
-        cur = conn.execute(
-            """INSERT INTO trays (created_at, menu_item_id, photo, leftover_g, portion_g, method,
-                                  dish_method, llm_leftover_g, notes)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (datetime.now().isoformat(timespec="seconds"), result.menu_item_id, name, result.leftover_g,
-             result.portion_g, result.method, result.dish_method, result.llm_leftover_g, result.notes))
-        conn.commit()
+        with write_lock:
+            cur = conn.execute(
+                """INSERT INTO trays (created_at, menu_item_id, photo, leftover_g, portion_g, method,
+                                      dish_method, llm_leftover_g, notes)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (datetime.now().isoformat(timespec="seconds"), result.menu_item_id, name, result.leftover_g,
+                 result.portion_g, result.method, result.dish_method, result.llm_leftover_g, result.notes))
+            conn.commit()
         return tray(cur.lastrowid)
 
     def tray(tray_id: int) -> dict:
@@ -156,20 +171,21 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
     def list_trays(limit: int = 50, include_simulated: bool = False):
         where = "" if include_simulated else "WHERE method != 'simulated'"
         ids = [r[0] for r in conn.execute(
-            f"SELECT id FROM trays {where} ORDER BY created_at DESC LIMIT ?", (min(limit, 500),))]
+            f"SELECT id FROM trays {where} ORDER BY created_at DESC LIMIT ?", (max(1, min(limit, 500)),))]
         return [tray(i) for i in ids]
 
     @app.get("/api/trays/{tray_id}")
     def get_tray(tray_id: int):
         return tray(tray_id)
 
-    @app.delete("/api/trays/{tray_id}", status_code=204)
+    @app.delete("/api/trays/{tray_id}", status_code=204, dependencies=[Depends(require_admin)])
     def delete_tray(tray_id: int):
-        row = conn.execute("SELECT photo FROM trays WHERE id = ?", (tray_id,)).fetchone()
-        if row is None:
-            raise HTTPException(404, "no such tray")
-        conn.execute("DELETE FROM trays WHERE id = ?", (tray_id,))
-        conn.commit()
+        with write_lock:
+            row = conn.execute("SELECT photo FROM trays WHERE id = ?", (tray_id,)).fetchone()
+            if row is None:
+                raise HTTPException(404, "no such tray")
+            conn.execute("DELETE FROM trays WHERE id = ?", (tray_id,))
+            conn.commit()
         if row["photo"]:
             (settings.upload_dir / row["photo"]).unlink(missing_ok=True)
 
@@ -186,6 +202,8 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
 
         @app.get("/{path:path}", include_in_schema=False)
         def spa(path: str):
+            if path == "api" or path.startswith("api/"):
+                raise HTTPException(404, "no such API route")
             return FileResponse(FRONTEND_DIST / "index.html")
 
     app.state.conn = conn

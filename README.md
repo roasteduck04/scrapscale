@@ -59,8 +59,10 @@ For frontend development, run `npm run dev` in `frontend/` (proxies `/api` to po
 port 5173; on the same Wi-Fi a phone can open the capture page at the machine's IP.
 
 Optional:
-- **Vision model:** `ant auth login` (or set `ANTHROPIC_API_KEY`). It then identifies the dish and gives a
-  comparison estimate. Set `PLATE_VISION_LLM=off` to disable it.
+- **Vision model:** set `ANTHROPIC_API_KEY` (or sign in with `ant auth login` and set `PLATE_VISION_LLM=on`).
+  It then identifies the dish and gives a comparison estimate. Set `PLATE_VISION_LLM=off` to disable it.
+- **Admin token:** set `PLATE_ADMIN_TOKEN` on a shared deployment; editing the menu and deleting trays then
+  ask for it once per device. Scanning stays open so a mounted tablet needs no login.
 - **Our model:** a small trained model ships in `models/` and loads automatically. Models you train
   yourself (below) go to `data/models/` and take priority.
 Without a vision model, staff pick the dish from the menu.

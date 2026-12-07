@@ -70,7 +70,7 @@ class MassModel:
             if not MassEstimator.available(settings.model_dir):
                 return None
             log.info("loading mass model from %s", settings.model_dir)
-            cls._instance = MassEstimator(settings.model_dir)
+            cls._instance = MassEstimator(settings.model_dir, camera_zoom=settings.camera_zoom)
         return cls._instance
 
 

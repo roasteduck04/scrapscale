@@ -6,7 +6,8 @@ Compares, on the Nutrition5k test split:
   - median baseline (always predict the training median)
   - ridge regression on log-mass
   - small MLP on log-mass
-Picks the best on validation MAE, saves it as <out>/mass_head.joblib, and writes the metrics to
+Picks the best on validation MAE and saves it to <out>: a ridge head as mass_head.npz (plain weights,
+no pickle, loads with any library version), an MLP as mass_head.joblib. Writes the metrics to
 ml/results/metrics.json (small, committed, quoted in the writeup).
 """
 
@@ -47,6 +48,22 @@ def by_size(y_true: np.ndarray, y_pred: np.ndarray) -> list[dict]:
     return out
 
 
+def small_plate_summary(y_true: np.ndarray, y_pred: np.ndarray, below: float = 150, group: int = 30,
+                        draws: int = 2000, seed: int = 0) -> dict:
+    """Error on leftover-sized plates, per plate and averaged over a group of trays.
+
+    The dashboard reports waste per dish over many trays, so the error that matters for a portion
+    decision is the error of a group average, not of one plate.
+    """
+    m = y_true < below
+    rng = np.random.default_rng(seed)
+    yt, yp = y_true[m], y_pred[m]
+    idx = rng.integers(0, len(yt), size=(draws, group))
+    group_err = np.abs(yp[idx].mean(1) - yt[idx].mean(1))
+    return {"below_g": below, **metrics(yt, yp), "mean_bias_g": float((yp - yt).mean()),
+            f"mean_abs_error_of_{group}_tray_average_g": float(group_err.mean()), "group": group}
+
+
 def candidates(seed: int) -> dict:
     return {
         "ridge": make_pipeline(StandardScaler(), RidgeCV(alphas=np.logspace(-2, 4, 13))),
@@ -62,7 +79,8 @@ def load(path: str):
     d = np.load(path, allow_pickle=False)
     X, y, split = d["features"], d["mass_g"], d["split"]
     Xf = d["features_flipped"] if "features_flipped" in d else None
-    return X, Xf, y, split, str(d["backbone"])
+    crop = str(d["crop"]) if "crop" in d else "none"
+    return X, Xf, y, split, str(d["backbone"]), crop
 
 
 def fit_and_evaluate(X, Xf, y, split, seed: int = 0):
@@ -85,7 +103,17 @@ def fit_and_evaluate(X, Xf, y, split, seed: int = 0):
     best = min(fitted, key=lambda n: results[n]["val"]["mae_g"])
     best_pred = np.expm1(fitted[best].predict(X[te])).clip(min=0)
     results[best]["test_by_size"] = by_size(y[te], best_pred)
+    results[best]["test_small_plates"] = small_plate_summary(y[te], best_pred)
     return fitted[best], best, results
+
+
+def save_linear(pipeline, path: Path, backbone: str, crop: str):
+    """Fold StandardScaler + Ridge into one weight vector: log1p(grams) = X @ w + b."""
+    scaler, ridge = pipeline[0], pipeline[-1]
+    w = ridge.coef_ / scaler.scale_
+    b = float(ridge.intercept_ - (scaler.mean_ * w).sum())
+    np.savez(path, weights=w.astype(np.float64), bias=np.float64(b), backbone=np.array(backbone),
+             crop=np.array(crop), name=np.array("ridge"), target=np.array("log1p_grams"))
 
 
 def main():
@@ -95,21 +123,27 @@ def main():
     ap.add_argument("--metrics", default="ml/results/metrics.json")
     args = ap.parse_args()
 
-    X, Xf, y, split, backbone = load(args.features)
+    X, Xf, y, split, backbone, crop = load(args.features)
     model, best, results = fit_and_evaluate(X, Xf, y, split)
 
-    Path(args.out).mkdir(parents=True, exist_ok=True)
-    joblib.dump({"model": model, "backbone": backbone, "target": "log1p_grams", "name": best},
-                Path(args.out) / "mass_head.joblib")
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    for old in ("mass_head.npz", "mass_head.joblib"):
+        (out / old).unlink(missing_ok=True)
+    if best == "ridge":
+        save_linear(model, out / "mass_head.npz", backbone=backbone, crop=crop)
+    else:
+        joblib.dump({"model": model, "backbone": backbone, "target": "log1p_grams", "name": best,
+                     "crop": crop}, out / "mass_head.joblib")
 
     Path(args.metrics).parent.mkdir(parents=True, exist_ok=True)
-    report = {"backbone": backbone, "best_on_val": best, "results": results}
+    report = {"backbone": backbone, "preprocessing": f"crop={crop}", "best_on_val": best, "results": results}
     Path(args.metrics).write_text(json.dumps(report, indent=2))
 
     for name, r in results.items():
         t = r["test"]
         print(f"{name:16s} test MAE {t['mae_g']:6.1f} g | MAPE {t['mape_pct']:5.1f}% | within 20%: {t['within_20pct']:.0%}")
-    print(f"best on validation: {best}; saved to {args.out}/mass_head.joblib")
+    print(f"best on validation: {best}; saved to {args.out}")
     for b in results[best]["test_by_size"]:
         print(f"  {b['grams']:>8s} g: n={b['n']:3d}  MAE {b['mae_g']:5.1f} g  bias {b['mean_bias_g']:+6.1f} g  MAPE {b['mape_pct']:5.1f}%")
 

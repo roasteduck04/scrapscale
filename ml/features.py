@@ -2,10 +2,13 @@
 
 Usage:  python -m ml.features [--manifest data/manifest.csv] [--out data/features.npz]
                               [--backbone facebook/dinov2-small] [--batch 32] [--limit N] [--tta]
+                              [--crop plate|none]
 
 This is the slow step (one forward pass per image). On a GPU it takes a few minutes; on a laptop CPU
-expect roughly 30-60 minutes for ~3,200 images with dinov2-small. --limit runs a quick smoke test.
---tta also stores features of the horizontally flipped image (used as training augmentation).
+about 7 minutes for ~3,200 images with dinov2-small (twice that with --tta). --limit runs a quick
+smoke test. --tta also stores features of the horizontally flipped image (training augmentation).
+--crop plate crops each photo to the plate first (an experiment: it doubled the test error, because
+plate and bowl sizes vary, so the default is no crop and the camera is mounted at a fixed height).
 """
 
 import argparse
@@ -16,6 +19,7 @@ import numpy as np
 from PIL import Image, ImageOps
 
 from ml.backbone import DEFAULT_BACKBONE, Backbone
+from ml.plate import prepare
 
 
 def main():
@@ -26,6 +30,7 @@ def main():
     ap.add_argument("--batch", type=int, default=32)
     ap.add_argument("--limit", type=int, default=0, help="only the first N rows (smoke test)")
     ap.add_argument("--tta", action="store_true", help="also store features of flipped images")
+    ap.add_argument("--crop", choices=["plate", "none"], default="none")
     args = ap.parse_args()
 
     with open(args.manifest, newline="") as f:
@@ -39,7 +44,7 @@ def main():
     feats, flipped = [], []
     start = time.time()
     for i in range(0, len(rows), args.batch):
-        images = [Image.open(r["image"]) for r in rows[i : i + args.batch]]
+        images = [prepare(Image.open(r["image"]), args.crop) for r in rows[i : i + args.batch]]
         feats.append(bb.embed(images))
         if args.tta:
             flipped.append(bb.embed([ImageOps.mirror(im) for im in images]))
@@ -53,6 +58,7 @@ def main():
         "split": np.array([r["split"] for r in rows]),
         "features": np.concatenate(feats),
         "backbone": np.array(bb.name),
+        "crop": np.array(args.crop),
     }
     if args.tta:
         out["features_flipped"] = np.concatenate(flipped)

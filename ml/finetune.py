@@ -1,7 +1,7 @@
 """Fine-tune the backbone end to end for food-mass regression (needs a GPU for a full run).
 
 Usage:  python -m ml.finetune [--manifest data/manifest.csv] [--out data/models] [--epochs 15]
-                              [--batch 32] [--lr 2e-5] [--limit N]
+                              [--batch 32] [--lr 2e-5] [--limit N] [--crop plate|none]
 
 Stage 2 after ml.train: same task and splits, but the backbone's weights are updated too.
 Saves <out>/mass_finetuned.pt and merges its test metrics into ml/results/metrics.json under
@@ -23,17 +23,27 @@ from torch.utils.data import DataLoader, Dataset
 from torchvision import transforms
 
 from ml.backbone import DEFAULT_BACKBONE, pick_device
-from ml.train import by_size, metrics
+from ml.plate import prepare
+from ml.train import by_size, metrics, small_plate_summary
 
 MEAN, STD = (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)  # DINOv2 / ImageNet normalisation
 
 
+class Rot90:
+    """Random quarter turn: a plate photographed from above has no 'up'."""
+
+    def __call__(self, img):
+        return img.rotate(90 * int(torch.randint(4, ())), expand=True)
+
+
 def make_transform(train: bool, size: int = 224):
+    # No random zoom or crop: apparent size is the cue for grams, so changing it would corrupt labels.
     if train:
         aug = [
-            transforms.RandomResizedCrop(size, scale=(0.7, 1.0), ratio=(0.9, 1.1)),
+            Rot90(),
+            transforms.Resize(size),
+            transforms.CenterCrop(size),
             transforms.RandomHorizontalFlip(),
-            transforms.RandomVerticalFlip(),
             transforms.ColorJitter(0.3, 0.3, 0.2, 0.02),
         ]
     else:
@@ -42,15 +52,15 @@ def make_transform(train: bool, size: int = 224):
 
 
 class Plates(Dataset):
-    def __init__(self, rows, train: bool):
-        self.rows, self.tf = rows, make_transform(train)
+    def __init__(self, rows, train: bool, crop: str = "none"):
+        self.rows, self.tf, self.crop = rows, make_transform(train), crop
 
     def __len__(self):
         return len(self.rows)
 
     def __getitem__(self, i):
         r = self.rows[i]
-        img = self.tf(Image.open(r["image"]).convert("RGB"))
+        img = self.tf(prepare(Image.open(r["image"]), self.crop))
         return img, torch.tensor(np.log1p(float(r["mass_g"])), dtype=torch.float32)
 
 
@@ -89,6 +99,7 @@ def main():
     ap.add_argument("--lr", type=float, default=2e-5, help="backbone LR; the head uses 50x this")
     ap.add_argument("--workers", type=int, default=min(4, os.cpu_count() or 1))
     ap.add_argument("--limit", type=int, default=0, help="rows per split (smoke test)")
+    ap.add_argument("--crop", choices=["plate", "none"], default="none")
     args = ap.parse_args()
 
     torch.manual_seed(0)
@@ -100,7 +111,7 @@ def main():
 
     device = pick_device()
     loaders = {
-        s: DataLoader(Plates(v, train=(s == "train")), batch_size=args.batch, shuffle=(s == "train"),
+        s: DataLoader(Plates(v, train=(s == "train"), crop=args.crop), batch_size=args.batch, shuffle=(s == "train"),
                       num_workers=args.workers, pin_memory=device.type == "cuda")
         for s, v in by_split.items()
     }
@@ -142,7 +153,7 @@ def main():
               f"| MAPE {val['mape_pct']:.1f}% | {time.time() - start:.0f}s", flush=True)
         if val["mae_g"] < best_mae:
             best_mae = val["mae_g"]
-            torch.save({"backbone": args.backbone, "state_dict": model.state_dict()}, best_path)
+            torch.save({"backbone": args.backbone, "crop": args.crop, "state_dict": model.state_dict()}, best_path)
 
     model.load_state_dict(torch.load(best_path, map_location=device)["state_dict"])
     test_pred, test_true = predict_grams(model, loaders["test"], device)
@@ -153,7 +164,8 @@ def main():
         path = Path(args.metrics)
         report = json.loads(path.read_text()) if path.exists() else {}
         report["finetuned"] = {"backbone": args.backbone, "epochs": args.epochs, "val_best_mae_g": best_mae,
-                               "test": test, "test_by_size": by_size(test_true, test_pred)}
+                               "crop": args.crop, "test": test, "test_by_size": by_size(test_true, test_pred),
+                               "test_small_plates": small_plate_summary(test_true, test_pred)}
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(report, indent=2))
 

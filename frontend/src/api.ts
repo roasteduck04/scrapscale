@@ -1,4 +1,4 @@
-export type Health = { ok: boolean; vision_llm: boolean; mass_model: string | null };
+export type Health = { ok: boolean; vision_llm: boolean; mass_model: string | null; admin_token_required?: boolean };
 
 export type MenuItem = { id: number; name: string; stall: string; portion_g: number; inedible_g: number };
 
@@ -39,6 +39,8 @@ export type Suggestion = {
   current_portion_g: number;
   suggested_portion_g: number;
   waste_share: number;
+  trays: number;
+  share_wanting_more: number;
   projected_saving_kg_per_week: number;
 };
 
@@ -52,6 +54,9 @@ export type PortionChange = {
   after_avg_waste_g: number | null;
   trays_before: number;
   trays_after: number;
+  comparison_before_avg_waste_g: number | null;
+  comparison_after_avg_waste_g: number | null;
+  net_change_share: number | null;
 };
 
 export type Stats = {
@@ -64,8 +69,22 @@ export type Stats = {
   methods: Record<string, number>;
 };
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, init);
+const TOKEN_KEY = "platewise-admin-token";
+
+async function request<T>(path: string, init?: RequestInit, retried = false): Promise<T> {
+  const headers = new Headers(init?.headers);
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (token) headers.set("X-Admin-Token", token);
+  const res = await fetch(path, { ...init, headers });
+  if (res.status === 401 && !retried) {
+    // The server protects menu edits and deletions with an admin token: ask once, remember it.
+    const entered = window.prompt("Admin token for this canteen (asked once, kept on this device):");
+    if (entered) {
+      localStorage.setItem(TOKEN_KEY, entered.trim());
+      return request<T>(path, init, true);
+    }
+  }
+  if (res.status === 401) localStorage.removeItem(TOKEN_KEY);
   if (!res.ok) {
     let detail = `${res.status} ${res.statusText}`;
     try {
