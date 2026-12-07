@@ -6,6 +6,7 @@ Run from the repo root:  uvicorn backend.app.main:app --reload
 from __future__ import annotations
 
 import logging
+import threading
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -47,16 +48,20 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
     app.mount("/uploads", StaticFiles(directory=settings.upload_dir), name="uploads")
 
     state = {"vision": vision, "mass_model": mass_model, "built": vision is not None or mass_model is not None}
+    build_lock = threading.Lock()
 
     def get_estimators():
-        if not state["built"]:
-            state["built"] = True
-            if settings.vision_llm_enabled:
-                state["vision"] = estimators.VisionLLM(settings)
-            try:
-                state["mass_model"] = estimators.MassModel.get(settings)
-            except Exception:  # a broken model file shouldn't take the API down
-                log.exception("could not load mass model")
+        # Endpoints run in a thread pool: concurrent first requests must wait for the (slow) model
+        # load rather than see a half-built state with no model.
+        with build_lock:
+            if not state["built"]:
+                if settings.vision_llm_enabled:
+                    state["vision"] = estimators.VisionLLM(settings)
+                try:
+                    state["mass_model"] = estimators.MassModel.get(settings)
+                except Exception:  # a broken model file shouldn't take the API down
+                    log.exception("could not load mass model")
+                state["built"] = True
         return state["vision"], state["mass_model"]
 
     def menu() -> list[estimators.MenuItem]:

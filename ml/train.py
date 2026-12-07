@@ -33,6 +33,20 @@ def metrics(y_true: np.ndarray, y_pred: np.ndarray) -> dict:
     }
 
 
+SIZE_BUCKETS = [(0, 50), (50, 100), (100, 200), (200, 400), (400, 10_000)]
+
+
+def by_size(y_true: np.ndarray, y_pred: np.ndarray) -> list[dict]:
+    """Error per plate-size bucket: leftovers are mostly small amounts, so the low buckets matter most."""
+    out = []
+    for lo, hi in SIZE_BUCKETS:
+        m = (y_true >= lo) & (y_true < hi)
+        if m.any():
+            out.append({"grams": f"{lo}-{hi if hi < 10_000 else ''}", **metrics(y_true[m], y_pred[m]),
+                        "mean_bias_g": float((y_pred[m] - y_true[m]).mean())})
+    return out
+
+
 def candidates(seed: int) -> dict:
     return {
         "ridge": make_pipeline(StandardScaler(), RidgeCV(alphas=np.logspace(-2, 4, 13))),
@@ -69,6 +83,8 @@ def fit_and_evaluate(X, Xf, y, split, seed: int = 0):
         fitted[name] = model
 
     best = min(fitted, key=lambda n: results[n]["val"]["mae_g"])
+    best_pred = np.expm1(fitted[best].predict(X[te])).clip(min=0)
+    results[best]["test_by_size"] = by_size(y[te], best_pred)
     return fitted[best], best, results
 
 
@@ -94,6 +110,8 @@ def main():
         t = r["test"]
         print(f"{name:16s} test MAE {t['mae_g']:6.1f} g | MAPE {t['mape_pct']:5.1f}% | within 20%: {t['within_20pct']:.0%}")
     print(f"best on validation: {best}; saved to {args.out}/mass_head.joblib")
+    for b in results[best]["test_by_size"]:
+        print(f"  {b['grams']:>8s} g: n={b['n']:3d}  MAE {b['mae_g']:5.1f} g  bias {b['mean_bias_g']:+6.1f} g  MAPE {b['mape_pct']:5.1f}%")
 
 
 if __name__ == "__main__":
