@@ -120,6 +120,7 @@ h2 { font-size: 17px; margin: 0 0 4px; }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .btn.small { padding: 5px 10px; font-size: 13px; }
 .linkbtn { border: 0; background: none; color: var(--focus); cursor: pointer; padding: 0; font-size: 14px; }
+.empty a { color: var(--focus); }
 
 .suggestion { display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); }
 .suggestion:first-of-type { border-top: 0; padding-top: 0; }

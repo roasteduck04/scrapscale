@@ -3,7 +3,11 @@
 Photograph returned trays at a canteen, estimate how much food was left on each plate, and show canteen
 operators which dishes and portion sizes create the most waste, so they can cut it at the source.
 
-Built for Arbiter Hacks V1 (Rethinking Waste track). Work in progress.
+Built for Arbiter Hacks V1 (Rethinking Waste track).
+
+![Platewise dashboard: avoidable waste by dish, suggested portion changes, and the before/after check](docs/dashboard.png)
+
+*The dashboard runs on labelled simulated history here (see "Run it"); the model numbers below are real.*
 
 ## Repository layout
 - `ml/` – model training and evaluation (food mass estimation from a top-down photo)
@@ -21,6 +25,28 @@ Built for Arbiter Hacks V1 (Rethinking Waste track). Work in progress.
 4. **What to change.** The dashboard ranks dishes by waste and suggests smaller servings where at least 15%
    of the plate routinely comes back. When a portion changes, it compares waste per tray in the two weeks
    before and after, so the canteen can see if the change worked.
+
+## Model accuracy
+Grams of food on the plate, predicted from one overhead photo, on Nutrition5k's official **test split**
+(502 plates never seen in training or model selection):
+
+| Model | Mean abs. error | Median abs. error | Within 20% of true weight |
+|---|---|---|---|
+| Always predict the typical plate (baseline) | 114.8 g | 97.0 g | 17% |
+| Frozen DINOv2-small + ridge (laptop CPU) | **34.5 g** | 19.7 g | 64% |
+
+Leftovers are mostly small amounts, so error by plate size matters more than the average:
+
+| True weight | Plates | Mean abs. error | Mean bias |
+|---|---|---|---|
+| under 50 g | 58 | 14.2 g | +12.2 g |
+| 50–100 g | 95 | 18.1 g | +8.5 g |
+| 100–200 g | 138 | 24.7 g | +0.8 g |
+| 200–400 g | 158 | 46.3 g | +2.4 g |
+| 400 g and over | 53 | 76.7 g | −43.7 g |
+
+The model over-estimates nearly empty plates a little and under-estimates very full ones (regression to
+the mean). Full numbers: [`ml/results/metrics.json`](ml/results/metrics.json).
 
 ## Run it
 ```
