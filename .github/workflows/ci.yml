@@ -20,7 +20,7 @@ jobs:
           pip install -r requirements.txt
       # The slow test also runs the shipped model end to end (downloads DINOv2-small, ~88 MB).
       - name: Backend and model tests
-        run: python -m pytest -q
+        run: python -m pytest -q -rs
       - uses: actions/setup-node@v4
         with:
           node-version: "22"

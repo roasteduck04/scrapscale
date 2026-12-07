@@ -8,7 +8,7 @@ from __future__ import annotations
 import logging
 import threading
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
@@ -22,6 +22,10 @@ from .config import Settings
 
 log = logging.getLogger(__name__)
 MAX_PHOTO_BYTES = 12 * 1024 * 1024
+# A model reading up to this multiple of the site's empty-plate reading may be a clean plate.
+CLEAN_MARGIN = 1.25
+# How long after a scan staff can still mark it clean without the admin token.
+CLEAN_WINDOW_MIN = 15
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 
@@ -30,6 +34,9 @@ class MenuIn(BaseModel):
     stall: str = Field(default="", max_length=80)
     portion_g: float = Field(gt=0, le=3000)
     inedible_g: float = Field(default=0, ge=0, le=1000)
+    # set when this dish is a small serving of an existing one: the dashboard then tracks whether
+    # adding it cut waste, like a portion change
+    small_of: int | None = None
 
 
 class MenuPatch(BaseModel):
@@ -90,6 +97,7 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
             "vision_llm": vision is not None,
             "mass_model": getattr(mass, "name", None) if mass is not None else None,
             "admin_token_required": bool(settings.admin_token),
+            "empty_plate_g": settings.empty_plate_g,
         }
 
     # ------------------------------------------------------------ menu
@@ -102,8 +110,21 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
     def add_menu(item: MenuIn):
         try:
             with write_lock:
+                parent = None
+                if item.small_of is not None:
+                    parent = conn.execute("SELECT * FROM menu_items WHERE id = ?", (item.small_of,)).fetchone()
+                    if parent is None:
+                        raise HTTPException(404, "no such dish to add a small serving to")
+                    if item.portion_g >= parent["portion_g"]:
+                        raise HTTPException(422, "a small serving must be smaller than the standard one")
                 cur = conn.execute("INSERT INTO menu_items (name, stall, portion_g, inedible_g) VALUES (?, ?, ?, ?)",
                                    (item.name.strip(), item.stall.strip(), item.portion_g, item.inedible_g))
+                if parent is not None:
+                    conn.execute(
+                        "INSERT INTO portion_changes (menu_item_id, changed_at, old_g, new_g, kind, new_item_id) "
+                        "VALUES (?, ?, ?, ?, 'small_option', ?)",
+                        (parent["id"], datetime.now().isoformat(timespec="seconds"), parent["portion_g"],
+                         item.portion_g, cur.lastrowid))
                 conn.commit()
         except db.sqlite3.IntegrityError:
             raise HTTPException(409, "a dish with that name already exists")
@@ -134,7 +155,7 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
     # this in its thread pool instead of stalling every other request on the event loop.
     @app.post("/api/trays", status_code=201)
     def add_tray(
-        photo: UploadFile = File(...),
+        photo: UploadFile | None = File(None),
         menu_item_id: int | None = Form(None),
         leftover_fraction: float | None = Form(None),
         mostly_left: str | None = Form(None),
@@ -142,38 +163,51 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
     ):
         if mostly_left is not None and mostly_left not in db.LEFTOVER_KINDS:
             raise HTTPException(422, f"mostly_left must be one of {', '.join(db.LEFTOVER_KINDS)}")
-        data = photo.file.read(MAX_PHOTO_BYTES + 1)
-        if len(data) > MAX_PHOTO_BYTES:
-            raise HTTPException(413, "photo is larger than 12 MB")
         vision, mass = est
+        img = None
+        if photo is not None:
+            data = photo.file.read(MAX_PHOTO_BYTES + 1)
+            if len(data) > MAX_PHOTO_BYTES:
+                raise HTTPException(413, "photo is larger than 12 MB")
+            try:
+                img = estimators.load_photo(data)
+            except estimators.EstimationError as e:
+                raise HTTPException(422, str(e))
+        elif menu_item_id is None or leftover_fraction is None:
+            # Without a photo there is nothing to estimate from: only a hand entry (e.g. a clean plate).
+            raise HTTPException(422, "a photo is needed unless you pick the dish and enter the amount")
         try:
-            img = estimators.load_photo(data)
-            result = estimators.analyze(img, menu(), settings, menu_item_id, leftover_fraction, vision, mass)
+            result = estimators.analyze(img, menu(), settings, menu_item_id, leftover_fraction,
+                                        vision if img is not None else None, mass if img is not None else None)
         except estimators.EstimationError as e:
             raise HTTPException(422, str(e))
 
-        name = f"{uuid.uuid4().hex}.jpg"
-        img.thumbnail((1600, 1600))
-        img.save(settings.upload_dir / name, format="JPEG", quality=85)
+        name = None
+        if img is not None:
+            name = f"{uuid.uuid4().hex}.jpg"
+            img.thumbnail((1600, 1600))
+            img.save(settings.upload_dir / name, format="JPEG", quality=85)
+        bones = conn.execute("SELECT inedible_g FROM menu_items WHERE id = ?", (result.menu_item_id,)).fetchone()[0]
 
         with write_lock:
             cur = conn.execute(
                 """INSERT INTO trays (created_at, menu_item_id, photo, leftover_g, portion_g, method,
-                                      dish_method, llm_leftover_g, notes, mostly_left)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                      dish_method, llm_leftover_g, notes, mostly_left, inedible_g)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (datetime.now().isoformat(timespec="seconds"), result.menu_item_id, name, result.leftover_g,
                  result.portion_g, result.method, result.dish_method, result.llm_leftover_g, result.notes,
-                 None if result.leftover_g <= 0 else mostly_left))
+                 None if result.leftover_g <= 0 else mostly_left, bones))
             conn.commit()
         return tray(cur.lastrowid)
 
     def tray(tray_id: int) -> dict:
         row = conn.execute(
-            """SELECT t.*, m.name, m.inedible_g FROM trays t JOIN menu_items m ON m.id = t.menu_item_id
-               WHERE t.id = ?""", (tray_id,)).fetchone()
+            """SELECT t.*, m.name, COALESCE(t.inedible_g, m.inedible_g) AS bones_g
+               FROM trays t JOIN menu_items m ON m.id = t.menu_item_id WHERE t.id = ?""", (tray_id,)).fetchone()
         if row is None:
             raise HTTPException(404, "no such tray")
         out = dict(row)
+        out["inedible_g"] = out.pop("bones_g")
         out["waste_g"] = max(0.0, out["leftover_g"] - out["inedible_g"])
         out["waste_share"] = out["waste_g"] / out["portion_g"] if out["portion_g"] else 0.0
         out["photo_url"] = f"/uploads/{out['photo']}" if out["photo"] else None
@@ -181,7 +215,27 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
         if out["method"] == "model":
             mass = state["mass_model"]
             out["uncertainty_g"] = estimators.typical_error_g(out["leftover_g"], getattr(mass, "name", None))
+        # The model was trained on plates with food, so an empty plate still reads as some grams. With the
+        # site's empty-plate reading (from calibration) we flag readings that may be a clean plate.
+        out["looks_clean"] = bool(out["method"] == "model" and settings.empty_plate_g
+                                  and out["leftover_g"] <= settings.empty_plate_g * CLEAN_MARGIN)
         return out
+
+    @app.post("/api/trays/{tray_id}/clean")
+    def mark_clean(tray_id: int):
+        """Staff confirm a just-scanned plate was actually clean: record zero instead of the estimate."""
+        with write_lock:
+            row = conn.execute("SELECT created_at FROM trays WHERE id = ? AND method != 'simulated'",
+                               (tray_id,)).fetchone()
+            if row is None:
+                raise HTTPException(404, "no such tray")
+            if datetime.now() - datetime.fromisoformat(row["created_at"]) > timedelta(minutes=CLEAN_WINDOW_MIN):
+                raise HTTPException(409, f"only a tray scanned in the last {CLEAN_WINDOW_MIN} minutes can be "
+                                         "marked clean; delete it from the Tray log instead")
+            conn.execute("UPDATE trays SET leftover_g = 0, method = 'manual', mostly_left = NULL, "
+                         "notes = TRIM(notes || ' marked clean after scan') WHERE id = ?", (tray_id,))
+            conn.commit()
+        return tray(tray_id)
 
     @app.get("/api/trays")
     def list_trays(limit: int = 50, include_simulated: bool = False):

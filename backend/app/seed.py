@@ -110,10 +110,11 @@ def simulate(conn, days: int, seed: int = 7, end: datetime | None = None):
                 mix = LEFT_MIX[name]
                 tag = rng.choices(list(mix), list(mix.values()))[0]
             rows.append((ts.isoformat(timespec="seconds"), item["id"], None, round(left, 1), portion, "simulated",
-                         "simulated", None, "simulated demo data", tag))
+                         "simulated", None, "simulated demo data", tag, item["inedible_g"]))
     conn.executemany(
         """INSERT INTO trays (created_at, menu_item_id, photo, leftover_g, portion_g, method, dish_method,
-                              llm_leftover_g, notes, mostly_left) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", rows)
+                              llm_leftover_g, notes, mostly_left, inedible_g)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", rows)
     item = items[CHANGE_DISH]
     conn.execute("INSERT INTO portion_changes (menu_item_id, changed_at, old_g, new_g) VALUES (?, ?, ?, ?)",
                  (item["id"], change_at.isoformat(timespec="seconds"), MENU[0][2], CHANGE_TO_G))

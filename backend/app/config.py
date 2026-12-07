@@ -31,6 +31,10 @@ class Settings:
     # Camera calibration for this site: run scripts/calibrate_camera.py on a photo of the empty
     # standard plate taken from the mounted camera. 1.0 = same framing as the training photos.
     camera_zoom: float = field(default_factory=lambda: float(os.environ.get("PLATE_CAMERA_ZOOM", "1.0")))
+    # What the model reads for this site's empty plate (also printed by calibrate_camera.py). Readings
+    # close to it are flagged as a possible clean plate. Unset: no flag.
+    empty_plate_g: float | None = field(default_factory=lambda: (
+        float(os.environ["PLATE_EMPTY_G"]) if os.environ.get("PLATE_EMPTY_G") else None))
     # When set, editing the menu and deleting trays need this token (X-Admin-Token header).
     admin_token: str = field(default_factory=lambda: os.environ.get("PLATE_ADMIN_TOKEN", ""))
     cors_origins: list[str] = field(default_factory=lambda: os.environ.get(

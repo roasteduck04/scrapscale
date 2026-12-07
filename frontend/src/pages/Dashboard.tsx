@@ -300,7 +300,7 @@ function Suggestions({ items, onApplied, totals }: { items: Suggestion[]; onAppl
           <InfoIcon /> Nothing to change right now.
         </div>
       ) : (
-        items.map((s) => (
+        items.map((s, i) => (
           <div className="suggestion" key={keyOf(s)}>
             <div>
               <div className="what">
@@ -313,6 +313,7 @@ function Suggestions({ items, onApplied, totals }: { items: Suggestion[]; onAppl
               <div className="why">
                 {fmt.pct(s.waste_share)} of each serving is left ·{" "}
                 <span className="saving">saves about {s.projected_saving_kg_per_week.toFixed(1)} kg a week</span>
+                <span className="fine"> on scanned trays</span>
                 <span className="fine">
                   {" "}·{" "}
                   {s.kind === "cut"
@@ -321,14 +322,8 @@ function Suggestions({ items, onApplied, totals }: { items: Suggestion[]; onAppl
                   {" "}· from {s.trays} trays
                 </span>
               </div>
-              {s.mostly_left && (
-                <div className="fine" style={{ marginTop: 2 }}>
-                  Mostly {LEFTOVER_LABEL[s.mostly_left.kind].toLowerCase()} comes back ({fmt.pct(s.mostly_left.share)} of{" "}
-                  {s.mostly_left.tagged} tagged plates)
-                  {s.mostly_left.kind === "sides"
-                    ? ": make the side optional."
-                    : `: serve less ${LEFTOVER_LABEL[s.mostly_left.kind].toLowerCase()} by default, more on request.`}
-                </div>
+              {s.mostly_left && items.findIndex((o) => o.menu_item_id === s.menu_item_id) === i && (
+                <PartAdvice m={s.mostly_left} />
               )}
             </div>
             <button className="btn small" onClick={() => apply(s)} disabled={busy === keyOf(s)}>
@@ -336,6 +331,27 @@ function Suggestions({ items, onApplied, totals }: { items: Suggestion[]; onAppl
             </button>
           </div>
         ))
+      )}
+    </div>
+  );
+}
+
+/** Advice on the part of the dish that comes back, from the staff's "mostly left" taps. */
+function PartAdvice({ m }: { m: NonNullable<Suggestion["mostly_left"]> }) {
+  const part = LEFTOVER_LABEL[m.kind].toLowerCase();
+  const action = m.cut_g
+    ? m.kind === "sides"
+      ? <>serve the side about <strong>{m.cut_g} g smaller</strong>, or make it optional</>
+      : <>serve about <strong>{m.cut_g} g less {part}</strong> by default, more on request</>
+    : m.kind === "sides" ? <>make the side optional</> : <>serve less {part} by default, more on request</>;
+  return (
+    <div className="part-advice">
+      <strong>Mostly {part} comes back</strong> ({fmt.pct(m.share)} of {m.tagged} tagged plates): {action}.
+      {m.cut_g != null && m.median_left_g != null && (
+        <span className="fine">
+          {" "}On those plates a median of {fmt.g(m.median_left_g)} g comes back; the cut is about half of that
+          {m.saving_kg_per_week != null && <>, saving at least {m.saving_kg_per_week.toFixed(1)} kg a week</>}.
+        </span>
       )}
     </div>
   );
@@ -355,7 +371,11 @@ function Impact({ stats }: { stats: Stats }) {
         const change = (after - before) / before;
         return (
           <div key={c.changed_at + c.menu_item_id} style={{ marginBottom: 8 }}>
-            <div style={{ fontWeight: 600 }}>{c.name} · {c.old_g} g → {c.new_g} g on {fmt.date(c.changed_at)}</div>
+            <div style={{ fontWeight: 600 }}>
+              {c.name} ·{" "}
+              {c.kind === "small_option" ? `added a ${c.new_g} g small serving` : `${c.old_g} g → ${c.new_g} g`} on{" "}
+              {fmt.date(c.changed_at)}
+            </div>
             <div className="impact">
               <span className="big">{fmt.g(before)} g → {fmt.g(after)} g</span>
               <span className={change < 0 ? "delta-good" : ""}>

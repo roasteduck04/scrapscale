@@ -208,3 +208,5 @@ input.inline { width: 84px; padding: 5px 8px; border: 1px solid var(--line); bor
 .chip:hover { background: var(--surface-2); }
 .chip.on { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); font-weight: 600; }
 .tag { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--ink-2); margin-left: 6px; vertical-align: middle; }
+.part-advice { margin-top: 6px; padding: 8px 10px; border-left: 3px solid var(--brand); background: var(--surface-2); border-radius: 6px; font-size: 14px; }
+.result .banner { flex-wrap: wrap; align-items: center; margin-bottom: 0; }

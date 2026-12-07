@@ -32,7 +32,8 @@ def _avoidable(leftover_g: float, inedible_g: float) -> float:
 
 def _rows(conn: sqlite3.Connection, since: str, until: str):
     return conn.execute(
-        """SELECT t.*, m.name, m.stall, m.inedible_g, m.portion_g AS current_portion_g
+        """SELECT t.*, m.name, m.stall, COALESCE(t.inedible_g, m.inedible_g) AS bones_g,
+                  m.inedible_g AS menu_inedible_g, m.portion_g AS current_portion_g
            FROM trays t JOIN menu_items m ON m.id = t.menu_item_id
            WHERE t.created_at >= ? AND t.created_at < ? ORDER BY t.created_at""",
         (since, until),
@@ -52,24 +53,27 @@ def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = Non
     rows = _rows(conn, since, until)
 
     total = len(rows)
-    waste_g = sum(_avoidable(r["leftover_g"], r["inedible_g"]) for r in rows)
+    # bones/shells as they were when each tray was scanned, so editing the menu doesn't rewrite history
+    waste_g = sum(_avoidable(r["leftover_g"], r["bones_g"]) for r in rows)
     served_g = sum(r["portion_g"] for r in rows)
 
     dishes: dict[int, dict] = {}
     daily: dict[str, dict] = {}
     for r in rows:
-        w = _avoidable(r["leftover_g"], r["inedible_g"])
+        w = _avoidable(r["leftover_g"], r["bones_g"])
         d = dishes.setdefault(r["menu_item_id"], {
             "menu_item_id": r["menu_item_id"], "name": r["name"], "stall": r["stall"],
-            "portion_g": r["current_portion_g"], "inedible_g": r["inedible_g"],
+            "portion_g": r["current_portion_g"], "inedible_g": r["menu_inedible_g"],
             "trays": 0, "waste_g": 0.0, "served_g": 0.0,
             # trays served at today's portion: the only fair basis for a new suggestion
-            "current_trays": 0, "current_waste_g": 0.0, "_eaten": [], "_waste": [],
+            "current_trays": 0, "current_waste_g": 0.0, "_eaten": [], "_waste": [], "_tagged": {},
             "mostly_left": {},
         })
         kind = r["mostly_left"] if "mostly_left" in r.keys() else None
         if kind:
             d["mostly_left"][kind] = d["mostly_left"].get(kind, 0) + 1
+            if r["portion_g"] == r["current_portion_g"]:
+                d["_tagged"].setdefault(kind, []).append(w)
         d["trays"] += 1
         d["waste_g"] += w
         d["served_g"] += r["portion_g"]
@@ -102,7 +106,7 @@ def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = Non
         per_dish_saving[a["menu_item_id"]] = max(per_dish_saving.get(a["menu_item_id"], 0.0),
                                                  a["projected_saving_kg_per_week"])
     for d in by_dish:
-        del d["_eaten"], d["_waste"]
+        del d["_eaten"], d["_waste"], d["_tagged"]
 
     methods = dict(conn.execute(
         "SELECT method, COUNT(*) FROM trays WHERE created_at >= ? AND created_at < ? GROUP BY method",
@@ -137,14 +141,30 @@ def _percentile(values: list[float], q: float) -> float:
     return v[lo] + (v[hi] - v[lo]) * (pos - lo)
 
 
-def _top_leftover(d: dict) -> dict | None:
-    """The component most often left, if one clearly dominates the tagged trays."""
+def _top_leftover(d: dict, per_week_factor: float = 0.0) -> dict | None:
+    """The component most often left, if one clearly dominates the tagged trays.
+
+    Also suggests serving less of just that component: half the median amount left on plates tagged
+    with it, rounded down to 10 g. Half, because some of those diners may still want part of it; the
+    rest can ask for more. The saving counts only tagged plates, so it is a floor.
+    """
     tags = d.get("mostly_left") or {}
     total = sum(tags.values())
     if total < MIN_TAGGED:
         return None
     kind, n = max(tags.items(), key=lambda kv: kv[1])
-    return {"kind": kind, "share": n / total, "tagged": total} if n / total >= MIN_KIND_SHARE else None
+    if n / total < MIN_KIND_SHARE:
+        return None
+    out = {"kind": kind, "share": n / total, "tagged": total, "cut_g": None, "median_left_g": None,
+           "saving_kg_per_week": None}
+    left = d.get("_tagged", {}).get(kind) or []
+    if len(left) >= MIN_TAGGED:
+        median = _percentile(left, 0.5)
+        cut = math.floor(median / 2 / 10) * 10
+        if cut >= 10:
+            out.update(cut_g=float(cut), median_left_g=median,
+                       saving_kg_per_week=sum(min(w, cut) for w in left) * per_week_factor / 1000)
+    return out
 
 
 def suggestions(by_dish: list[dict], days: int) -> list[dict]:
@@ -160,7 +180,7 @@ def suggestions(by_dish: list[dict], days: int) -> list[dict]:
             continue
         per_week = n / _days_at_portion(d, days) * 7
         common = {"menu_item_id": d["menu_item_id"], "name": d["name"], "current_portion_g": d["portion_g"],
-                  "waste_share": share, "trays": n, "mostly_left": _top_leftover(d)}
+                  "waste_share": share, "trays": n, "mostly_left": _top_leftover(d, per_week / n)}
 
         # 1. a smaller standard serving that still covers most diners
         new_portion = max(10.0, math.ceil(_percentile(eaten, COVER_SHARE) / 10) * 10)
@@ -200,23 +220,28 @@ def portion_change_impact(conn: sqlite3.Connection, days: int = 14) -> list[dict
     """
     out = []
     changes = conn.execute(
-        """SELECT p.*, m.name, m.inedible_g FROM portion_changes p
+        """SELECT p.*, m.name FROM portion_changes p
            JOIN menu_items m ON m.id = p.menu_item_id ORDER BY p.changed_at""").fetchall()
-    all_changes = [(c["menu_item_id"], datetime.fromisoformat(c["changed_at"])) for c in changes]
+    all_changes = [(i, datetime.fromisoformat(c["changed_at"])) for c in changes
+                   for i in (c["menu_item_id"], c["new_item_id"]) if i is not None]
 
     def avg(where: str, params: tuple, since: datetime, until: datetime):
         rows = conn.execute(
-            f"""SELECT t.leftover_g, m.inedible_g FROM trays t JOIN menu_items m ON m.id = t.menu_item_id
+            f"""SELECT t.leftover_g, COALESCE(t.inedible_g, m.inedible_g) AS bones_g
+                FROM trays t JOIN menu_items m ON m.id = t.menu_item_id
                 WHERE {where} AND t.created_at >= ? AND t.created_at < ?""",
             (*params, since.isoformat(), until.isoformat())).fetchall()
-        vals = [_avoidable(r["leftover_g"], r["inedible_g"]) for r in rows]
+        vals = [_avoidable(r["leftover_g"], r["bones_g"]) for r in rows]
         return (sum(vals) / len(vals), len(vals)) if vals else (None, 0)
 
     for c in changes:
         at = datetime.fromisoformat(c["changed_at"])
         lo, hi = at - timedelta(days=days), at + timedelta(days=days)
-        before, n_before = avg("t.menu_item_id = ?", (c["menu_item_id"],), lo, at)
-        after, n_after = avg("t.menu_item_id = ?", (c["menu_item_id"],), at, hi)
+        # A small serving added alongside: judge the dish as a whole (standard + small servings).
+        ids = tuple(i for i in (c["menu_item_id"], c["new_item_id"]) if i is not None)
+        dish = f"t.menu_item_id IN ({','.join('?' * len(ids))})"
+        before, n_before = avg(dish, ids, lo, at)
+        after, n_after = avg(dish, ids, at, hi)
         # comparison group: dishes with no portion change inside the same four weeks
         changed = sorted({i for i, when in all_changes if lo <= when < hi})
         marks = ",".join("?" * len(changed))
@@ -227,7 +252,7 @@ def portion_change_impact(conn: sqlite3.Connection, days: int = 14) -> list[dict
             net = (after - before) / before - (ctrl_after - ctrl_before) / ctrl_before
         out.append({
             "menu_item_id": c["menu_item_id"], "name": c["name"], "changed_at": c["changed_at"],
-            "old_g": c["old_g"], "new_g": c["new_g"],
+            "old_g": c["old_g"], "new_g": c["new_g"], "kind": c["kind"],
             "before_avg_waste_g": before, "after_avg_waste_g": after,
             "trays_before": n_before, "trays_after": n_after,
             "comparison_before_avg_waste_g": ctrl_before, "comparison_after_avg_waste_g": ctrl_after,

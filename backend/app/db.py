@@ -29,7 +29,8 @@ CREATE TABLE IF NOT EXISTS trays (
     dish_method     TEXT NOT NULL DEFAULT 'manual',  -- how the dish was identified
     llm_leftover_g  REAL,                   -- vision-LLM estimate kept for comparison
     notes           TEXT NOT NULL DEFAULT '',
-    mostly_left     TEXT                    -- optional one-tap tag: rice | noodles | vegetables | meat | sides
+    mostly_left     TEXT,                   -- optional one-tap tag: rice | noodles | vegetables | meat | sides
+    inedible_g      REAL                    -- the dish's bones/shells weight when scanned (NULL: use the menu's)
 );
 CREATE INDEX IF NOT EXISTS trays_created ON trays(created_at);
 CREATE INDEX IF NOT EXISTS trays_item ON trays(menu_item_id);
@@ -39,7 +40,9 @@ CREATE TABLE IF NOT EXISTS portion_changes (
     menu_item_id    INTEGER NOT NULL REFERENCES menu_items(id),
     changed_at      TEXT NOT NULL,
     old_g           REAL NOT NULL,
-    new_g           REAL NOT NULL
+    new_g           REAL NOT NULL,
+    kind            TEXT NOT NULL DEFAULT 'portion',  -- portion | small_option
+    new_item_id     INTEGER REFERENCES menu_items(id)  -- the added small serving, for kind small_option
 );
 """
 
@@ -51,8 +54,15 @@ def connect(path: Path) -> sqlite3.Connection:
     conn.execute("PRAGMA foreign_keys = ON")
     conn.executescript(SCHEMA)
     # databases created before a column existed get it added
-    cols = {r["name"] for r in conn.execute("PRAGMA table_info(trays)")}
-    if "mostly_left" not in cols:
-        conn.execute("ALTER TABLE trays ADD COLUMN mostly_left TEXT")
-        conn.commit()
+    added = {
+        "trays": [("mostly_left", "TEXT"), ("inedible_g", "REAL")],
+        "portion_changes": [("kind", "TEXT NOT NULL DEFAULT 'portion'"),
+                            ("new_item_id", "INTEGER REFERENCES menu_items(id)")],
+    }
+    for table, columns in added.items():
+        have = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
+        for name, decl in columns:
+            if name not in have:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
+    conn.commit()
     return conn

@@ -3,7 +3,8 @@
 Usage:  python -m ml.robustness [--model-dir data/models] [--n 100]
 
 Takes N plates from the test split and re-photographs each one synthetically: camera 1.5x closer,
-camera further away (plate at 0.6x size), and the phone turned a quarter. The same food should get
+camera further away (plate at 0.6x size), the phone turned a quarter, JPEG compression as the phone
+uploads it, and 20% darker lighting. The same food should get
 the same grams, so we report the mean relative change from the original prediction and the test MAE
 under each change, for three set-ups:
   - single view:      one prediction, no calibration
@@ -15,12 +16,13 @@ Results merge into ml/results/metrics.json under "robustness".
 
 import argparse
 import csv
+import io
 import json
 import random
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageEnhance
 
 from ml.plate import camera_zoom
 from ml.predict import MassEstimator
@@ -30,6 +32,12 @@ def border_colour(img: Image.Image) -> tuple:
     a = np.asarray(img.convert("RGB"))
     edge = np.concatenate([a[0], a[-1], a[:, 0], a[:, -1]])
     return tuple(int(v) for v in np.median(edge, axis=0))
+
+
+def jpeg(img: Image.Image, quality: int) -> Image.Image:
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=quality)
+    return Image.open(io.BytesIO(buf.getvalue())).convert("RGB")
 
 
 def closer(img, f=1.5):
@@ -51,6 +59,10 @@ VARIANTS = {
     "camera_1.5x_closer": closer,
     "camera_further_0.6x": further,
     "phone_turned_90": lambda im: im.rotate(90, expand=True),
+    # what the capture page uploads: a JPEG (quality 0.88 there; 75 here, a little harsher)
+    "jpeg_quality_75": lambda im: jpeg(im, 75),
+    # a dimmer canteen than the training rig
+    "lighting_20pct_darker": lambda im: ImageEnhance.Brightness(im).enhance(0.8),
 }
 
 

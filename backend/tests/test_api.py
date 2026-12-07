@@ -39,9 +39,9 @@ class FakeMass:
 
 @pytest.fixture
 def make_client(tmp_path):
-    def _make(vision=None, mass=None, admin_token=""):
+    def _make(vision=None, mass=None, admin_token="", empty_plate_g=None):
         settings = Settings(db_path=tmp_path / "t.db", upload_dir=tmp_path / "up", model_dir=tmp_path / "m",
-                            vision_llm="off", admin_token=admin_token)
+                            vision_llm="off", admin_token=admin_token, empty_plate_g=empty_plate_g)
         app = create_app(settings, vision=vision, mass_model=mass)
         app.state.conn.execute("DELETE FROM menu_items")
         seed.seed_menu(app.state.conn)
@@ -60,7 +60,7 @@ def post_tray(client, **form):
 
 def test_health_reports_estimators(make_client):
     assert make_client().get("/api/health").json() == {"ok": True, "vision_llm": False, "mass_model": None,
-                                                           "admin_token_required": False}
+                                                           "admin_token_required": False, "empty_plate_g": None}
     assert make_client(FakeVision(), FakeMass()).get("/api/health").json()["mass_model"] == "fake"
 
 
@@ -167,11 +167,12 @@ def test_stats_and_suggestions_on_simulated_data(make_client):
     assert all(sug["name"] != "Chicken rice" for sug in s["suggestions"])
 
 
-def dish_with(waste: list[float], portion=400.0, trays=None, tags=None):
+def dish_with(waste: list[float], portion=400.0, trays=None, tags=None, tagged=None):
     """A by_dish entry as stats.summary builds it, from per-tray waste at today's portion."""
     n = len(waste)
     return {"menu_item_id": 1, "name": "X", "portion_g": portion, "trays": trays or n, "current_trays": n,
-            "_waste": list(waste), "_eaten": [portion - w for w in waste], "mostly_left": tags or {}}
+            "_waste": list(waste), "_eaten": [portion - w for w in waste], "mostly_left": tags or {},
+            "_tagged": tagged or {}}
 
 
 def cuts(items):
@@ -270,7 +271,9 @@ def test_small_serving_offered_when_many_diners_eat_much_less():
 def test_mostly_left_names_the_component_only_when_it_dominates():
     waste = [400 - (250 + i) for i in range(100)]
     (s,) = cuts(stats.suggestions([dish_with(waste, tags={"rice": 30, "meat": 10})], days=7))
-    assert s["mostly_left"] == {"kind": "rice", "share": 0.75, "tagged": 40}
+    assert {k: s["mostly_left"][k] for k in ("kind", "share", "tagged")} == {"kind": "rice", "share": 0.75,
+                                                                              "tagged": 40}
+    assert s["mostly_left"]["cut_g"] is None  # no per-plate amounts for the tagged plates here
     (s,) = cuts(stats.suggestions([dish_with(waste, tags={"rice": 5, "meat": 5, "sides": 5})], days=7))
     assert s["mostly_left"] is None
 
@@ -281,3 +284,53 @@ def test_mostly_left_tag_is_validated_and_dropped_for_clean_plates(make_client):
     assert post_tray(c, menu_item_id=dish, mostly_left="cake").status_code == 422
     assert post_tray(c, menu_item_id=dish, mostly_left="rice").json()["mostly_left"] == "rice"
     assert post_tray(c, menu_item_id=dish, leftover_fraction=0, mostly_left="rice").json()["mostly_left"] is None
+
+
+def test_part_of_dish_cut_is_half_the_median_left_on_tagged_plates():
+    waste = [400 - (250 + i) for i in range(100)]
+    rice = [100.0] * 20 + [80.0] * 10  # median 100 g of mostly-rice leftovers -> serve 50 g less rice
+    (s,) = cuts(stats.suggestions([dish_with(waste, tags={"rice": 30, "meat": 10}, tagged={"rice": rice})], days=7))
+    m = s["mostly_left"]
+    assert m["cut_g"] == 50 and m["median_left_g"] == 100
+    # counts only the tagged plates: 30 plates x 50 g, over a week of 100 trays
+    assert m["saving_kg_per_week"] == pytest.approx(30 * 50 / 1000)
+
+
+def test_clean_plate_needs_no_photo_but_an_estimate_does(make_client):
+    c = make_client(mass=FakeMass(80.0))
+    dish = chicken_rice_id(c)
+    r = c.post("/api/trays", data={"menu_item_id": str(dish), "leftover_fraction": "0"})
+    assert r.status_code == 201 and r.json()["waste_g"] == 0 and r.json()["photo_url"] is None
+    assert c.post("/api/trays", data={"menu_item_id": str(dish)}).status_code == 422
+
+
+def test_reading_near_the_empty_plate_is_flagged_and_can_be_marked_clean(make_client):
+    mass = FakeMass(70.0)
+    c = make_client(mass=mass, empty_plate_g=60.0)
+    t = post_tray(c, menu_item_id=chicken_rice_id(c)).json()
+    assert t["looks_clean"] is True
+    fixed = c.post(f"/api/trays/{t['id']}/clean").json()
+    assert fixed["leftover_g"] == 0 and fixed["waste_g"] == 0 and fixed["looks_clean"] is False
+    mass.g = 200.0
+    assert post_tray(c, menu_item_id=chicken_rice_id(c)).json()["looks_clean"] is False
+    assert c.post("/api/trays/999/clean").status_code == 404
+
+
+def test_bones_weight_is_kept_per_tray(make_client):
+    c = make_client(mass=FakeMass(80.0))
+    dish = chicken_rice_id(c)  # 15 g of bones
+    t = post_tray(c, menu_item_id=dish).json()
+    assert t["waste_g"] == 65
+    c.patch(f"/api/menu/{dish}", json={"inedible_g": 40})
+    assert c.get(f"/api/trays/{t['id']}").json()["waste_g"] == 65  # editing the menu doesn't rewrite history
+    assert post_tray(c, menu_item_id=dish).json()["waste_g"] == 40
+
+
+def test_adding_a_small_serving_is_tracked_like_a_portion_change(make_client):
+    c = make_client()
+    dish = chicken_rice_id(c)
+    assert c.post("/api/menu", json={"name": "Chicken rice (big)", "portion_g": 500, "small_of": dish}).status_code == 422
+    r = c.post("/api/menu", json={"name": "Chicken rice (small)", "portion_g": 260, "small_of": dish})
+    assert r.status_code == 201
+    (change,) = c.get("/api/stats").json()["portion_changes"]
+    assert change["kind"] == "small_option" and change["old_g"] == 380 and change["new_g"] == 260

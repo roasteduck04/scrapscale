@@ -46,11 +46,12 @@ export default function Capture({ health }: { health: Health | null }) {
   }
 
   async function submit(clean = false) {
-    if (!file) return;
+    // A clean plate needs no photo once the dish is picked: there's nothing to estimate.
+    if (!file && !(clean && dishId)) return;
     setBusy(true);
     setError(null);
     try {
-      const photo = await downscale(file);
+      const photo = file ? await downscale(file) : null;
       const tray = await api.addTray(photo, {
         menuItemId: dishId ? Number(dishId) : undefined,
         // A clean plate is recorded as exactly zero: the photo model always sees a little "food"
@@ -86,7 +87,7 @@ export default function Capture({ health }: { health: Health | null }) {
       </div>
 
       {result ? (
-        <Result tray={result} onNext={next} />
+        <Result tray={result} onNext={next} onChange={setResult} />
       ) : (
         <div className="card stack">
           <label className="dropzone" htmlFor="photo">
@@ -151,7 +152,7 @@ export default function Capture({ health }: { health: Health | null }) {
             <button className="btn primary" disabled={!ready || busy} onClick={() => submit()}>
               {busy ? "Analysing…" : "Analyse tray"}
             </button>
-            <button className="btn" disabled={!file || !(dishId || canDetectDish) || busy} onClick={() => submit(true)}
+            <button className="btn" disabled={!(dishId || (file && canDetectDish)) || busy} onClick={() => submit(true)}
               title="Nothing edible left: record zero waste">
               Clean plate
             </button>
@@ -162,8 +163,20 @@ export default function Capture({ health }: { health: Health | null }) {
   );
 }
 
-function Result({ tray, onNext }: { tray: Tray; onNext: () => void }) {
+function Result({ tray, onNext, onChange }: { tray: Tray; onNext: () => void; onChange: (t: Tray) => void }) {
   const share = Math.min(1, tray.waste_share);
+  const [fixing, setFixing] = useState(false);
+  const [fixError, setFixError] = useState<string | null>(null);
+  async function markClean() {
+    setFixing(true);
+    try {
+      onChange(await api.markClean(tray.id));
+    } catch (e) {
+      setFixError((e as Error).message);
+    } finally {
+      setFixing(false);
+    }
+  }
   return (
     <div className="card stack result">
       {tray.photo_url && (
@@ -191,6 +204,16 @@ function Result({ tray, onNext }: { tray: Tray; onNext: () => void }) {
         <span className="pill">Dish: {tray.dish_method === "vision_llm" ? "Vision AI" : "Chosen by hand"}</span>
         {tray.llm_leftover_g != null && <span className="pill">Vision AI estimate: {fmt.g(tray.llm_leftover_g)} g</span>}
       </div>
+      {tray.looks_clean && (
+        <div className="banner warn" role="status">
+          <span>
+            This reads close to what the model sees on an empty plate here. If nothing edible is left, record it
+            as clean.
+          </span>
+          <button className="btn small" disabled={fixing} onClick={markClean}>It's clean: record zero</button>
+        </div>
+      )}
+      {fixError && <div className="banner error" role="alert">{fixError}</div>}
       {tray.uncertainty_g != null && (
         <p style={{ margin: 0, color: "var(--ink-2)", fontSize: 13 }}>
           ± is the model's typical error for this amount on held-out test plates. Per-dish totals over many

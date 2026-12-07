@@ -6,7 +6,9 @@ there empty, take 1-3 photos, then:
     python scripts/calibrate_camera.py [--plate-cm 24] plate1.jpg [plate2.jpg ...]
 
 It prints the PLATE_CAMERA_ZOOM to set for the backend, so the camera's scale matches the training
-photos. Give --plate-cm (the plate's diameter, or longer side if square) when you can measure it:
+photos, and PLATE_EMPTY_G: what the model reads for this empty plate. The model learned from plates
+with food on them, so an empty plate still reads as some grams; the app flags readings close to this
+one as a possible clean plate (use --no-model to skip this step). Give --plate-cm (the plate's diameter, or longer side if square) when you can measure it:
 otherwise the plate is assumed to be the size of the training plates (about 26 cm, an assumption).
 Re-run if the camera is moved.
 """
@@ -25,6 +27,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("photos", nargs="+")
     ap.add_argument("--plate-cm", type=float, help="the plate's diameter (or longer side) in cm")
+    ap.add_argument("--no-model", action="store_true", help="skip the empty-plate reading (no model load)")
     args = ap.parse_args()
     photos = [ImageOps.exif_transpose(Image.open(p)).convert("RGB") for p in args.photos]
     for path, im in zip(args.photos, photos):
@@ -42,6 +45,19 @@ def main():
         print("Warning: the camera is far from the training framing; move it so the plate fills most of "
               "the frame, then calibrate again.")
     print(f"Set:  PLATE_CAMERA_ZOOM={factor:.3f}")
+    if not args.no_model:
+        from backend.app.config import Settings
+        from ml.predict import MassEstimator
+
+        model_dir = Settings().model_dir
+        if not MassEstimator.available(model_dir):
+            print(f"(No model in {model_dir}: skipping the empty-plate reading.)")
+            return
+        est = MassEstimator(model_dir, camera_zoom=factor)
+        readings = sorted(est.grams(im) for im in photos)
+        empty = readings[len(readings) // 2]
+        print(f"The model reads this empty plate as {empty:.0f} g (it was trained on plates with food).")
+        print(f"Set:  PLATE_EMPTY_G={empty:.0f}")
 
 
 if __name__ == "__main__":
