@@ -25,7 +25,7 @@ def ship_half_precision(src: Path, dst: Path):
     the size (~44 MB, under GitHub's file limit) and no measurable change in grams."""
     import torch
 
-    ckpt = torch.load(src, map_location="cpu")
+    ckpt = torch.load(src, map_location="cpu", weights_only=True)
     ckpt["state_dict"] = {k: v.half() if v.is_floating_point() else v for k, v in ckpt["state_dict"].items()}
     dst.parent.mkdir(parents=True, exist_ok=True)
     torch.save(ckpt, dst)

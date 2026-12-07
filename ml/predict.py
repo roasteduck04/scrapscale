@@ -71,7 +71,7 @@ class MassEstimator:
         from ml.backbone import pick_device
         from ml.finetune import MassRegressor, make_transform
 
-        ckpt = torch.load(path, map_location="cpu")
+        ckpt = torch.load(path, map_location="cpu", weights_only=True)
         device = pick_device()
         model = MassRegressor(ckpt["backbone"])
         model.load_state_dict(ckpt["state_dict"])

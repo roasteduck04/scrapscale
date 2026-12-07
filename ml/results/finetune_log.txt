@@ -1,0 +1,19 @@
+Loading weights:   0%|          | 0/223 [00:00<?, ?it/s]Loading weights: 100%|██████████| 223/223 [00:00<00:00, 2757.47it/s]
+GPU: Tesla T4 | mixed precision: torch.bfloat16
+train 2480 / val 263 / test 502 on cuda
+epoch 1: train loss 1.4084 | val MAE 63.1 g | MAPE 35.2% | 50s
+epoch 2: train loss 0.3480 | val MAE 49.6 g | MAPE 28.9% | 48s
+epoch 3: train loss 0.2934 | val MAE 109.7 g | MAPE 62.8% | 49s
+epoch 4: train loss 0.2606 | val MAE 71.0 g | MAPE 30.4% | 49s
+epoch 5: train loss 0.2530 | val MAE 50.8 g | MAPE 24.9% | 49s
+epoch 6: train loss 0.2090 | val MAE 39.2 g | MAPE 20.4% | 49s
+epoch 7: train loss 0.2035 | val MAE 37.3 g | MAPE 21.2% | 49s
+epoch 8: train loss 0.1958 | val MAE 38.5 g | MAPE 25.4% | 49s
+epoch 9: train loss 0.2006 | val MAE 33.0 g | MAPE 19.9% | 49s
+epoch 10: train loss 0.1623 | val MAE 35.8 g | MAPE 22.5% | 49s
+epoch 11: train loss 0.1639 | val MAE 36.0 g | MAPE 17.9% | 49s
+epoch 12: train loss 0.1481 | val MAE 27.9 g | MAPE 16.1% | 49s
+epoch 13: train loss 0.1325 | val MAE 31.7 g | MAPE 16.9% | 49s
+epoch 14: train loss 0.1314 | val MAE 27.5 g | MAPE 16.5% | 49s
+epoch 15: train loss 0.1254 | val MAE 27.3 g | MAPE 16.4% | 49s
+test MAE 26.3 g | MAPE 18.7% | within 20%: 74%

@@ -72,8 +72,11 @@ def _error_buckets(fine_tuned: bool) -> list[tuple[float, float, float]]:
     except (OSError, ValueError):
         return []
     best = m.get("results", {}).get(m.get("best_on_val", ""), {})
-    if fine_tuned and m.get("finetuned", {}).get("test_by_size"):
-        rows = m["finetuned"]["test_by_size"]
+    ft = m.get("finetuned", {})
+    if fine_tuned and ft.get("test_rotation_average", {}).get("by_size"):  # scored the way the app predicts
+        rows = ft["test_rotation_average"]["by_size"]
+    elif fine_tuned and ft.get("test_by_size"):
+        rows = ft["test_by_size"]
     elif best.get("test_rotation_average", {}).get("by_size"):  # scored the way the app predicts
         rows = best["test_rotation_average"]["by_size"]
     else:

@@ -155,7 +155,7 @@ def main():
             best_mae = val["mae_g"]
             torch.save({"backbone": args.backbone, "crop": args.crop, "state_dict": model.state_dict()}, best_path)
 
-    model.load_state_dict(torch.load(best_path, map_location=device)["state_dict"])
+    model.load_state_dict(torch.load(best_path, map_location=device, weights_only=True)["state_dict"])
     test_pred, test_true = predict_grams(model, loaders["test"], device)
     test = metrics(test_true, test_pred)
     print(f"test MAE {test['mae_g']:.1f} g | MAPE {test['mape_pct']:.1f}% | within 20%: {test['within_20pct']:.0%}")

@@ -135,7 +135,7 @@ def accuracy(rows, path):
     b.set_ylim(0, max(vals) * 1.18)
 
     fig.text(0.01, 0.01, f"Nutrition5k test split (n={len(y)}), each photo averaged over four quarter turns as the "
-             f"app runs it. Mean absolute error {np.mean(np.abs(p - y)):.1f} g.", fontsize=8, color=TEXT_2)
+             f"app runs it. Mean absolute error about {np.mean(np.abs(p - y)):.0f} g.", fontsize=8, color=TEXT_2)
     fig.tight_layout(rect=(0, 0.04, 1, 1))
     fig.savefig(path, facecolor="white")
     plt.close(fig)
