@@ -1,0 +1,327 @@
+import { useCallback, useEffect, useState } from "react";
+import {
+  Area, AreaChart, Bar, BarChart, CartesianGrid, LabelList, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
+} from "recharts";
+import { api, fmt, type DayStat, type DishStat, type Stats, type Suggestion } from "../api";
+import { InfoIcon, WarnIcon } from "../icons";
+
+const RANGES = [7, 14, 28] as const;
+
+export default function Dashboard() {
+  const [days, setDays] = useState<number>(28);
+  const [stats, setStats] = useState<Stats | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    api.stats(days).then(setStats).catch((e) => setError(String(e.message ?? e)));
+  }, [days]);
+  useEffect(load, [load]);
+
+  if (error) return <div className="banner error" role="alert">{error}</div>;
+  if (!stats) return <p className="sub">Loading…</p>;
+
+  const simulated = stats.methods.simulated ?? 0;
+  const { totals } = stats;
+
+  return (
+    <div className="stack">
+      <div className="row">
+        <div>
+          <h1>Plate waste</h1>
+          <p className="sub" style={{ margin: 0 }}>
+            Food left on returned trays, {fmt.date(stats.window.since)} – {fmt.date(addDays(stats.window.until, -1))}
+          </p>
+        </div>
+        <div className="spacer" />
+        <div className="seg" role="group" aria-label="Time range">
+          {RANGES.map((d) => (
+            <button key={d} aria-pressed={days === d} onClick={() => setDays(d)}>
+              {d} days
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {simulated > 0 && (
+        <div className="banner warn" role="note">
+          <WarnIcon />
+          <span>
+            <strong>Demo data.</strong> {fmt.int(simulated)} of the {fmt.int(totals.trays)} trays in this view are
+            simulated to show how the dashboard works. They are not measurements.
+          </span>
+        </div>
+      )}
+
+      {totals.trays === 0 ? (
+        <div className="card empty">
+          No trays in this period yet. <a href="#/capture">Scan the first tray</a>.
+        </div>
+      ) : (
+        <>
+          <section className="grid cols-hero" aria-label="Totals">
+            <div className="card tile hero">
+              <div className="label">Avoidable food waste</div>
+              <div className="value">
+                {fmt.kg(totals.waste_kg)}<span className="unit">kg</span>
+              </div>
+              <div className="note">bones and shells excluded</div>
+            </div>
+            <Tile label="Trays scanned" value={fmt.int(totals.trays)} />
+            <Tile label="Waste per tray" value={fmt.g(totals.avg_waste_g)} unit="g" />
+            <Tile label="Share of food served" value={fmt.pct(totals.waste_share)} note="that came back uneaten" />
+          </section>
+
+          <section className="grid cols-2">
+            <div className="card">
+              <h2>Where the waste comes from</h2>
+              <p className="card-sub">Avoidable waste by dish, kg</p>
+              <WithTable table={<DishTable rows={stats.by_dish} />}>
+                <DishChart rows={stats.by_dish} />
+              </WithTable>
+            </div>
+            <div className="stack">
+              <Suggestions items={stats.suggestions} onApplied={load} />
+              <Impact stats={stats} />
+            </div>
+          </section>
+
+          <section className="card">
+            <h2>Daily waste rate</h2>
+            <p className="card-sub">Share of food served that came back uneaten, per day</p>
+            <WithTable table={<DayTable rows={stats.daily} />}>
+              <DailyChart rows={stats.daily} changes={stats.portion_changes.map((c) => c.changed_at.slice(0, 10))} />
+            </WithTable>
+          </section>
+        </>
+      )}
+    </div>
+  );
+}
+
+function addDays(iso: string, n: number) {
+  const d = new Date(iso);
+  d.setDate(d.getDate() + n);
+  return d.toISOString();
+}
+
+function Tile({ label, value, unit, note }: { label: string; value: string; unit?: string; note?: string }) {
+  return (
+    <div className="card tile">
+      <div className="label">{label}</div>
+      <div className="value">
+        {value}
+        {unit && <span className="unit">{unit}</span>}
+      </div>
+      {note && <div className="note">{note}</div>}
+    </div>
+  );
+}
+
+function WithTable({ children, table }: { children: React.ReactNode; table: React.ReactNode }) {
+  const [showTable, setShowTable] = useState(false);
+  return (
+    <>
+      {showTable ? table : children}
+      <div style={{ marginTop: 8 }}>
+        <button className="linkbtn" onClick={() => setShowTable((s) => !s)}>
+          {showTable ? "Show chart" : "Show as table"}
+        </button>
+      </div>
+    </>
+  );
+}
+
+// ------------------------------------------------------------------ charts
+
+function Tip({ value, label, extra }: { value: string; label: string; extra?: string }) {
+  return (
+    <div className="chart-tip">
+      <div className="v">{value}</div>
+      <div className="k">{label}</div>
+      {extra && <div className="k">{extra}</div>}
+    </div>
+  );
+}
+
+function DishChart({ rows }: { rows: DishStat[] }) {
+  const data = rows.map((r) => ({ ...r, kg: r.waste_g / 1000 }));
+  const height = Math.max(220, data.length * 34 + 30);
+  return (
+    <div style={{ width: "100%", height }} role="img" aria-label="Avoidable waste by dish in kilograms">
+      <ResponsiveContainer>
+        <BarChart data={data} layout="vertical" margin={{ top: 0, right: 48, bottom: 0, left: 0 }} barCategoryGap={8}>
+          <CartesianGrid horizontal={false} stroke="var(--grid)" />
+          <XAxis type="number" tickLine={false} axisLine={{ stroke: "var(--axis)" }} allowDecimals={false} />
+          <YAxis type="category" dataKey="name" width={130} tickLine={false} axisLine={{ stroke: "var(--axis)" }} interval={0}
+            tickFormatter={(n: string) => n.replace(/\s*\(.*\)$/, "")} />
+          <Tooltip
+            cursor={{ fill: "var(--surface-2)" }}
+            content={({ active, payload }) => {
+              if (!active || !payload?.length) return null;
+              const d = payload[0].payload as DishStat & { kg: number };
+              return (
+                <Tip
+                  value={`${d.kg.toFixed(1)} kg`}
+                  label={d.name}
+                  extra={`${fmt.int(d.trays)} trays · ${fmt.g(d.avg_waste_g)} g each · ${fmt.pct(d.waste_share)} of serving`}
+                />
+              );
+            }}
+          />
+          <Bar dataKey="kg" fill="var(--series-1)" radius={[0, 4, 4, 0]} maxBarSize={22} isAnimationActive={false}>
+            <LabelList dataKey="kg" position="right" formatter={(v: number) => v.toFixed(1)} style={{ fill: "var(--ink-2)", fontSize: 12 }} />
+          </Bar>
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
+function DailyChart({ rows, changes }: { rows: DayStat[]; changes: string[] }) {
+  const data = rows.map((r) => ({ ...r, pct: r.waste_share * 100 }));
+  const dates = new Set(data.map((d) => d.date));
+  return (
+    <div style={{ width: "100%", height: 260 }} role="img" aria-label="Daily share of food served that was wasted">
+      <ResponsiveContainer>
+        <AreaChart data={data} margin={{ top: 16, right: 16, bottom: 0, left: 0 }}>
+          <CartesianGrid vertical={false} stroke="var(--grid)" />
+          <XAxis dataKey="date" tickFormatter={fmt.date} tickLine={false} axisLine={{ stroke: "var(--axis)" }} minTickGap={24} />
+          <YAxis tickFormatter={(v) => `${v}%`} tickLine={false} axisLine={false} width={44} domain={[0, "auto"]} allowDecimals={false} />
+          <Tooltip
+            cursor={{ stroke: "var(--axis)", strokeWidth: 1 }}
+            content={({ active, payload }) => {
+              if (!active || !payload?.length) return null;
+              const d = payload[0].payload as DayStat & { pct: number };
+              return <Tip value={`${d.pct.toFixed(1)}%`} label={fmt.date(d.date)} extra={`${fmt.int(d.trays)} trays · ${(d.waste_g / 1000).toFixed(1)} kg`} />;
+            }}
+          />
+          {changes.filter((c) => dates.has(c)).map((c) => (
+            <ReferenceLine key={c} x={c} stroke="var(--ink-2)" strokeWidth={1}
+              label={{ value: "Portion change", position: "top", fill: "var(--ink-2)", fontSize: 12 }} />
+          ))}
+          <Area
+            type="monotone" dataKey="pct" stroke="var(--series-1)" strokeWidth={2} fill="var(--series-1-wash)" fillOpacity={1}
+            activeDot={{ r: 5, stroke: "var(--surface)", strokeWidth: 2, fill: "var(--series-1)" }} dot={false} isAnimationActive={false}
+          />
+        </AreaChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
+function DishTable({ rows }: { rows: DishStat[] }) {
+  return (
+    <table>
+      <thead>
+        <tr><th>Dish</th><th className="num">Trays</th><th className="num">Waste, kg</th><th className="num">Per tray, g</th><th className="num">Of serving</th></tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr key={r.menu_item_id}>
+            <td>{r.name}</td>
+            <td className="num">{fmt.int(r.trays)}</td>
+            <td className="num">{(r.waste_g / 1000).toFixed(1)}</td>
+            <td className="num">{fmt.g(r.avg_waste_g)}</td>
+            <td className="num">{fmt.pct(r.waste_share)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function DayTable({ rows }: { rows: DayStat[] }) {
+  return (
+    <div style={{ maxHeight: 260, overflowY: "auto" }}>
+      <table>
+        <thead><tr><th>Date</th><th className="num">Trays</th><th className="num">Waste, kg</th><th className="num">Waste rate</th></tr></thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.date}>
+              <td>{fmt.date(r.date)}</td>
+              <td className="num">{fmt.int(r.trays)}</td>
+              <td className="num">{(r.waste_g / 1000).toFixed(1)}</td>
+              <td className="num">{(r.waste_share * 100).toFixed(1)}%</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ actions
+
+function Suggestions({ items, onApplied }: { items: Suggestion[]; onApplied: () => void }) {
+  const [busy, setBusy] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function apply(s: Suggestion) {
+    if (!confirm(`Change the ${s.name} serving from ${s.current_portion_g} g to ${s.suggested_portion_g} g?`)) return;
+    setBusy(s.menu_item_id);
+    try {
+      await api.updateMenu(s.menu_item_id, { portion_g: s.suggested_portion_g });
+      onApplied();
+    } catch (e) {
+      setError(String((e as Error).message));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <div className="card">
+      <h2>Suggested portion changes</h2>
+      <p className="card-sub">Dishes where at least 15% of the serving routinely comes back</p>
+      {error && <div className="banner error">{error}</div>}
+      {items.length === 0 ? (
+        <div className="row" style={{ color: "var(--ink-2)", fontSize: 14 }}>
+          <InfoIcon /> Nothing to change right now.
+        </div>
+      ) : (
+        items.map((s) => (
+          <div className="suggestion" key={s.menu_item_id}>
+            <div>
+              <div className="what">
+                {s.name}: <span className="arrow">{s.current_portion_g} g → {s.suggested_portion_g} g</span>
+              </div>
+              <div className="why">
+                {fmt.pct(s.waste_share)} of each serving is left ·{" "}
+                <span className="saving">saves about {s.projected_saving_kg_per_week.toFixed(1)} kg a week</span>
+              </div>
+            </div>
+            <button className="btn small" onClick={() => apply(s)} disabled={busy === s.menu_item_id}>
+              Apply
+            </button>
+          </div>
+        ))
+      )}
+    </div>
+  );
+}
+
+function Impact({ stats }: { stats: Stats }) {
+  const done = stats.portion_changes.filter((c) => c.before_avg_waste_g != null && c.after_avg_waste_g != null && c.trays_after >= 5);
+  if (done.length === 0) return null;
+  return (
+    <div className="card">
+      <h2>Did it work?</h2>
+      <p className="card-sub">Waste per tray in the two weeks before and after each portion change</p>
+      {done.map((c) => {
+        const before = c.before_avg_waste_g!, after = c.after_avg_waste_g!;
+        const change = (after - before) / before;
+        return (
+          <div key={c.changed_at + c.menu_item_id} style={{ marginBottom: 8 }}>
+            <div style={{ fontWeight: 600 }}>{c.name} · {c.old_g} g → {c.new_g} g on {fmt.date(c.changed_at)}</div>
+            <div className="impact">
+              <span className="big">{fmt.g(before)} g → {fmt.g(after)} g</span>
+              <span className={change < 0 ? "delta-good" : ""}>
+                {change < 0 ? "▼" : "▲"} {Math.abs(Math.round(change * 100))}% per tray
+              </span>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}

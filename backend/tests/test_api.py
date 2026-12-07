@@ -148,6 +148,8 @@ def test_stats_and_suggestions_on_simulated_data(make_client):
         assert sug["projected_saving_kg_per_week"] > 0
     change = s["portion_changes"][0]
     assert change["after_avg_waste_g"] < change["before_avg_waste_g"]
+    # Chicken rice was already cut to 330 g; trays at the old 380 g must not drive a new suggestion.
+    assert all(sug["name"] != "Chicken rice" for sug in s["suggestions"])
 
 
 def test_suggestion_rule():
@@ -156,4 +158,6 @@ def test_suggestion_rule():
     assert s["suggested_portion_g"] == 330  # (400 - 100) * 1.1 = 330
     assert s["projected_saving_kg_per_week"] == pytest.approx(70 * 70 / 1000)
     assert stats.suggestions([{**dish, "trays": 5}], days=7) == []
-    assert stats.suggestions([{**dish, "waste_share": 0.1}], days=7) == []
+    assert stats.suggestions([{**dish, "avg_waste_g": 40.0}], days=7) == []  # 10% < 15% threshold
+    # only trays at the current portion count: 70 trays, but just 8 at today's serving
+    assert stats.suggestions([{**dish, "current_trays": 8, "current_waste_g": 800.0}], days=7) == []

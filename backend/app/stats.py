@@ -50,10 +50,15 @@ def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = Non
             "menu_item_id": r["menu_item_id"], "name": r["name"], "stall": r["stall"],
             "portion_g": r["current_portion_g"], "inedible_g": r["inedible_g"],
             "trays": 0, "waste_g": 0.0, "served_g": 0.0,
+            # trays served at today's portion: the only fair basis for a new suggestion
+            "current_trays": 0, "current_waste_g": 0.0,
         })
         d["trays"] += 1
         d["waste_g"] += w
         d["served_g"] += r["portion_g"]
+        if r["portion_g"] == r["current_portion_g"]:
+            d["current_trays"] += 1
+            d["current_waste_g"] += w
         day = daily.setdefault(r["created_at"][:10], {"date": r["created_at"][:10], "trays": 0, "waste_g": 0.0, "served_g": 0.0})
         day["trays"] += 1
         day["waste_g"] += w
@@ -94,9 +99,15 @@ def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = Non
 def suggestions(by_dish: list[dict], days: int) -> list[dict]:
     out = []
     for d in by_dish:
-        if d["trays"] < MIN_TRAYS or d["waste_share"] < MIN_WASTE_SHARE:
+        # Judge only trays served at the current portion; older ones reflect a serving that no longer exists.
+        n = d.get("current_trays", d["trays"])
+        if n < MIN_TRAYS:
             continue
-        eaten = d["portion_g"] - d["avg_waste_g"]
+        avg_waste = d.get("current_waste_g", d["avg_waste_g"] * n) / n
+        share = avg_waste / d["portion_g"]
+        if share < MIN_WASTE_SHARE:
+            continue
+        eaten = d["portion_g"] - avg_waste
         new_portion = max(10.0, round(eaten * HEADROOM / 10) * 10)
         if new_portion >= d["portion_g"]:
             continue
@@ -106,7 +117,7 @@ def suggestions(by_dish: list[dict], days: int) -> list[dict]:
             "name": d["name"],
             "current_portion_g": d["portion_g"],
             "suggested_portion_g": new_portion,
-            "waste_share": d["waste_share"],
+            "waste_share": share,
             # Assumes diners eat the same amount after the change; the before/after
             # comparison in portion_changes checks that assumption with real data.
             "projected_saving_kg_per_week": (d["portion_g"] - new_portion) * trays_per_week / 1000,

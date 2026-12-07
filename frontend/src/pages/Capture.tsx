@@ -1,0 +1,170 @@
+import { useEffect, useRef, useState } from "react";
+import { api, fmt, METHOD_LABEL, type Health, type MenuItem, type Tray } from "../api";
+import { CameraIcon, CheckIcon, InfoIcon } from "../icons";
+
+/** Shrink phone photos before upload: 12 MB in, ~300 KB out, same information for the model. */
+async function downscale(file: File, max = 1600): Promise<Blob> {
+  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+  const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("could not encode photo"))), "image/jpeg", 0.88),
+  );
+}
+
+export default function Capture({ health }: { health: Health | null }) {
+  const [menu, setMenu] = useState<MenuItem[]>([]);
+  const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [dishId, setDishId] = useState<string>("");
+  const [manual, setManual] = useState(false);
+  const [fraction, setFraction] = useState(0.25);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<Tray | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    api.menu().then(setMenu).catch((e) => setError(e.message));
+  }, []);
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+
+  const canDetectDish = !!health?.vision_llm;
+  const canEstimate = !!(health?.mass_model || health?.vision_llm);
+  const amountByHand = manual || (health != null && !canEstimate);
+
+  function pick(f: File | undefined) {
+    if (!f) return;
+    setFile(f);
+    setPreview(URL.createObjectURL(f));
+    setResult(null);
+    setError(null);
+  }
+
+  async function submit() {
+    if (!file) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const photo = await downscale(file);
+      const tray = await api.addTray(photo, {
+        menuItemId: dishId ? Number(dishId) : undefined,
+        leftoverFraction: amountByHand ? fraction : undefined,
+      });
+      setResult(tray);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function next() {
+    setFile(null);
+    setPreview(null);
+    setResult(null);
+    setDishId("");
+    setManual(false);
+    input.current?.click();
+  }
+
+  const ready = !!file && (canDetectDish || dishId !== "");
+
+  return (
+    <div className="stack" style={{ maxWidth: 640, margin: "0 auto" }}>
+      <div>
+        <h1>Scan a tray</h1>
+        <p className="sub">Photograph the plate from straight above, with the whole plate in frame.</p>
+      </div>
+
+      {result ? (
+        <Result tray={result} onNext={next} />
+      ) : (
+        <div className="card stack">
+          <label className="dropzone" htmlFor="photo">
+            {preview ? (
+              <img src={preview} alt="Selected tray" />
+            ) : (
+              <div className="hint">
+                <CameraIcon />
+                <strong>Take or choose a photo</strong>
+                On a phone this opens the camera.
+              </div>
+            )}
+          </label>
+          <input
+            ref={input} id="photo" type="file" accept="image/*" capture="environment" hidden
+            onChange={(e) => pick(e.target.files?.[0])}
+          />
+
+          <div className="field">
+            <label htmlFor="dish">Dish</label>
+            <select id="dish" value={dishId} onChange={(e) => setDishId(e.target.value)}>
+              <option value="">{canDetectDish ? "Detect automatically" : "Choose the dish…"}</option>
+              {menu.map((m) => (
+                <option key={m.id} value={m.id}>{m.name}</option>
+              ))}
+            </select>
+          </div>
+
+          {amountByHand ? (
+            <div className="field">
+              <label htmlFor="amount">How much of the serving is left? {fmt.pct(fraction)}</label>
+              <input id="amount" type="range" min={0} max={1} step={0.05} value={fraction}
+                onChange={(e) => setFraction(Number(e.target.value))} />
+              {!canEstimate && (
+                <div className="row" style={{ color: "var(--ink-2)", fontSize: 13 }}>
+                  <InfoIcon /> No estimator is running, so the amount is entered by hand.
+                </div>
+              )}
+            </div>
+          ) : (
+            <button className="linkbtn" style={{ alignSelf: "flex-start" }} onClick={() => setManual(true)}>
+              Enter the amount by hand instead
+            </button>
+          )}
+
+          {error && <div className="banner error" role="alert">{error}</div>}
+
+          <button className="btn primary" disabled={!ready || busy} onClick={submit}>
+            {busy ? "Analysing…" : "Analyse tray"}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Result({ tray, onNext }: { tray: Tray; onNext: () => void }) {
+  const share = Math.min(1, tray.waste_share);
+  return (
+    <div className="card stack result">
+      {tray.photo_url && (
+        <img src={tray.photo_url} alt="Analysed tray" style={{ borderRadius: 12, maxHeight: 320, objectFit: "cover" }} />
+      )}
+      <div className="row" style={{ color: "var(--good)" }}>
+        <CheckIcon /> <span>Saved</span>
+      </div>
+      <div className="dish">{tray.name}</div>
+      <div>
+        <div style={{ fontSize: 30, fontWeight: 650 }}>
+          {fmt.g(tray.waste_g)} g <span style={{ fontSize: 16, color: "var(--ink-2)", fontWeight: 500 }}>left uneaten</span>
+        </div>
+        <div className="meter" aria-hidden="true"><div style={{ width: `${share * 100}%` }} /></div>
+        <div style={{ color: "var(--ink-2)", fontSize: 14 }}>
+          {fmt.pct(tray.waste_share)} of a {fmt.g(tray.portion_g)} g serving
+        </div>
+      </div>
+      <div className="row">
+        <span className="pill">Amount: {METHOD_LABEL[tray.method]}</span>
+        <span className="pill">Dish: {tray.dish_method === "vision_llm" ? "Vision AI" : "Chosen by hand"}</span>
+        {tray.llm_leftover_g != null && <span className="pill">Vision AI estimate: {fmt.g(tray.llm_leftover_g)} g</span>}
+      </div>
+      {tray.notes && <p style={{ margin: 0, color: "var(--ink-2)" }}>{tray.notes}</p>}
+      <button className="btn primary" onClick={onNext}>Scan the next tray</button>
+    </div>
+  );
+}
