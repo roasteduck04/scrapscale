@@ -2,10 +2,11 @@
 
 Usage:  python scripts/import_finetune_results.py path/to/finetune_results.zip
 
-Re-scores the fine-tuned model locally on the test split the way the app runs it (four-turn average,
-a few minutes on CPU), compares it with the frozen-feature model scored the same way, and installs it
-as data/models/mass_finetuned.pt (which the backend then prefers) only if it is better. Merges the
-"finetuned" metrics into ml/results/metrics.json either way.
+Re-scores the fine-tuned model locally the way the app runs it (four-turn average, a few minutes on
+CPU). It is *chosen* on the validation split, against the frozen-feature model scored the same way,
+and installed as data/models/mass_finetuned.pt (which the backend then prefers) only if it is better
+there. Test numbers are reported but never used to choose. Merges the "finetuned" metrics into
+ml/results/metrics.json either way.
 """
 
 import json
@@ -17,6 +18,18 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
+
+
+def ship_half_precision(src: Path, dst: Path):
+    """Copy the model into models/ (committed, and copied into the Docker image) at float16: half
+    the size (~44 MB, under GitHub's file limit) and no measurable change in grams."""
+    import torch
+
+    ckpt = torch.load(src, map_location="cpu")
+    ckpt["state_dict"] = {k: v.half() if v.is_floating_point() else v for k, v in ckpt["state_dict"].items()}
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    torch.save(ckpt, dst)
+    print(f"Shipped a float16 copy to {dst.relative_to(REPO)} ({dst.stat().st_size / 1e6:.0f} MB); commit it.")
 
 
 def main():
@@ -40,27 +53,34 @@ def main():
 
     from ml.evaluate import evaluate_dir
 
-    print("Scoring the fine-tuned model on the test split as the app runs it (a few minutes)...")
-    t = evaluate_dir(str(candidate_dir), str(REPO / "data" / "manifest.csv"))
+    print("Scoring the fine-tuned model on val and test as the app runs it (a few minutes)...")
+    manifest = str(REPO / "data" / "manifest.csv")
+    v = evaluate_dir(str(candidate_dir), manifest, "val")
+    t = evaluate_dir(str(candidate_dir), manifest, "test")
     best = report.get("results", {}).get(report.get("best_on_val", ""), {})
+    frozen_val = best.get("val_rotation_average") or best.get("val")
     frozen = best.get("test_rotation_average") or best.get("test")
-    # The backend always prefers mass_finetuned.pt, so only install it if it actually beats the
-    # frozen-feature model on the same test split, scored the same way.
-    better = frozen is None or t["mae_g"] < frozen["mae_g"]
+    # The backend always prefers mass_finetuned.pt, so only install it if it beats the frozen-feature
+    # model on the validation split, scored the same way.
+    better = frozen_val is None or v["mae_g"] < frozen_val["mae_g"]
     model_out = REPO / "data" / "models" / ("mass_finetuned.pt" if better else "mass_finetuned.rejected.pt")
     model_out.parent.mkdir(parents=True, exist_ok=True)
     shutil.move(str(candidate_dir / "mass_finetuned.pt"), model_out)
 
-    report["finetuned"] = {**finetuned, "test_rotation_average": t, "installed": better}
+    if better:
+        ship_half_precision(model_out, REPO / "models" / "mass_finetuned.pt")
+
+    report["finetuned"] = {**finetuned, "val_rotation_average": {k: v[k] for k in ("mae_g", "within_20pct", "n")},
+                           "test_rotation_average": t, "installed": better, "selected_by": "val_rotation_average"}
     if better:  # the app's "± typical error" uses these buckets
         report["finetuned"]["test_by_size"] = t["by_size"]
     metrics_path.parent.mkdir(parents=True, exist_ok=True)
     metrics_path.write_text(json.dumps(report, indent=2))
 
-    print(f"fine-tuned (four-turn average) test MAE {t['mae_g']:.1f} g | within 20%: {t['within_20pct']:.0%}")
+    print(f"fine-tuned (four-turn average): val MAE {v['mae_g']:.1f} g | test MAE {t['mae_g']:.1f} g | within 20%: {t['within_20pct']:.0%}")
     print(f"  (notebook, single view: {finetuned['test']['mae_g']:.1f} g)")
     if frozen is not None:
-        print(f"frozen-feature {report['best_on_val']} (same scoring): MAE {frozen['mae_g']:.1f} g")
+        print(f"frozen-feature {report['best_on_val']} (same scoring): val MAE {frozen_val['mae_g']:.1f} g | test MAE {frozen['mae_g']:.1f} g")
     if better:
         print(f"Installed {model_out.relative_to(REPO)}. Restart the backend to use it.")
     else:

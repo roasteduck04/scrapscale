@@ -225,3 +225,20 @@ def test_model_estimates_carry_a_typical_error(make_client):
     assert tray["method"] == "model" and tray["uncertainty_g"] > 0
     manual = post_tray(c, menu_item_id=chicken_rice_id(c), leftover_fraction=0).json()
     assert manual["uncertainty_g"] is None and manual["waste_g"] == 0
+
+
+class BrokenVision:
+    def read(self, img, menu):
+        raise estimators.EstimationError("vision model is rate limited; try again shortly")
+
+
+def test_vision_failure_does_not_block_a_scan_that_doesnt_need_it(make_client):
+    c = make_client(vision=BrokenVision(), mass=FakeMass(40.0))
+    r = post_tray(c, menu_item_id=chicken_rice_id(c))
+    assert r.status_code == 201 and r.json()["method"] == "model" and r.json()["llm_leftover_g"] is None
+
+
+def test_vision_failure_still_reported_when_it_is_needed(make_client):
+    c = make_client(vision=BrokenVision(), mass=FakeMass(40.0))
+    r = post_tray(c)  # no dish picked: only the vision model could identify it
+    assert r.status_code == 422 and "rate limited" in r.json()["detail"]

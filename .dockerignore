@@ -6,4 +6,4 @@ frontend/dist
 .pytest_cache
 notebooks/
 docs/
-*.pt
+data/**/*.pt

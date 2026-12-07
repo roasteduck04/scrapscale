@@ -2,6 +2,7 @@
   "backbone": "facebook/dinov2-small",
   "preprocessing": "crop=none",
   "best_on_val": "ridge",
+  "selected_by": "val_rotation_average",
   "augmentation": [
     "horizontal flip",
     "quarter turns"
@@ -23,6 +24,54 @@
         "n": 502
       }
     },
+    "ridge_no_turn_augmentation": {
+      "val": {
+        "mae_g": 35.79670105184891,
+        "median_ae_g": 23.148062459053342,
+        "mape_pct": 19.539685683038194,
+        "within_20pct": 0.6539923954372624,
+        "n": 263
+      },
+      "test": {
+        "mae_g": 34.52211777579398,
+        "median_ae_g": 19.68502635982635,
+        "mape_pct": 22.394152595079326,
+        "within_20pct": 0.6354581673306773,
+        "n": 502
+      },
+      "val_rotation_average": {
+        "mae_g": 35.27580635151485,
+        "median_ae_g": 22.167666991612577,
+        "mape_pct": 19.811365855254262,
+        "within_20pct": 0.6539923954372624,
+        "n": 263
+      },
+      "test_rotation_average_mae_g": 34.38491864996002
+    },
+    "mlp_no_turn_augmentation": {
+      "val": {
+        "mae_g": 65.44194793701172,
+        "median_ae_g": 46.53041076660156,
+        "mape_pct": 33.1989631652832,
+        "within_20pct": 0.42585551330798477,
+        "n": 263
+      },
+      "test": {
+        "mae_g": 71.81723022460938,
+        "median_ae_g": 40.99216842651367,
+        "mape_pct": 39.52342987060547,
+        "within_20pct": 0.35258964143426297,
+        "n": 502
+      },
+      "val_rotation_average": {
+        "mae_g": 61.0768928527832,
+        "median_ae_g": 38.842254638671875,
+        "mape_pct": 31.697744369506836,
+        "within_20pct": 0.4144486692015209,
+        "n": 263
+      },
+      "test_rotation_average_mae_g": 71.07955169677734
+    },
     "ridge": {
       "val": {
         "mae_g": 37.330731921995564,
@@ -38,6 +87,14 @@
         "within_20pct": 0.6175298804780877,
         "n": 502
       },
+      "val_rotation_average": {
+        "mae_g": 34.69223004631539,
+        "median_ae_g": 21.523532634402656,
+        "mape_pct": 18.429010518002045,
+        "within_20pct": 0.6958174904942965,
+        "n": 263
+      },
+      "test_rotation_average_mae_g": 31.861027837274815,
       "test_by_size": [
         {
           "grams": "0-50",
@@ -177,7 +234,15 @@
         "mape_pct": 25.725757598876953,
         "within_20pct": 0.5378486055776892,
         "n": 502
-      }
+      },
+      "val_rotation_average": {
+        "mae_g": 40.647544860839844,
+        "median_ae_g": 26.824501037597656,
+        "mape_pct": 21.597209930419922,
+        "within_20pct": 0.5931558935361216,
+        "n": 263
+      },
+      "test_rotation_average_mae_g": 42.29952621459961
     }
   },
   "experiments": {

@@ -52,3 +52,34 @@ def test_shipped_model_loads_and_predicts():
     est = MassEstimator(model_dir)
     grams = est.grams(plate_photo())
     assert np.isfinite(grams) and 0 <= grams < 1500
+
+
+# --- camera calibration (scripts/calibrate_camera.py, PLATE_CAMERA_ZOOM) ---------------------------
+
+from ml.plate import REFERENCE_PLATE_CM, REFERENCE_PLATE_FRACTION, camera_zoom, plate_fraction, zoom  # noqa: E402
+
+
+def test_plate_fraction_measures_how_much_of_the_frame_the_plate_fills():
+    assert plate_fraction(plate_photo(plate_frac=0.6)) == pytest.approx(0.6, abs=0.04)
+    assert plate_fraction(Image.new("RGB", (400, 300), (30, 30, 30))) is None
+
+
+def test_camera_zoom_undoes_a_higher_camera():
+    # a camera mounted higher sees the plate at 0.5 of the frame; calibration zooms it back
+    factor = camera_zoom([plate_photo(plate_frac=0.5)])
+    assert factor == pytest.approx(REFERENCE_PLATE_FRACTION / 0.5, rel=0.08)
+    assert plate_fraction(zoom(plate_photo(plate_frac=0.5), factor)) == pytest.approx(REFERENCE_PLATE_FRACTION, abs=0.05)
+
+
+def test_camera_zoom_with_plate_size_keeps_real_size_differences():
+    photo = plate_photo(plate_frac=0.6)
+    same_size = camera_zoom([photo], plate_cm=REFERENCE_PLATE_CM)
+    smaller_plate = camera_zoom([photo], plate_cm=REFERENCE_PLATE_CM / 2)
+    assert same_size == pytest.approx(camera_zoom([photo]))
+    assert smaller_plate == pytest.approx(same_size / 2)  # a small plate should stay small
+
+
+def test_zoom_keeps_the_photo_size():
+    img = plate_photo()
+    for f in (0.6, 1.0, 1.5):
+        assert zoom(img, f).size == img.size

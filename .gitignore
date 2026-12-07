@@ -27,3 +27,6 @@ dist/
 .DS_Store
 Thumbs.db
 *.tsbuildinfo
+
+# The shipped models are small enough to commit
+!models/*.pt

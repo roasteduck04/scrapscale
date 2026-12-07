@@ -90,6 +90,9 @@ def prepare(image: Image.Image, crop: str = "none") -> Image.Image:
 # Median plate size in Nutrition5k training photos: the plate's longer side as a share of the image's
 # shorter side (measured with plate_fraction() on 393 of 400 random training images).
 REFERENCE_PLATE_FRACTION = 0.95
+# ASSUMED physical size of those plates (not published with the dataset; a typical large cafeteria
+# plate). Only used when the site gives its own plate size, to match pixels per cm, not plate fill.
+REFERENCE_PLATE_CM = 26.0
 
 
 def plate_fraction(image: Image.Image) -> float | None:
@@ -102,12 +105,18 @@ def plate_fraction(image: Image.Image) -> float | None:
     return None if box is None else max(box[2], box[3]) / min(small.shape[:2])
 
 
-def camera_zoom(calibration_photos: list[Image.Image]) -> float:
-    """Zoom that makes this camera's standard plate look the size plates look in training."""
+def camera_zoom(calibration_photos: list[Image.Image], plate_cm: float | None = None) -> float:
+    """Zoom that makes this camera's scale match the training photos.
+
+    Without plate_cm, the site's standard plate is assumed to be the size of the training plates,
+    and is scaled to fill the frame the way they do. With plate_cm (the site plate's longer side),
+    the zoom matches pixels per cm instead, so a larger or smaller plate keeps its true size.
+    """
     fractions = [f for f in (plate_fraction(im) for im in calibration_photos) if f]
     if not fractions:
         raise ValueError("no plate found in the calibration photos")
-    return REFERENCE_PLATE_FRACTION / float(np.median(fractions))
+    target = REFERENCE_PLATE_FRACTION * (plate_cm / REFERENCE_PLATE_CM if plate_cm else 1.0)
+    return target / float(np.median(fractions))
 
 
 def zoom(image: Image.Image, factor: float) -> Image.Image:

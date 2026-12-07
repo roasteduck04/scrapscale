@@ -150,7 +150,7 @@ class VisionLLM:
         try:
             response = self.client.beta.messages.parse(
                 model=self.model,
-                max_tokens=2000,
+                max_tokens=8000,  # room for the model's thinking before the short JSON answer
                 betas=["server-side-fallback-2026-07-01"],
                 fallbacks="default",
                 output_config={"effort": "low"},
@@ -198,9 +198,17 @@ def analyze(
     by_name = {m.name.lower(): m for m in menu}
 
     reading: TrayReading | None = None
-    # Ask the LLM unless the user already gave both the dish and the leftover share.
+    # Ask the LLM unless the user already gave both the dish and the leftover share. It is *needed*
+    # only to identify the dish or when there is no other estimate; otherwise it is just a comparison,
+    # and a failure there (rate limit, network, refusal) must not stop the tray being saved.
     if vision is not None and (menu_item_id is None or manual_fraction is None):
-        reading = vision.read(img, menu)
+        needed = menu_item_id is None or (manual_fraction is None and mass_model is None)
+        try:
+            reading = vision.read(img, menu)
+        except EstimationError:
+            if needed:
+                raise
+            log.warning("vision comparison skipped for this tray", exc_info=True)
 
     # 1. which dish
     if menu_item_id is not None:

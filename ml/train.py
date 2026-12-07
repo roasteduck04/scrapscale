@@ -85,33 +85,51 @@ def load(path: str):
 
 
 def fit_and_evaluate(X, Xf, y, split, seed: int = 0, rots=()):
-    """rots: features of the same images turned 90/180/270 degrees (optional). When given, they
-    augment training, and the best model is also scored as the app runs it: the average of the
-    predictions over all four turns ("test_rotation_average")."""
+    """Fit each candidate head and pick the best on the validation split.
+
+    rots: features of the same images turned 90/180/270 degrees (optional). When given, the app's
+    way of predicting (average over the four turns) is the score that matters, so every candidate is
+    scored that way on val and test, and each head is tried both with and without the turned copies
+    as extra training data. The choice uses val only; test is reported, never used to choose.
+    """
     tr, va, te = (split == "train"), (split == "val"), (split == "test")
-    X_tr, y_tr = X[tr], y[tr]
-    extra = ([Xf] if Xf is not None else []) + list(rots)
-    for A in extra:  # flipped / turned copies of training images as augmentation
-        X_tr, y_tr = np.concatenate([X_tr, A[tr]]), np.concatenate([y_tr, y[tr]])
+    views = [X] + list(rots)
+
+    def training_set(with_turns: bool):
+        X_tr, y_tr = X[tr], y[tr]
+        extra = ([Xf] if Xf is not None else []) + (list(rots) if with_turns else [])
+        for A in extra:  # flipped / turned copies of training images as augmentation
+            X_tr, y_tr = np.concatenate([X_tr, A[tr]]), np.concatenate([y_tr, y[tr]])
+        return X_tr, y_tr
+
+    def score(model, mask):
+        single = np.expm1(model.predict(X[mask])).clip(min=0)
+        avg = np.expm1(np.mean([model.predict(V[mask]) for V in views], axis=0)).clip(min=0)
+        return single, avg
 
     results = {"median_baseline": {
         "val": metrics(y[va], np.full(va.sum(), np.median(y[tr]))),
         "test": metrics(y[te], np.full(te.sum(), np.median(y[tr]))),
     }}
     fitted = {}
-    for name, model in candidates(seed).items():
-        model.fit(X_tr, np.log1p(y_tr))
-        predict = lambda A, m=model: np.expm1(m.predict(A)).clip(min=0)
-        results[name] = {"val": metrics(y[va], predict(X[va])), "test": metrics(y[te], predict(X[te]))}
-        fitted[name] = model
+    for with_turns in ([False, True] if rots else [False]):
+        X_tr, y_tr = training_set(with_turns)
+        for base, model in candidates(seed).items():
+            name = base + ("" if with_turns or not rots else "_no_turn_augmentation")
+            model.fit(X_tr, np.log1p(y_tr))
+            (v1, v4), (t1, t4) = score(model, va), score(model, te)
+            results[name] = {"val": metrics(y[va], v1), "test": metrics(y[te], t1)}
+            if rots:
+                results[name]["val_rotation_average"] = metrics(y[va], v4)
+                results[name]["test_rotation_average_mae_g"] = metrics(y[te], t4)["mae_g"]
+            fitted[name] = model
 
-    best = min(fitted, key=lambda n: results[n]["val"]["mae_g"])
-    best_pred = np.expm1(fitted[best].predict(X[te])).clip(min=0)
-    results[best]["test_by_size"] = by_size(y[te], best_pred)
-    results[best]["test_small_plates"] = small_plate_summary(y[te], best_pred)
+    key = "val_rotation_average" if rots else "val"
+    best = min(fitted, key=lambda n: results[n][key]["mae_g"])
+    single, avg = score(fitted[best], te)
+    results[best]["test_by_size"] = by_size(y[te], single)
+    results[best]["test_small_plates"] = small_plate_summary(y[te], single)
     if rots:
-        views = [X] + list(rots)
-        avg = np.expm1(np.mean([fitted[best].predict(V[te]) for V in views], axis=0)).clip(min=0)
         results[best]["test_rotation_average"] = {
             "what": "average of the predictions over the four quarter turns, as the app runs it",
             **metrics(y[te], avg), "by_size": by_size(y[te], avg),
@@ -142,7 +160,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     for old in ("mass_head.npz", "mass_head.joblib"):
         (out / old).unlink(missing_ok=True)
-    if best == "ridge":
+    if best.startswith("ridge"):
         save_linear(model, out / "mass_head.npz", backbone=backbone, crop=crop)
     else:
         joblib.dump({"model": model, "backbone": backbone, "target": "log1p_grams", "name": best,
@@ -150,7 +168,8 @@ def main():
 
     Path(args.metrics).parent.mkdir(parents=True, exist_ok=True)
     report = {"backbone": backbone, "preprocessing": f"crop={crop}", "best_on_val": best,
-              "augmentation": ["horizontal flip"] * (Xf is not None) + ["quarter turns"] * bool(rots),
+              "selected_by": "val_rotation_average" if rots else "val",
+              "augmentation": ["horizontal flip"] * (Xf is not None) + ["quarter turns"] * ("no_turn" not in best and bool(rots)),
               "results": results}
     old = json.loads(Path(args.metrics).read_text()) if Path(args.metrics).exists() else {}
     for keep in ("finetuned", "experiments", "robustness"):  # written by other scripts
@@ -159,8 +178,8 @@ def main():
     Path(args.metrics).write_text(json.dumps(report, indent=2))
 
     for name, r in results.items():
-        t = r["test"]
-        print(f"{name:16s} test MAE {t['mae_g']:6.1f} g | MAPE {t['mape_pct']:5.1f}% | within 20%: {t['within_20pct']:.0%}")
+        t, v = r["test"], r.get("val_rotation_average", r["val"])
+        print(f"{name:32s} val MAE {v['mae_g']:6.1f} g | test MAE {t['mae_g']:6.1f} g | within 20%: {t['within_20pct']:.0%}")
     print(f"best on validation: {best}; saved to {args.out}")
     if "test_rotation_average" in results[best]:
         r = results[best]["test_rotation_average"]
