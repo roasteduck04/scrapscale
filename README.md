@@ -14,39 +14,72 @@ Built for Arbiter Hacks V1 (Rethinking Waste track).
 - `backend/` – FastAPI service: photo upload, dish identification, leftover estimate, waste data
 - `frontend/` – web app: phone capture page and operator dashboard
 - `scripts/` – data download and utilities
+- `models/` – the trained model the app ships with (plain weights, 8 KB)
 - `data/` – downloaded datasets (not committed)
 
 ## How it works
 1. **Photo in.** A phone at the tray-return point photographs the plate from above.
-2. **Which dish.** A vision model (Claude) matches the plate to the canteen's menu, or staff pick it.
-3. **How much is left.** Our model, a DINOv2 backbone with a regression head trained on Nutrition5k's
-   weighed plates, predicts the grams of food still on the plate. The vision model's estimate is stored
-   next to it for comparison. Bones and shells are subtracted, so only avoidable waste counts.
-4. **What to change.** The dashboard ranks dishes by waste and suggests smaller servings where at least 15%
-   of the plate routinely comes back. When a portion changes, it compares waste per tray in the two weeks
-   before and after, so the canteen can see if the change worked.
+2. **Which dish.** Staff pick the dish (one tap). Optionally a vision model (Claude) matches the plate to
+   the menu; that path is tested against a mock server only, as it needs an API key.
+3. **How much is left.** Our model predicts the grams of food still on the plate, shown with its typical
+   error. It's a DINOv2 backbone with a regression head, trained on Nutrition5k's weighed plates.
+   Bones and shells are subtracted, so only avoidable waste counts.
+4. **What to change.** The dashboard ranks dishes by waste. Where at least 15% of the serving routinely
+   comes back, it suggests a serving that still covers 85% of diners (the rest get a free top-up). It
+   counts as saved only food that would actually have been binned.
+5. **Did it work?** After a portion change, it compares waste per tray in the two weeks before and after
+   against the dishes that didn't change. That way a canteen-wide shift isn't credited to the change.
 
 ## Model accuracy
 Grams of food on the plate, predicted from one overhead photo, on Nutrition5k's official **test split**
-(502 plates never seen in training or model selection):
+(502 plates never used for training or model selection). The app predicts each photo at all four quarter
+turns and averages them (so the way the phone is held doesn't matter); that is what's scored here.
 
 | Model | Mean abs. error | Median abs. error | Within 20% of true weight |
 |---|---|---|---|
 | Always predict the typical plate (baseline) | 114.8 g | 97.0 g | 17% |
-| Frozen DINOv2-small + ridge (laptop CPU) | **34.5 g** | 19.7 g | 64% |
+| Frozen DINOv2-small + ridge, single view | 33.4 g | 19.6 g | 62% |
+| **Same, averaged over four turns (what the app runs)** | **31.9 g** | 19.7 g | 65% |
 
-Leftovers are mostly small amounts, so error by plate size matters more than the average:
+Leftovers are smaller than full meals, so error by plate size matters more than the overall average:
 
 | True weight | Plates | Mean abs. error | Mean bias |
 |---|---|---|---|
-| under 50 g | 58 | 14.2 g | +12.2 g |
-| 50–100 g | 95 | 18.1 g | +8.5 g |
-| 100–200 g | 138 | 24.7 g | +0.8 g |
-| 200–400 g | 158 | 46.3 g | +2.4 g |
-| 400 g and over | 53 | 76.7 g | −43.7 g |
+| under 50 g | 58 | 13.7 g | +12.5 g |
+| 50–100 g | 95 | 16.6 g | +8.5 g |
+| 100–200 g | 138 | 23.6 g | −0.9 g |
+| 200–400 g | 158 | 41.6 g | −3.1 g |
+| 400 g and over | 53 | 71.5 g | −21.6 g |
 
-The model over-estimates nearly empty plates a little and under-estimates very full ones (regression to
-the mean). Full numbers: [`ml/results/metrics.json`](ml/results/metrics.json).
+- **Leftover-sized plates (under 150 g, n = 234):** 18.0 g mean error per plate.
+- **What a portion decision rests on:** the dashboard works on averages per dish. Averaged over 30 such
+  trays, the error of the per-tray mean is about **6 g**, because random errors cancel. The remaining
+  bias (about +5 g) means the dashboard slightly over-counts waste.
+- **Regression to the mean:** the model over-estimates nearly empty plates and under-estimates very full
+  ones. That's why finished plates get a **Clean plate** button that records exactly zero.
+
+Full numbers: [`ml/results/metrics.json`](ml/results/metrics.json).
+
+### Robustness: same plate, different photo
+We re-photographed 100 test plates synthetically and measured how much the estimate moves (mean change
+from the original photo's estimate; `python -m ml.robustness`). The same food should get the same grams.
+
+| Change to the photo | Single view | + four-turn average | + one-time camera calibration |
+|---|---|---|---|
+| Phone turned 90° | 13% | **0%** | **0%** |
+| Camera further away (plate at 0.6× size) | 43% | 40% | **6%** |
+| Camera 1.5× closer (plate edges cut off) | 79% | 77% | 62% |
+
+- **Phone orientation:** handled by design, because the app averages the four turns.
+- **Camera height:** handled by the one-time calibration (`scripts/calibrate_camera.py`). It scales the
+  photo so the site's standard plate looks the size plates do in the training photos.
+- **Camera too close:** this still fails, because part of the plate is outside the photo. The setup guide
+  and the calibration script both say to fit the whole plate in frame.
+
+### An experiment that didn't work
+Cropping every photo to its own plate (`--crop plate`) should remove camera distance. Instead it almost
+doubled the test error (34.5 g to 64.5 g). Plates and bowls differ in size, so how big the food looks to a
+fixed camera is real information. We kept the fixed camera and calibrate it once per site instead.
 
 ## Run it
 ```
@@ -76,14 +109,32 @@ with CPU-only PyTorch. It seeds the menu and labelled demo history on start. Wor
 ```
 docker build -t platewise . && docker run -p 7860:7860 platewise
 ```
-A canteen needs only one old phone or tablet on a stand above the tray return, opening the capture page.
+## Setting up at a canteen
+1. **Camera:** an old phone or tablet on a stand above the tray return, pointing straight down, high enough
+   that a whole plate fits with a small border. Open the capture page in its browser.
+2. **Calibrate once:** photograph the canteen's standard plate empty from that stand, then run
+   `python scripts/calibrate_camera.py empty.jpg` and set the `PLATE_CAMERA_ZOOM` it prints. It matches the
+   camera's framing to the training photos. Re-run it if the stand moves.
+3. **Menu:** enter each dish's standard serving and any inedible weight (bones, shells) on the Menu page.
+4. **Scan:** for each returned plate, pick the dish and tap **Analyse tray**, or **Clean plate** if nothing is
+   left (recorded as exactly zero).
+
+**You don't need every tray.** Portion decisions rest on per-dish averages, and the error of an average
+shrinks quickly with more trays (see *Model accuracy*). About 30 trays per dish per day is plenty, so one
+person can scan in quiet moments rather than at the peak.
+
+**Limits:** one dish per photo, so a tray with plates from two stalls needs two photos. Accuracy has been
+measured on Nutrition5k (US cafeteria food, full plates), not yet on Singapore dishes or half-eaten plates.
+A pilot should weigh about 20 plates a week on a kitchen scale to check it.
 
 ## Train the model
 ```
 python scripts/download_nutrition5k.py --out data/nutrition5k   # ~1.45 GB, resumable
 python -m ml.prepare      # clean manifest: 2,480 train / 263 val / 502 test
-python -m ml.features     # frozen DINOv2 features (~7 min on a laptop CPU, faster on GPU)
+python -m ml.features --tta --rotations   # frozen DINOv2 features of each photo, flipped and turned
+                                          # (~45 min on a laptop CPU, a few minutes on a GPU)
 python -m ml.train        # ridge / MLP heads vs a median baseline -> ml/results/metrics.json
+python -m ml.robustness   # same plate photographed differently: how much does the estimate move?
 python -m ml.finetune     # optional, GPU: fine-tune the backbone end to end
 ```
 

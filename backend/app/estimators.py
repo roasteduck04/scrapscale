@@ -71,12 +71,13 @@ def _error_buckets(fine_tuned: bool) -> list[tuple[float, float, float]]:
         m = json.loads(METRICS.read_text())
     except (OSError, ValueError):
         return []
+    best = m.get("results", {}).get(m.get("best_on_val", ""), {})
     if fine_tuned and m.get("finetuned", {}).get("test_by_size"):
         rows = m["finetuned"]["test_by_size"]
-    elif m.get("deployed_inference", {}).get("test_by_size"):
-        rows = m["deployed_inference"]["test_by_size"]
+    elif best.get("test_rotation_average", {}).get("by_size"):  # scored the way the app predicts
+        rows = best["test_rotation_average"]["by_size"]
     else:
-        rows = m.get("results", {}).get(m.get("best_on_val", ""), {}).get("test_by_size", [])
+        rows = best.get("test_by_size", [])
     out = []
     for r in rows:
         lo, _, hi = r["grams"].partition("-")

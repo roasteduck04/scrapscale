@@ -80,14 +80,19 @@ def load(path: str):
     X, y, split = d["features"], d["mass_g"], d["split"]
     Xf = d["features_flipped"] if "features_flipped" in d else None
     crop = str(d["crop"]) if "crop" in d else "none"
-    return X, Xf, y, split, str(d["backbone"]), crop
+    rots = [d[k] for k in ("features_rot90", "features_rot180", "features_rot270") if k in d]
+    return X, Xf, y, split, str(d["backbone"]), crop, rots
 
 
-def fit_and_evaluate(X, Xf, y, split, seed: int = 0):
+def fit_and_evaluate(X, Xf, y, split, seed: int = 0, rots=()):
+    """rots: features of the same images turned 90/180/270 degrees (optional). When given, they
+    augment training, and the best model is also scored as the app runs it: the average of the
+    predictions over all four turns ("test_rotation_average")."""
     tr, va, te = (split == "train"), (split == "val"), (split == "test")
     X_tr, y_tr = X[tr], y[tr]
-    if Xf is not None:  # flipped copies of training images as augmentation
-        X_tr, y_tr = np.concatenate([X_tr, Xf[tr]]), np.concatenate([y_tr, y_tr])
+    extra = ([Xf] if Xf is not None else []) + list(rots)
+    for A in extra:  # flipped / turned copies of training images as augmentation
+        X_tr, y_tr = np.concatenate([X_tr, A[tr]]), np.concatenate([y_tr, y[tr]])
 
     results = {"median_baseline": {
         "val": metrics(y[va], np.full(va.sum(), np.median(y[tr]))),
@@ -104,6 +109,13 @@ def fit_and_evaluate(X, Xf, y, split, seed: int = 0):
     best_pred = np.expm1(fitted[best].predict(X[te])).clip(min=0)
     results[best]["test_by_size"] = by_size(y[te], best_pred)
     results[best]["test_small_plates"] = small_plate_summary(y[te], best_pred)
+    if rots:
+        views = [X] + list(rots)
+        avg = np.expm1(np.mean([fitted[best].predict(V[te]) for V in views], axis=0)).clip(min=0)
+        results[best]["test_rotation_average"] = {
+            "what": "average of the predictions over the four quarter turns, as the app runs it",
+            **metrics(y[te], avg), "by_size": by_size(y[te], avg),
+            "small_plates": small_plate_summary(y[te], avg)}
     return fitted[best], best, results
 
 
@@ -123,8 +135,8 @@ def main():
     ap.add_argument("--metrics", default="ml/results/metrics.json")
     args = ap.parse_args()
 
-    X, Xf, y, split, backbone, crop = load(args.features)
-    model, best, results = fit_and_evaluate(X, Xf, y, split)
+    X, Xf, y, split, backbone, crop, rots = load(args.features)
+    model, best, results = fit_and_evaluate(X, Xf, y, split, rots=rots)
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -137,13 +149,23 @@ def main():
                      "crop": crop}, out / "mass_head.joblib")
 
     Path(args.metrics).parent.mkdir(parents=True, exist_ok=True)
-    report = {"backbone": backbone, "preprocessing": f"crop={crop}", "best_on_val": best, "results": results}
+    report = {"backbone": backbone, "preprocessing": f"crop={crop}", "best_on_val": best,
+              "augmentation": ["horizontal flip"] * (Xf is not None) + ["quarter turns"] * bool(rots),
+              "results": results}
+    old = json.loads(Path(args.metrics).read_text()) if Path(args.metrics).exists() else {}
+    for keep in ("finetuned", "experiments", "robustness"):  # written by other scripts
+        if keep in old:
+            report[keep] = old[keep]
     Path(args.metrics).write_text(json.dumps(report, indent=2))
 
     for name, r in results.items():
         t = r["test"]
         print(f"{name:16s} test MAE {t['mae_g']:6.1f} g | MAPE {t['mape_pct']:5.1f}% | within 20%: {t['within_20pct']:.0%}")
     print(f"best on validation: {best}; saved to {args.out}")
+    if "test_rotation_average" in results[best]:
+        r = results[best]["test_rotation_average"]
+        print(f"as the app runs it (4-turn average): test MAE {r['mae_g']:.1f} g | within 20%: {r['within_20pct']:.0%} | "
+              f"<150 g: {r['small_plates']['mae_g']:.1f} g, 30-tray avg error {r['small_plates']['mean_abs_error_of_30_tray_average_g']:.1f} g")
     for b in results[best]["test_by_size"]:
         print(f"  {b['grams']:>8s} g: n={b['n']:3d}  MAE {b['mae_g']:5.1f} g  bias {b['mean_bias_g']:+6.1f} g  MAPE {b['mape_pct']:5.1f}%")
 
