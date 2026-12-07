@@ -81,7 +81,7 @@ from the original photo's estimate; `python -m ml.robustness`). The same food sh
 
 | Change to the photo | Single view | + four-turn average | + one-time camera calibration |
 |---|---|---|---|
-| Phone turned 90° | 13% | **0%** | **0%** |
+| Phone turned 90° | 13% | **0%** | 2% |
 | Camera further away (plate at 0.6× size) | 43% | 40% | **5%** |
 | Camera 1.5× closer (plate edges cut off) | 78% | 77% | 62% |
 | Photo saved as JPEG (quality 75) | 6% | 6% | 5% |
@@ -90,7 +90,11 @@ from the original photo's estimate; `python -m ml.robustness`). The same food sh
 - **Phone orientation:** handled by design. The app averages the four turns, so a turned photo gives the
   same average by construction; the 0% is a check that this works, not a finding about the model.
 - **Camera height:** handled by the one-time calibration (`scripts/calibrate_camera.py`). It scales the
-  photo so the site's standard plate looks the size plates do in the training photos.
+  photo so the site's standard plate looks the size plates do in the training photos. In this test the
+  calibration is measured the way a site does it, against the fixed training reference with no access to
+  the original photos, but from the median plate across the 100 shots; one empty plate at a real site
+  will be noisier. (The 2% on a turned phone is the calibration seeing a rotated, non-square photo
+  slightly differently.)
 - **Compression and lighting:** a JPEG upload moves the estimate about 5%, well inside the model's
   typical error. Darker lighting barely moves the model (1–2%), but the plate finder used by calibration
   sees a darker plate as a slightly different size (6%), so calibrate under the canteen's normal lighting.
@@ -99,7 +103,8 @@ from the original photo's estimate; `python -m ml.robustness`). The same food sh
 
 ### An experiment that didn't work
 Cropping every photo to its own plate (`--crop plate`) should remove camera distance. Instead it almost
-doubled the test error (34.5 g to 64.5 g). Plates and bowls differ in size, so how big the food looks to a
+doubled the test error (34.5 g to 64.5 g, measured on the earlier single-view model, before turn
+augmentation). Plates and bowls differ in size, so how big the food looks to a
 fixed camera is real information. We kept the fixed camera and calibrate it once per site instead.
 
 ## Run it
@@ -176,7 +181,7 @@ Singapore dishes will be lower until the model is checked against locally weighe
 
 ## Tests
 ```
-python -m pytest -m "not slow"   # API, portion advice, calibration (41 tests, seconds)
+python -m pytest -m "not slow"   # API, portion advice, calibration (47 tests, seconds)
 python -m pytest                 # also runs the shipped model on a photo (downloads DINOv2 once)
 ```
 GitHub Actions runs both, builds the web app, and builds and health-checks the Docker image on every push.

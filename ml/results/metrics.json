@@ -311,24 +311,24 @@
         "original_mae_g": 27.7809661796432,
         "variants": {
           "camera_1.5x_closer": {
-            "mean_change_pct": 62.0260138351901,
-            "mae_g": 123.73205351924898
+            "mean_change_pct": 62.131907278764444,
+            "mae_g": 123.90669773434789
           },
           "camera_further_0.6x": {
-            "mean_change_pct": 5.46860940441918,
-            "mae_g": 26.425422779975232
+            "mean_change_pct": 4.83791132675547,
+            "mae_g": 26.63922117405682
           },
           "phone_turned_90": {
-            "mean_change_pct": 2.7861328680069547e-14,
-            "mae_g": 27.78096617964319
+            "mean_change_pct": 2.0279922991104,
+            "mae_g": 27.009178639671813
           },
           "jpeg_quality_75": {
-            "mean_change_pct": 5.0481478622865055,
-            "mae_g": 28.073852546808943
+            "mean_change_pct": 4.815690298498786,
+            "mae_g": 28.32592996513396
           },
           "lighting_20pct_darker": {
-            "mean_change_pct": 6.415746753248368,
-            "mae_g": 26.09382029681431
+            "mean_change_pct": 5.791933110871743,
+            "mae_g": 25.62793699637322
           }
         }
       }
