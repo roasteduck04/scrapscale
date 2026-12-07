@@ -1,0 +1,119 @@
+"""Load a Singapore canteen menu and, optionally, SIMULATED tray history for the dashboard demo.
+
+Usage (repo root):  python -m backend.app.seed [--simulate] [--days 28] [--reset]
+
+Simulated trays are stored with method = 'simulated' and the dashboard labels them as such.
+They exist only so the dashboard has something to show before real trays are collected; they are
+not measurements. The simulation includes one portion change (chicken rice, less rice on day 15)
+so the before/after view has an example.
+"""
+
+import argparse
+import random
+from datetime import datetime, timedelta
+
+from . import db
+from .config import Settings
+
+# name, stall, standard serving (g of food), inedible part normally left (g)
+MENU = [
+    ("Chicken rice", "Chicken Rice", 380, 15),
+    ("Economy rice (2 veg 1 meat)", "Economy Rice", 450, 0),
+    ("Nasi lemak", "Malay Food", 400, 10),
+    ("Fried rice", "Chinese Wok", 380, 0),
+    ("Mee goreng", "Indian Muslim", 350, 0),
+    ("Laksa", "Noodles", 500, 0),
+    ("Char kway teow", "Noodles", 350, 0),
+    ("Mala xiang guo", "Mala", 450, 0),
+    ("Chicken chop with fries", "Western", 400, 0),
+    ("Yong tau foo", "Yong Tau Foo", 420, 0),
+]
+
+# Simulation only: (popularity weight, mean share of the serving left). Rice-heavy dishes and big
+# Western portions are left more often, in line with common reports on canteen plate waste.
+PROFILE = {
+    "Chicken rice": (1.6, 0.22),
+    "Economy rice (2 veg 1 meat)": (1.8, 0.18),
+    "Nasi lemak": (1.0, 0.16),
+    "Fried rice": (0.9, 0.12),
+    "Mee goreng": (0.8, 0.10),
+    "Laksa": (0.7, 0.14),
+    "Char kway teow": (0.7, 0.09),
+    "Mala xiang guo": (1.1, 0.08),
+    "Chicken chop with fries": (0.9, 0.24),
+    "Yong tau foo": (0.8, 0.07),
+}
+CHANGE_DISH, CHANGE_DAY, CHANGE_TO_G = "Chicken rice", 15, 330
+
+
+def seed_menu(conn):
+    for name, stall, portion, inedible in MENU:
+        conn.execute("INSERT OR IGNORE INTO menu_items (name, stall, portion_g, inedible_g) VALUES (?, ?, ?, ?)",
+                     (name, stall, portion, inedible))
+    conn.commit()
+
+
+def simulate(conn, days: int, seed: int = 7, end: datetime | None = None):
+    rng = random.Random(seed)
+    items = {r["name"]: r for r in conn.execute("SELECT * FROM menu_items")}
+    names = [n for n in PROFILE if n in items]
+    weights = [PROFILE[n][0] for n in names]
+    end = (end or datetime.now()).replace(hour=0, minute=0, second=0, microsecond=0)
+    start = end - timedelta(days=days - 1)
+    change_at = start + timedelta(days=CHANGE_DAY - 1, hours=6)
+
+    rows = []
+    for day in range(days):
+        date = start + timedelta(days=day)
+        weekend = date.weekday() >= 5
+        n = int(rng.gauss(60 if weekend else 160, 12))
+        for _ in range(max(0, n)):
+            name = rng.choices(names, weights)[0]
+            item = items[name]
+            # lunch and dinner peaks
+            hour = rng.choice([11, 12, 12, 12, 13, 13, 17, 18, 18, 19])
+            ts = date + timedelta(hours=hour, minutes=rng.randrange(60), seconds=rng.randrange(60))
+            portion = item["portion_g"]
+            if name == CHANGE_DISH:
+                portion = MENU[0][2] if ts < change_at else CHANGE_TO_G
+            # people eat roughly what they want, so a smaller serving mostly removes leftovers
+            appetite = rng.gauss(MENU[0][2] * (1 - PROFILE[name][1]), 45) if name == CHANGE_DISH else None
+            if appetite is not None:
+                left = max(0.0, portion - max(0.0, appetite)) + item["inedible_g"]
+            else:
+                share = min(1.0, max(0.0, rng.betavariate(1.2, 1.2 / PROFILE[name][1] - 1.2)))
+                left = share * portion + item["inedible_g"] * rng.random()
+            rows.append((ts.isoformat(timespec="seconds"), item["id"], None, round(left, 1), portion, "simulated",
+                         "simulated", None, "simulated demo data"))
+    conn.executemany(
+        """INSERT INTO trays (created_at, menu_item_id, photo, leftover_g, portion_g, method, dish_method,
+                              llm_leftover_g, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""", rows)
+    item = items[CHANGE_DISH]
+    conn.execute("INSERT INTO portion_changes (menu_item_id, changed_at, old_g, new_g) VALUES (?, ?, ?, ?)",
+                 (item["id"], change_at.isoformat(timespec="seconds"), MENU[0][2], CHANGE_TO_G))
+    conn.execute("UPDATE menu_items SET portion_g = ? WHERE id = ?", (CHANGE_TO_G, item["id"]))
+    conn.commit()
+    return len(rows)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--simulate", action="store_true", help="add simulated tray history (labelled as such)")
+    ap.add_argument("--days", type=int, default=28)
+    ap.add_argument("--reset", action="store_true", help="delete ALL trays, portion changes and menu first")
+    args = ap.parse_args()
+
+    conn = db.connect(Settings().db_path)
+    if args.reset:
+        conn.executescript("DELETE FROM trays; DELETE FROM portion_changes; DELETE FROM menu_items;")
+    seed_menu(conn)
+    print(f"menu: {conn.execute('SELECT COUNT(*) FROM menu_items').fetchone()[0]} dishes")
+    if args.simulate:
+        if conn.execute("SELECT COUNT(*) FROM trays WHERE method = 'simulated'").fetchone()[0]:
+            print("simulated trays already present; use --reset to regenerate")
+        else:
+            print(f"added {simulate(conn, args.days)} simulated trays over {args.days} days")
+
+
+if __name__ == "__main__":
+    main()

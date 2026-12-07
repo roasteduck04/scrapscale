@@ -1,0 +1,190 @@
+"""HTTP API for the plate-waste tracker.
+
+Run from the repo root:  uvicorn backend.app.main:app --reload
+"""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from datetime import datetime
+from pathlib import Path
+
+from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from . import db, estimators, stats
+from .config import Settings
+
+log = logging.getLogger(__name__)
+MAX_PHOTO_BYTES = 12 * 1024 * 1024
+FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+
+
+class MenuIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    stall: str = Field(default="", max_length=80)
+    portion_g: float = Field(gt=0, le=3000)
+    inedible_g: float = Field(default=0, ge=0, le=1000)
+
+
+class MenuPatch(BaseModel):
+    portion_g: float | None = Field(default=None, gt=0, le=3000)
+    inedible_g: float | None = Field(default=None, ge=0, le=1000)
+
+
+def create_app(settings: Settings | None = None, vision=None, mass_model=None) -> FastAPI:
+    """vision / mass_model can be injected (tests); otherwise they are built from settings."""
+    settings = settings or Settings()
+    settings.upload_dir.mkdir(parents=True, exist_ok=True)
+    conn = db.connect(settings.db_path)
+
+    app = FastAPI(title="Plate Waste Tracker")
+    app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["*"], allow_headers=["*"])
+    app.mount("/uploads", StaticFiles(directory=settings.upload_dir), name="uploads")
+
+    state = {"vision": vision, "mass_model": mass_model, "built": vision is not None or mass_model is not None}
+
+    def get_estimators():
+        if not state["built"]:
+            state["built"] = True
+            if settings.vision_llm_enabled:
+                state["vision"] = estimators.VisionLLM(settings)
+            try:
+                state["mass_model"] = estimators.MassModel.get(settings)
+            except Exception:  # a broken model file shouldn't take the API down
+                log.exception("could not load mass model")
+        return state["vision"], state["mass_model"]
+
+    def menu() -> list[estimators.MenuItem]:
+        return [estimators.MenuItem(**dict(r)) for r in conn.execute("SELECT * FROM menu_items ORDER BY name")]
+
+    # ------------------------------------------------------------ status
+
+    @app.get("/api/health")
+    def health():
+        vision, mass = get_estimators()
+        return {
+            "ok": True,
+            "vision_llm": vision is not None,
+            "mass_model": getattr(mass, "name", None) if mass is not None else None,
+        }
+
+    # ------------------------------------------------------------ menu
+
+    @app.get("/api/menu")
+    def list_menu():
+        return [m.__dict__ for m in menu()]
+
+    @app.post("/api/menu", status_code=201)
+    def add_menu(item: MenuIn):
+        try:
+            cur = conn.execute("INSERT INTO menu_items (name, stall, portion_g, inedible_g) VALUES (?, ?, ?, ?)",
+                               (item.name.strip(), item.stall.strip(), item.portion_g, item.inedible_g))
+            conn.commit()
+        except db.sqlite3.IntegrityError:
+            raise HTTPException(409, "a dish with that name already exists")
+        return dict(conn.execute("SELECT * FROM menu_items WHERE id = ?", (cur.lastrowid,)).fetchone())
+
+    @app.patch("/api/menu/{item_id}")
+    def update_menu(item_id: int, patch: MenuPatch):
+        row = conn.execute("SELECT * FROM menu_items WHERE id = ?", (item_id,)).fetchone()
+        if row is None:
+            raise HTTPException(404, "no such dish")
+        if patch.portion_g is not None and patch.portion_g != row["portion_g"]:
+            conn.execute("INSERT INTO portion_changes (menu_item_id, changed_at, old_g, new_g) VALUES (?, ?, ?, ?)",
+                         (item_id, datetime.now().isoformat(timespec="seconds"), row["portion_g"], patch.portion_g))
+            conn.execute("UPDATE menu_items SET portion_g = ? WHERE id = ?", (patch.portion_g, item_id))
+        if patch.inedible_g is not None:
+            conn.execute("UPDATE menu_items SET inedible_g = ? WHERE id = ?", (patch.inedible_g, item_id))
+        conn.commit()
+        return dict(conn.execute("SELECT * FROM menu_items WHERE id = ?", (item_id,)).fetchone())
+
+    # ------------------------------------------------------------ trays
+
+    @app.post("/api/trays", status_code=201)
+    async def add_tray(
+        photo: UploadFile = File(...),
+        menu_item_id: int | None = Form(None),
+        leftover_fraction: float | None = Form(None),
+        est=Depends(get_estimators),
+    ):
+        data = await photo.read(MAX_PHOTO_BYTES + 1)
+        if len(data) > MAX_PHOTO_BYTES:
+            raise HTTPException(413, "photo is larger than 12 MB")
+        vision, mass = est
+        try:
+            img = estimators.load_photo(data)
+            result = estimators.analyze(img, menu(), settings, menu_item_id, leftover_fraction, vision, mass)
+        except estimators.EstimationError as e:
+            raise HTTPException(422, str(e))
+
+        name = f"{uuid.uuid4().hex}.jpg"
+        img.thumbnail((1600, 1600))
+        img.save(settings.upload_dir / name, format="JPEG", quality=85)
+
+        cur = conn.execute(
+            """INSERT INTO trays (created_at, menu_item_id, photo, leftover_g, portion_g, method,
+                                  dish_method, llm_leftover_g, notes)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (datetime.now().isoformat(timespec="seconds"), result.menu_item_id, name, result.leftover_g,
+             result.portion_g, result.method, result.dish_method, result.llm_leftover_g, result.notes))
+        conn.commit()
+        return tray(cur.lastrowid)
+
+    def tray(tray_id: int) -> dict:
+        row = conn.execute(
+            """SELECT t.*, m.name, m.inedible_g FROM trays t JOIN menu_items m ON m.id = t.menu_item_id
+               WHERE t.id = ?""", (tray_id,)).fetchone()
+        if row is None:
+            raise HTTPException(404, "no such tray")
+        out = dict(row)
+        out["waste_g"] = max(0.0, out["leftover_g"] - out["inedible_g"])
+        out["waste_share"] = out["waste_g"] / out["portion_g"] if out["portion_g"] else 0.0
+        out["photo_url"] = f"/uploads/{out['photo']}" if out["photo"] else None
+        return out
+
+    @app.get("/api/trays")
+    def list_trays(limit: int = 50, include_simulated: bool = False):
+        where = "" if include_simulated else "WHERE method != 'simulated'"
+        ids = [r[0] for r in conn.execute(
+            f"SELECT id FROM trays {where} ORDER BY created_at DESC LIMIT ?", (min(limit, 500),))]
+        return [tray(i) for i in ids]
+
+    @app.get("/api/trays/{tray_id}")
+    def get_tray(tray_id: int):
+        return tray(tray_id)
+
+    @app.delete("/api/trays/{tray_id}", status_code=204)
+    def delete_tray(tray_id: int):
+        row = conn.execute("SELECT photo FROM trays WHERE id = ?", (tray_id,)).fetchone()
+        if row is None:
+            raise HTTPException(404, "no such tray")
+        conn.execute("DELETE FROM trays WHERE id = ?", (tray_id,))
+        conn.commit()
+        if row["photo"]:
+            (settings.upload_dir / row["photo"]).unlink(missing_ok=True)
+
+    # ------------------------------------------------------------ analytics
+
+    @app.get("/api/stats")
+    def get_stats(days: int = 28):
+        return stats.summary(conn, max(1, min(days, 365)))
+
+    # ------------------------------------------------------------ built frontend (production)
+
+    if FRONTEND_DIST.exists():
+        app.mount("/assets", StaticFiles(directory=FRONTEND_DIST / "assets"), name="assets")
+
+        @app.get("/{path:path}", include_in_schema=False)
+        def spa(path: str):
+            return FileResponse(FRONTEND_DIST / "index.html")
+
+    app.state.conn = conn
+    return app
+
+
+app = create_app()

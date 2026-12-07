@@ -1,0 +1,32 @@
+"""Settings from environment variables (all optional)."""
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+
+
+def _flag(name: str, default: str) -> str:
+    return os.environ.get(name, default).strip().lower()
+
+
+@dataclass
+class Settings:
+    db_path: Path = field(default_factory=lambda: Path(os.environ.get("PLATE_DB", REPO / "data" / "app.db")))
+    upload_dir: Path = field(default_factory=lambda: Path(os.environ.get("PLATE_UPLOADS", REPO / "data" / "uploads")))
+    model_dir: Path = field(default_factory=lambda: Path(os.environ.get("PLATE_MODEL_DIR", REPO / "data" / "models")))
+    # Vision LLM for dish identification and as the comparison baseline.
+    # "auto": on when ANTHROPIC_API_KEY is set; "on": always try; "off": never.
+    vision_llm: str = field(default_factory=lambda: _flag("PLATE_VISION_LLM", "auto"))
+    vision_model: str = field(default_factory=lambda: os.environ.get("PLATE_VISION_MODEL", "claude-opus-5-5"))
+    cors_origins: list[str] = field(default_factory=lambda: os.environ.get(
+        "PLATE_CORS", "http://localhost:5173,http://127.0.0.1:5173").split(","))
+
+    @property
+    def vision_llm_enabled(self) -> bool:
+        if self.vision_llm == "on":
+            return True
+        if self.vision_llm == "off":
+            return False
+        return bool(os.environ.get("ANTHROPIC_API_KEY"))

@@ -1,0 +1,205 @@
+"""Turn a tray photo into (dish, grams left).
+
+Two estimators, both optional:
+  - MassModel: our trained model (ml/), photo -> grams of food on the plate.
+  - VisionLLM: Claude vision, photo + menu -> dish name and leftover estimate. Used to identify the
+    dish and as the comparison baseline for our model.
+If neither can answer, the caller must supply the dish and/or leftover share by hand.
+"""
+
+from __future__ import annotations
+
+import base64
+import io
+import logging
+from dataclasses import dataclass
+from typing import Literal
+
+from PIL import Image, ImageOps
+from pydantic import BaseModel, Field, ValidationError
+
+from .config import Settings
+
+log = logging.getLogger(__name__)
+
+
+@dataclass
+class MenuItem:
+    id: int
+    name: str
+    stall: str
+    portion_g: float
+    inedible_g: float = 0.0
+
+
+@dataclass
+class Analysis:
+    menu_item_id: int
+    leftover_g: float
+    portion_g: float
+    method: str        # model | vision_llm | manual
+    dish_method: str   # vision_llm | manual
+    llm_leftover_g: float | None = None
+    notes: str = ""
+
+
+class EstimationError(ValueError):
+    """The photo can't be analysed with what's available; the client should ask the user."""
+
+
+def load_photo(data: bytes) -> Image.Image:
+    try:
+        img = Image.open(io.BytesIO(data))
+        img = ImageOps.exif_transpose(img)  # phone photos carry rotation in EXIF
+        return img.convert("RGB")
+    except Exception as e:  # noqa: BLE001 - any decode failure is the client's problem
+        raise EstimationError(f"could not read the photo: {e}") from e
+
+
+# ---------------------------------------------------------------- our model
+
+class MassModel:
+    _instance = None
+
+    @classmethod
+    def get(cls, settings: Settings):
+        """Load lazily and once; None if no trained model is present."""
+        if cls._instance is None:
+            from ml.predict import MassEstimator
+
+            if not MassEstimator.available(settings.model_dir):
+                return None
+            log.info("loading mass model from %s", settings.model_dir)
+            cls._instance = MassEstimator(settings.model_dir)
+        return cls._instance
+
+
+# ---------------------------------------------------------------- vision LLM
+
+class TrayReading(BaseModel):
+    dish: str = Field(description="Exact menu name of the dish on the plate, or 'unknown'")
+    leftover_fraction: float = Field(description="Share of the original serving left on the plate, 0.0 to 1.0")
+    inedible_only: bool = Field(description="True if what is left is only bones, shells, skins, sauce or garnish")
+    notes: str = Field(description="One short sentence on what was left, e.g. 'most of the rice'")
+
+
+PROMPT = """You are reading a photo of a canteen tray returned after a meal.
+
+Menu (name: standard serving of food in grams):
+{menu}
+
+Identify which menu dish was served, and estimate what share of the original serving is still on \
+the plate (0.0 = clean plate, 1.0 = untouched). Judge against the standard serving, not the plate size. \
+Use the exact menu name for "dish", or "unknown" if none fits."""
+
+
+class VisionLLM:
+    def __init__(self, settings: Settings):
+        import anthropic
+
+        self.client = anthropic.Anthropic()
+        self.model = settings.vision_model
+
+    @staticmethod
+    def _encode(img: Image.Image) -> str:
+        img = img.copy()
+        img.thumbnail((1024, 1024))  # plenty for a plate, keeps the request small
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=85)
+        return base64.standard_b64encode(buf.getvalue()).decode()
+
+    def read(self, img: Image.Image, menu: list[MenuItem]) -> TrayReading:
+        import anthropic
+
+        menu_text = "\n".join(f"- {m.name}: {m.portion_g:.0f} g" for m in menu)
+        try:
+            response = self.client.beta.messages.parse(
+                model=self.model,
+                max_tokens=2000,
+                betas=["server-side-fallback-2026-07-01"],
+                fallbacks="default",
+                output_config={"effort": "low"},
+                output_format=TrayReading,
+                messages=[{
+                    "role": "user",
+                    "content": [
+                        {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": self._encode(img)}},
+                        {"type": "text", "text": PROMPT.format(menu=menu_text)},
+                    ],
+                }],
+            )
+        except anthropic.AuthenticationError as e:
+            raise EstimationError("vision model credentials are missing or invalid") from e
+        except anthropic.RateLimitError as e:
+            raise EstimationError("vision model is rate limited; try again shortly") from e
+        except anthropic.APIConnectionError as e:
+            raise EstimationError("could not reach the vision model") from e
+        except anthropic.APIStatusError as e:
+            raise EstimationError(f"vision model error ({e.status_code})") from e
+        except ValidationError as e:  # empty or malformed reply, e.g. after a refusal
+            raise EstimationError("vision model gave no usable answer for this photo") from e
+
+        if response.stop_reason == "refusal" or response.parsed_output is None:
+            raise EstimationError("vision model gave no usable answer for this photo")
+        reading = response.parsed_output
+        reading.leftover_fraction = min(1.0, max(0.0, reading.leftover_fraction))
+        return reading
+
+
+# ---------------------------------------------------------------- pipeline
+
+def analyze(
+    img: Image.Image,
+    menu: list[MenuItem],
+    settings: Settings,
+    menu_item_id: int | None = None,
+    manual_fraction: float | None = None,
+    vision: VisionLLM | None = None,
+    mass_model=None,
+) -> Analysis:
+    if not menu:
+        raise EstimationError("the menu is empty; add dishes first")
+    by_id = {m.id: m for m in menu}
+    by_name = {m.name.lower(): m for m in menu}
+
+    reading: TrayReading | None = None
+    # Ask the LLM unless the user already gave both the dish and the leftover share.
+    if vision is not None and (menu_item_id is None or manual_fraction is None):
+        reading = vision.read(img, menu)
+
+    # 1. which dish
+    if menu_item_id is not None:
+        if menu_item_id not in by_id:
+            raise EstimationError(f"unknown menu item {menu_item_id}")
+        item, dish_method = by_id[menu_item_id], "manual"
+    elif reading is not None and reading.dish.lower() in by_name:
+        item, dish_method = by_name[reading.dish.lower()], "vision_llm"
+    else:
+        raise EstimationError("couldn't identify the dish; pick it from the menu")
+
+    llm_g = round(reading.leftover_fraction * item.portion_g, 1) if reading is not None else None
+    notes = reading.notes if reading is not None else ""
+
+    # 2. how much is left
+    if manual_fraction is not None:
+        if not 0.0 <= manual_fraction <= 1.0:
+            raise EstimationError("leftover share must be between 0 and 1")
+        grams, method = manual_fraction * item.portion_g, "manual"
+    elif mass_model is not None:
+        grams, method = mass_model.grams(img), "model"
+        if reading is not None and reading.inedible_only:
+            notes = (notes + " (only inedible parts left)").strip()
+    elif llm_g is not None:
+        grams, method = llm_g, "vision_llm"
+    else:
+        raise EstimationError("no estimator is available; enter how much was left")
+
+    return Analysis(
+        menu_item_id=item.id,
+        leftover_g=round(min(grams, item.portion_g * 1.5), 1),  # cap absurd over-estimates
+        portion_g=item.portion_g,
+        method=method,
+        dish_method=dish_method,
+        llm_leftover_g=llm_g if method != "vision_llm" else None,
+        notes=notes,
+    )

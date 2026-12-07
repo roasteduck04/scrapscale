@@ -1,0 +1,155 @@
+"""Fine-tune the backbone end to end for food-mass regression (needs a GPU for a full run).
+
+Usage:  python -m ml.finetune [--manifest data/manifest.csv] [--out data/models] [--epochs 15]
+                              [--batch 32] [--lr 2e-5] [--limit N]
+
+Stage 2 after ml.train: same task and splits, but the backbone's weights are updated too.
+Saves <out>/mass_finetuned.pt and merges its test metrics into ml/results/metrics.json under
+"finetuned". The backend prefers this checkpoint over the frozen-feature head when both exist.
+"""
+
+import argparse
+import csv
+import json
+import time
+from pathlib import Path
+
+import numpy as np
+import torch
+from PIL import Image
+from torch import nn
+from torch.utils.data import DataLoader, Dataset
+from torchvision import transforms
+
+from ml.backbone import DEFAULT_BACKBONE, pick_device
+from ml.train import metrics
+
+MEAN, STD = (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)  # DINOv2 / ImageNet normalisation
+
+
+def make_transform(train: bool, size: int = 224):
+    if train:
+        aug = [
+            transforms.RandomResizedCrop(size, scale=(0.7, 1.0), ratio=(0.9, 1.1)),
+            transforms.RandomHorizontalFlip(),
+            transforms.RandomVerticalFlip(),
+            transforms.ColorJitter(0.3, 0.3, 0.2, 0.02),
+        ]
+    else:
+        aug = [transforms.Resize(size), transforms.CenterCrop(size)]
+    return transforms.Compose([*aug, transforms.ToTensor(), transforms.Normalize(MEAN, STD)])
+
+
+class Plates(Dataset):
+    def __init__(self, rows, train: bool):
+        self.rows, self.tf = rows, make_transform(train)
+
+    def __len__(self):
+        return len(self.rows)
+
+    def __getitem__(self, i):
+        r = self.rows[i]
+        img = self.tf(Image.open(r["image"]).convert("RGB"))
+        return img, torch.tensor(np.log1p(float(r["mass_g"])), dtype=torch.float32)
+
+
+class MassRegressor(nn.Module):
+    def __init__(self, backbone_name: str):
+        super().__init__()
+        from transformers import AutoModel
+
+        self.backbone = AutoModel.from_pretrained(backbone_name)
+        d = self.backbone.config.hidden_size
+        self.head = nn.Sequential(nn.LayerNorm(2 * d), nn.Linear(2 * d, 256), nn.GELU(), nn.Dropout(0.1), nn.Linear(256, 1))
+
+    def forward(self, pixel_values):
+        h = self.backbone(pixel_values=pixel_values).last_hidden_state
+        return self.head(torch.cat([h[:, 0], h[:, 1:].mean(1)], 1)).squeeze(1)
+
+
+@torch.inference_mode()
+def predict_grams(model, loader, device) -> tuple[np.ndarray, np.ndarray]:
+    model.eval()
+    preds, targets = [], []
+    for x, y in loader:
+        preds.append(model(x.to(device)).float().cpu())
+        targets.append(y)
+    return np.expm1(torch.cat(preds).numpy()).clip(min=0), np.expm1(torch.cat(targets).numpy())
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--manifest", default="data/manifest.csv")
+    ap.add_argument("--out", default="data/models")
+    ap.add_argument("--metrics", default="ml/results/metrics.json")
+    ap.add_argument("--backbone", default=DEFAULT_BACKBONE)
+    ap.add_argument("--epochs", type=int, default=15)
+    ap.add_argument("--batch", type=int, default=32)
+    ap.add_argument("--lr", type=float, default=2e-5, help="backbone LR; the head uses 50x this")
+    ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--limit", type=int, default=0, help="rows per split (smoke test)")
+    args = ap.parse_args()
+
+    torch.manual_seed(0)
+    with open(args.manifest, newline="") as f:
+        rows = list(csv.DictReader(f))
+    by_split = {s: [r for r in rows if r["split"] == s] for s in ("train", "val", "test")}
+    if args.limit:
+        by_split = {s: v[: args.limit] for s, v in by_split.items()}
+
+    device = pick_device()
+    loaders = {
+        s: DataLoader(Plates(v, train=(s == "train")), batch_size=args.batch, shuffle=(s == "train"),
+                      num_workers=args.workers, pin_memory=device.type == "cuda")
+        for s, v in by_split.items()
+    }
+    model = MassRegressor(args.backbone).to(device)
+    opt = torch.optim.AdamW([
+        {"params": model.backbone.parameters(), "lr": args.lr},
+        {"params": model.head.parameters(), "lr": args.lr * 50},
+    ], weight_decay=0.05)
+    steps = args.epochs * len(loaders["train"])
+    sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=[args.lr, args.lr * 50], total_steps=steps, pct_start=0.1)
+    use_amp = device.type == "cuda"
+    scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
+    loss_fn = nn.SmoothL1Loss(beta=0.1)  # on log-grams
+
+    out_dir = Path(args.out)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    best_mae, best_path = float("inf"), out_dir / "mass_finetuned.pt"
+    print(f"train {len(by_split['train'])} / val {len(by_split['val'])} / test {len(by_split['test'])} on {device}")
+
+    for epoch in range(1, args.epochs + 1):
+        model.train()
+        start, total = time.time(), 0.0
+        for x, y in loaders["train"]:
+            x, y = x.to(device), y.to(device)
+            with torch.autocast(device.type, dtype=torch.bfloat16, enabled=use_amp):
+                loss = loss_fn(model(x).float(), y)
+            opt.zero_grad(set_to_none=True)
+            scaler.scale(loss).backward()
+            scaler.step(opt)
+            scaler.update()
+            sched.step()
+            total += loss.item() * len(x)
+        val = metrics(*reversed(predict_grams(model, loaders["val"], device)))
+        print(f"epoch {epoch}: train loss {total / len(by_split['train']):.4f} | val MAE {val['mae_g']:.1f} g "
+              f"| MAPE {val['mape_pct']:.1f}% | {time.time() - start:.0f}s", flush=True)
+        if val["mae_g"] < best_mae:
+            best_mae = val["mae_g"]
+            torch.save({"backbone": args.backbone, "state_dict": model.state_dict()}, best_path)
+
+    model.load_state_dict(torch.load(best_path, map_location=device)["state_dict"])
+    test = metrics(*reversed(predict_grams(model, loaders["test"], device)))
+    print(f"test MAE {test['mae_g']:.1f} g | MAPE {test['mape_pct']:.1f}% | within 20%: {test['within_20pct']:.0%}")
+
+    if not args.limit:  # never overwrite real metrics with a smoke test
+        path = Path(args.metrics)
+        report = json.loads(path.read_text()) if path.exists() else {}
+        report["finetuned"] = {"backbone": args.backbone, "epochs": args.epochs, "val_best_mae_g": best_mae, "test": test}
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(report, indent=2))
+
+
+if __name__ == "__main__":
+    main()
