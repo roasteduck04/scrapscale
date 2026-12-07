@@ -75,8 +75,8 @@ def _error_buckets(fine_tuned: bool) -> list[tuple[float, float, float]]:
     ft = m.get("finetuned", {})
     if fine_tuned and ft.get("test_rotation_average", {}).get("by_size"):  # scored the way the app predicts
         rows = ft["test_rotation_average"]["by_size"]
-    elif fine_tuned and ft.get("test_by_size"):
-        rows = ft["test_by_size"]
+    elif fine_tuned and ft.get("single_view", ft).get("test_by_size"):
+        rows = ft.get("single_view", ft)["test_by_size"]
     elif best.get("test_rotation_average", {}).get("by_size"):  # scored the way the app predicts
         rows = best["test_rotation_average"]["by_size"]
     else:

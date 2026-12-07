@@ -3,10 +3,12 @@
 The notebook embeds the repo's own ml/ code and download script (via %%writefile), so it needs no
 GitHub access and always matches the code here. Re-run this script after changing anything in ml/.
 
-Usage:  python scripts/make_gpu_notebook.py
+Usage:  python scripts/make_gpu_notebook.py [--copy-to DIR]
 """
 
+import argparse
 import json
+import shutil
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -27,7 +29,7 @@ INTRO = """
 # Platewise: GPU fine-tune
 
 Fine-tunes the DINOv2-small food-mass model on Nutrition5k overhead photos (Google Research, CC BY 4.0).
-Runs on **Kaggle** or **Google Colab** free GPUs; expect roughly 20–40 minutes in total.
+Runs on **Kaggle** or **Google Colab** free GPUs; expect about an hour in total (three seeds).
 
 **Before running**
 - **Kaggle:** Settings (right panel) → Accelerator → *GPU T4 x2* or *GPU P100*; and Internet → *On*
@@ -65,13 +67,27 @@ DOWNLOAD = """
 """
 
 PREPARE = """
-# Same cleaning and fixed-seed split as the repo: 2,480 train / 263 val / 502 test.
+# Same cleaning and split as the repo: 2,467 train / 276 val (whole capture sessions) / 502 test.
 !python -m ml.prepare
 """
 
 TRAIN = """
-# Fine-tune. Prints validation error each epoch; keeps the best epoch; reports test error at the end.
-!python -m ml.finetune --epochs 15 --batch 32 2>&1 | grep -v -i warning | tee finetune_log.txt
+# Fine-tune with three seeds (~13 min each on a T4). Each prints validation error per epoch and keeps
+# its best epoch. The seed with the lowest validation error is kept; test error is only reported.
+import json, shutil
+SEEDS = [0, 1, 2]
+open("finetune_log.txt", "w").close()
+for seed in SEEDS:
+    !echo "=== seed {seed} ===" | tee -a finetune_log.txt
+    !python -m ml.finetune --epochs 15 --batch 32 --seed {seed} --out data/models/seed{seed} --metrics ml/results/metrics_seed{seed}.json 2>&1 | grep -v -i warning | tee -a finetune_log.txt
+runs = {s: json.load(open(f"ml/results/metrics_seed{s}.json"))["finetuned"] for s in SEEDS}
+best = min(SEEDS, key=lambda s: runs[s]["single_view"]["val_best_mae_g"])
+shutil.copy(f"data/models/seed{best}/mass_finetuned.pt", "data/models/mass_finetuned.pt")
+report = {"finetuned": {**runs[best], "chosen_from_seeds": "lowest single-view val MAE",
+                        "seeds": [{"seed": s, "val_best_mae_g": runs[s]["single_view"]["val_best_mae_g"],
+                                   "test_mae_g": runs[s]["single_view"]["test"]["mae_g"]} for s in SEEDS]}}
+json.dump(report, open("ml/results/metrics.json", "w"), indent=2)
+print(json.dumps(report["finetuned"]["seeds"], indent=1), "-> kept seed", best)
 """
 
 PACKAGE = """
@@ -79,7 +95,7 @@ import json, zipfile
 with zipfile.ZipFile("finetune_results.zip", "w") as z:
     for f in ["data/models/mass_finetuned.pt", "ml/results/metrics.json", "finetune_log.txt"]:
         z.write(f)
-print(json.dumps(json.load(open("ml/results/metrics.json"))["finetuned"]["test"], indent=2))
+print(json.dumps(json.load(open("ml/results/metrics.json"))["finetuned"]["single_view"]["test"], indent=2))
 print("zip:", os.path.abspath("finetune_results.zip"), round(os.path.getsize("finetune_results.zip") / 1e6), "MB")
 if ON_KAGGLE:
     import shutil; shutil.copy("finetune_results.zip", "/kaggle/working/finetune_results.zip")
@@ -90,6 +106,9 @@ if ON_COLAB:
 
 
 def main():
+    ap = argparse.ArgumentParser(description=__doc__.split(chr(10) * 2)[0])
+    ap.add_argument("--copy-to", help="also copy the notebook into this folder (e.g. a Kaggle kernel folder)")
+    args = ap.parse_args()
     cells = [md(INTRO), code(SETUP), md("## Project code (copied from the repo)")]
     for rel in EMBED:
         body = (REPO / rel).read_text(encoding="utf-8")
@@ -110,6 +129,9 @@ def main():
     out.parent.mkdir(exist_ok=True)
     out.write_text(json.dumps(nb, indent=1), encoding="utf-8")
     print(f"wrote {out.relative_to(REPO)} ({len(cells)} cells)")
+    if args.copy_to:
+        shutil.copy(out, Path(args.copy_to) / out.name)
+        print(f"copied to {args.copy_to}")
 
 
 if __name__ == "__main__":

@@ -78,7 +78,10 @@ def main():
     metrics_path.write_text(json.dumps(report, indent=2))
 
     print(f"fine-tuned (four-turn average): val MAE {v['mae_g']:.1f} g | test MAE {t['mae_g']:.1f} g | within 20%: {t['within_20pct']:.0%}")
-    print(f"  (notebook, single view: {finetuned['test']['mae_g']:.1f} g)")
+    sv = finetuned.get("single_view", finetuned)  # older zips kept these at the top level
+    print(f"  (notebook, single view: test MAE {sv['test']['mae_g']:.1f} g)")
+    for r in finetuned.get("seeds", []):
+        print(f"  seed {r['seed']}: val {r['val_best_mae_g']:.1f} g | test {r['test_mae_g']:.1f} g (single view)")
     if frozen is not None:
         print(f"frozen-feature {report['best_on_val']} (same scoring): val MAE {frozen_val['mae_g']:.1f} g | test MAE {frozen['mae_g']:.1f} g")
     if better:

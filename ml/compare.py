@@ -1,0 +1,93 @@
+"""Is the fine-tuned model really better than the frozen-feature one, or is the gap noise?
+
+Usage:  python -m ml.compare [--model-dir data/models] [--manifest data/manifest.csv] [--draws 10000]
+
+Scores both models on the same test photos, the way the app runs them (four-turn average), and
+resamples the test plates with replacement (paired bootstrap) to get a 95% interval for the drop in
+mean absolute error. Writes ml/results/test_predictions_both.csv and "comparison" in metrics.json.
+"""
+
+import argparse
+import csv
+import json
+import shutil
+import tempfile
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+from ml.predict import MassEstimator
+
+METRICS = Path("ml/results/metrics.json")
+OUT_CSV = Path("ml/results/test_predictions_both.csv")
+
+
+def predict_all(model_dir: str, rows: list[dict]) -> tuple[str, np.ndarray]:
+    est = MassEstimator(model_dir)
+    preds = []
+    for i, r in enumerate(rows):
+        preds.append(est.grams(Image.open(r["image"])))
+        if i % 100 == 0:
+            print(f"  {est.name}: {i}/{len(rows)}", flush=True)
+    return est.name, np.array(preds)
+
+
+def paired_bootstrap(y: np.ndarray, a: np.ndarray, b: np.ndarray, draws: int, seed: int = 0) -> dict:
+    """MAE(a) - MAE(b) on resampled plates; positive means b is better."""
+    ea, eb = np.abs(a - y), np.abs(b - y)
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, len(y), size=(draws, len(y)))
+    diffs = ea[idx].mean(1) - eb[idx].mean(1)
+    lo, hi = np.percentile(diffs, [2.5, 97.5])
+    return {"mae_gain_g": float(ea.mean() - eb.mean()), "ci95_g": [float(lo), float(hi)],
+            "share_of_resamples_with_gain": float((diffs > 0).mean()),
+            "share_of_plates_closer": float((eb < ea).mean()), "n": int(len(y)), "draws": draws}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--model-dir", default="data/models")
+    ap.add_argument("--manifest", default="data/manifest.csv")
+    ap.add_argument("--draws", type=int, default=10000)
+    args = ap.parse_args()
+
+    model_dir = Path(args.model_dir)
+    if not (model_dir / "mass_finetuned.pt").exists() or not (model_dir / "mass_head.npz").exists():
+        raise SystemExit(f"{model_dir} needs both mass_finetuned.pt and mass_head.npz")
+    with open(args.manifest, newline="") as f:
+        rows = [r for r in csv.DictReader(f) if r["split"] == "test"]
+    y = np.array([float(r["mass_g"]) for r in rows])
+
+    frozen_dir = Path(tempfile.mkdtemp(prefix="frozen_only_"))
+    shutil.copy(model_dir / "mass_head.npz", frozen_dir)  # without the .pt the estimator uses the head
+    try:
+        frozen_name, frozen = predict_all(str(frozen_dir), rows)
+    finally:
+        shutil.rmtree(frozen_dir, ignore_errors=True)
+    ft_name, ft = predict_all(str(model_dir), rows)
+
+    OUT_CSV.parent.mkdir(parents=True, exist_ok=True)
+    with open(OUT_CSV, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["dish_id", "true_g", "frozen_g", "finetuned_g"])
+        for r, a, b in zip(rows, frozen, ft):
+            w.writerow([r["dish_id"], f"{float(r['mass_g']):.1f}", f"{a:.1f}", f"{b:.1f}"])
+
+    result = {"what": "frozen-feature head vs fine-tuned, both four-turn averaged, same test plates; "
+                      "paired bootstrap over plates",
+              "frozen": {"model": frozen_name, "mae_g": float(np.abs(frozen - y).mean())},
+              "finetuned": {"model": ft_name, "mae_g": float(np.abs(ft - y).mean())},
+              **paired_bootstrap(y, frozen, ft, args.draws)}
+    report = json.loads(METRICS.read_text()) if METRICS.exists() else {}
+    report["comparison"] = result
+    METRICS.write_text(json.dumps(report, indent=2))
+
+    lo, hi = result["ci95_g"]
+    print(f"frozen {result['frozen']['mae_g']:.1f} g -> fine-tuned {result['finetuned']['mae_g']:.1f} g: "
+          f"gain {result['mae_gain_g']:.1f} g (95% CI {lo:.1f} to {hi:.1f} g); "
+          f"fine-tuned closer on {result['share_of_plates_closer']:.0%} of plates")
+
+
+if __name__ == "__main__":
+    main()

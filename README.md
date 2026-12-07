@@ -43,9 +43,9 @@ turns and averages them (so the way the phone is held doesn't matter); that is w
 
 | Model | Mean abs. error | Median abs. error | Within 20% of true weight |
 |---|---|---|---|
-| Always predict the typical plate (baseline) | 114.8 g | 97.0 g | 17% |
-| Frozen DINOv2-small + ridge, single view | 33.4 g | 19.9 g | 62% |
-| Same, averaged over four turns | 31.9 g | 19.7 g | 65% |
+| Always predict the typical plate (baseline) | 115.0 g | 96.5 g | 18% |
+| Frozen DINOv2-small + ridge, single view | 33.4 g | 21.1 g | 64% |
+| Same, averaged over four turns | 32.2 g | 20.6 g | 65% |
 | **DINOv2-small fine-tuned end to end, four turns (what the app runs)** | **26.3 g** | 17.5 g | 75% |
 
 The fine-tuned model was trained on a free Kaggle T4 GPU (15 epochs, about 12 minutes) and installed
@@ -172,7 +172,7 @@ A pilot should weigh about 20 plates a week on a kitchen scale to check it.
 ## Train the model
 ```
 python scripts/download_nutrition5k.py --out data/nutrition5k   # ~1.45 GB, resumable
-python -m ml.prepare      # clean manifest: 2,480 train / 263 val / 502 test
+python -m ml.prepare      # clean manifest: 2,467 train / 276 val / 502 test
 python -m ml.features --tta --rotations   # frozen DINOv2 features of each photo, flipped and turned
                                           # (~45 min on a laptop CPU, a few minutes on a GPU)
 python -m ml.train        # ridge / MLP heads vs a median baseline -> ml/results/metrics.json
@@ -194,7 +194,7 @@ Singapore dishes will be lower until the model is checked against locally weighe
 
 ## Tests
 ```
-python -m pytest -m "not slow"   # API, portion advice, calibration (47 tests, seconds)
+python -m pytest -m "not slow"   # API, portion advice, calibration (50 tests, seconds)
 python -m pytest                 # also runs the shipped model on a photo (downloads DINOv2 once)
 ```
 GitHub Actions runs both, builds the web app, and builds and health-checks the Docker image on every push.

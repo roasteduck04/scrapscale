@@ -100,9 +100,10 @@ def main():
     ap.add_argument("--workers", type=int, default=min(4, os.cpu_count() or 1))
     ap.add_argument("--limit", type=int, default=0, help="rows per split (smoke test)")
     ap.add_argument("--crop", choices=["plate", "none"], default="none")
+    ap.add_argument("--seed", type=int, default=0, help="training noise differs per seed; the notebook runs several")
     args = ap.parse_args()
 
-    torch.manual_seed(0)
+    torch.manual_seed(args.seed)
     with open(args.manifest, newline="") as f:
         rows = list(csv.DictReader(f))
     by_split = {s: [r for r in rows if r["split"] == s] for s in ("train", "val", "test")}
@@ -123,7 +124,8 @@ def main():
     steps = args.epochs * len(loaders["train"])
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=[args.lr, args.lr * 50], total_steps=steps, pct_start=0.1)
     use_amp = device.type == "cuda"
-    # bfloat16 needs Ampere or newer; the free T4 / P100 GPUs on Colab and Kaggle need float16 + loss scaling.
+    # bfloat16 where torch says the GPU supports it (it said so for Kaggle's T4, so that run used bfloat16);
+    # otherwise float16 with loss scaling.
     amp_dtype = torch.bfloat16 if use_amp and torch.cuda.is_bf16_supported() else torch.float16
     scaler = torch.amp.GradScaler("cuda", enabled=use_amp and amp_dtype == torch.float16)
     if use_amp:
@@ -163,9 +165,12 @@ def main():
     if not args.limit:  # never overwrite real metrics with a smoke test
         path = Path(args.metrics)
         report = json.loads(path.read_text()) if path.exists() else {}
-        report["finetuned"] = {"backbone": args.backbone, "epochs": args.epochs, "val_best_mae_g": best_mae,
-                               "crop": args.crop, "test": test, "test_by_size": by_size(test_true, test_pred),
-                               "test_small_plates": small_plate_summary(test_true, test_pred)}
+        # Scored on one view per photo (no four-turn average); scripts/import_finetune_results.py adds
+        # the numbers scored the way the app predicts.
+        report["finetuned"] = {"backbone": args.backbone, "epochs": args.epochs, "crop": args.crop, "seed": args.seed,
+                               "single_view": {"val_best_mae_g": best_mae, "test": test,
+                                               "test_by_size": by_size(test_true, test_pred),
+                                               "test_small_plates": small_plate_summary(test_true, test_pred)}}
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(report, indent=2))
 

@@ -12,6 +12,7 @@ ml/results/metrics.json (small, committed, quoted in the writeup).
 """
 
 import argparse
+import csv
 import json
 from pathlib import Path
 
@@ -75,9 +76,17 @@ def candidates(seed: int) -> dict:
     }
 
 
-def load(path: str):
+def load(path: str, manifest: str | None = None):
     d = np.load(path, allow_pickle=False)
     X, y, split = d["features"], d["mass_g"], d["split"]
+    if manifest and Path(manifest).exists():
+        # The manifest is the source of truth for splits, so a re-split needs no re-extraction.
+        with open(manifest, newline="") as f:
+            by_id = {r["dish_id"]: r["split"] for r in csv.DictReader(f)}
+        missing = [i for i in d["dish_id"] if str(i) not in by_id]
+        if missing:
+            raise SystemExit(f"{len(missing)} cached dishes are not in {manifest}; re-run ml.features")
+        split = np.array([by_id[str(i)] for i in d["dish_id"]])
     Xf = d["features_flipped"] if "features_flipped" in d else None
     crop = str(d["crop"]) if "crop" in d else "none"
     rots = [d[k] for k in ("features_rot90", "features_rot180", "features_rot270") if k in d]
@@ -151,9 +160,10 @@ def main():
     ap.add_argument("--features", default="data/features.npz")
     ap.add_argument("--out", default="data/models")
     ap.add_argument("--metrics", default="ml/results/metrics.json")
+    ap.add_argument("--manifest", default="data/manifest.csv", help="splits come from here if it exists")
     args = ap.parse_args()
 
-    X, Xf, y, split, backbone, crop, rots = load(args.features)
+    X, Xf, y, split, backbone, crop, rots = load(args.features, args.manifest)
     model, best, results = fit_and_evaluate(X, Xf, y, split, rots=rots)
 
     out = Path(args.out)

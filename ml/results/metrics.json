@@ -10,330 +10,240 @@
   "results": {
     "median_baseline": {
       "val": {
-        "mae_g": 124.43726348876953,
-        "median_ae_g": 107.0,
-        "mape_pct": 106.89922332763672,
-        "within_20pct": 0.155893536121673,
-        "n": 263
+        "mae_g": 115.17391204833984,
+        "median_ae_g": 94.0,
+        "mape_pct": 89.67333221435547,
+        "within_20pct": 0.19927536231884058,
+        "n": 276
       },
       "test": {
-        "mae_g": 114.81474304199219,
-        "median_ae_g": 97.0,
-        "mape_pct": 123.038818359375,
-        "within_20pct": 0.1693227091633466,
+        "mae_g": 115.03386688232422,
+        "median_ae_g": 96.5,
+        "mape_pct": 125.23553466796875,
+        "within_20pct": 0.1752988047808765,
         "n": 502
       }
     },
     "ridge_no_turn_augmentation": {
       "val": {
-        "mae_g": 35.79670105184891,
-        "median_ae_g": 23.148062459053342,
-        "mape_pct": 19.539685683038194,
-        "within_20pct": 0.6539923954372624,
-        "n": 263
+        "mae_g": 37.669890200802186,
+        "median_ae_g": 22.538354363536364,
+        "mape_pct": 18.633328530175337,
+        "within_20pct": 0.6268115942028986,
+        "n": 276
       },
       "test": {
-        "mae_g": 34.52211777579398,
-        "median_ae_g": 19.68502635982635,
-        "mape_pct": 22.394152595079326,
-        "within_20pct": 0.6354581673306773,
+        "mae_g": 34.4969016064578,
+        "median_ae_g": 19.869280976855237,
+        "mape_pct": 22.08457344524501,
+        "within_20pct": 0.6454183266932271,
         "n": 502
       },
       "val_rotation_average": {
-        "mae_g": 35.27580635151485,
-        "median_ae_g": 22.167666991612577,
-        "mape_pct": 19.811365855254262,
-        "within_20pct": 0.6539923954372624,
-        "n": 263
+        "mae_g": 37.288788176241404,
+        "median_ae_g": 23.046833479511314,
+        "mape_pct": 19.648588013023915,
+        "within_20pct": 0.6268115942028986,
+        "n": 276
       },
-      "test_rotation_average_mae_g": 34.38491864996002
+      "test_rotation_average_mae_g": 36.95130868940687
     },
     "mlp_no_turn_augmentation": {
       "val": {
-        "mae_g": 65.44194793701172,
-        "median_ae_g": 46.53041076660156,
-        "mape_pct": 33.1989631652832,
-        "within_20pct": 0.42585551330798477,
-        "n": 263
+        "mae_g": 68.18817138671875,
+        "median_ae_g": 41.656646728515625,
+        "mape_pct": 34.46307373046875,
+        "within_20pct": 0.34057971014492755,
+        "n": 276
       },
       "test": {
-        "mae_g": 71.81723022460938,
-        "median_ae_g": 40.99216842651367,
-        "mape_pct": 39.52342987060547,
-        "within_20pct": 0.35258964143426297,
+        "mae_g": 70.89798736572266,
+        "median_ae_g": 42.77516174316406,
+        "mape_pct": 39.75465774536133,
+        "within_20pct": 0.3545816733067729,
         "n": 502
       },
       "val_rotation_average": {
-        "mae_g": 61.0768928527832,
-        "median_ae_g": 38.842254638671875,
-        "mape_pct": 31.697744369506836,
-        "within_20pct": 0.4144486692015209,
-        "n": 263
+        "mae_g": 66.1282958984375,
+        "median_ae_g": 47.28284454345703,
+        "mape_pct": 33.6932487487793,
+        "within_20pct": 0.33695652173913043,
+        "n": 276
       },
-      "test_rotation_average_mae_g": 71.07955169677734
+      "test_rotation_average_mae_g": 68.57351684570312
     },
     "ridge": {
       "val": {
-        "mae_g": 37.330731921995564,
-        "median_ae_g": 22.746407414097263,
-        "mape_pct": 19.842110953069383,
-        "within_20pct": 0.6387832699619772,
-        "n": 263
+        "mae_g": 37.81742768804479,
+        "median_ae_g": 22.465572649453293,
+        "mape_pct": 18.763292657041603,
+        "within_20pct": 0.6159420289855072,
+        "n": 276
       },
       "test": {
-        "mae_g": 33.37264471498124,
-        "median_ae_g": 19.948635476763087,
-        "mape_pct": 21.964786332936324,
-        "within_20pct": 0.6175298804780877,
+        "mae_g": 33.39050089032856,
+        "median_ae_g": 21.137399823896423,
+        "mape_pct": 21.70704105841045,
+        "within_20pct": 0.6414342629482072,
         "n": 502
       },
       "val_rotation_average": {
-        "mae_g": 34.69223004631539,
-        "median_ae_g": 21.523532634402656,
-        "mape_pct": 18.429010518002045,
-        "within_20pct": 0.6958174904942965,
-        "n": 263
+        "mae_g": 34.38916652823929,
+        "median_ae_g": 20.842007377473827,
+        "mape_pct": 17.10634272763332,
+        "within_20pct": 0.6557971014492754,
+        "n": 276
       },
-      "test_rotation_average_mae_g": 31.861027837274815,
+      "test_rotation_average_mae_g": 32.175328645708994,
       "test_by_size": [
         {
           "grams": "0-50",
-          "mae_g": 14.723073557284419,
-          "median_ae_g": 10.87518732206459,
-          "mape_pct": 52.87343785036054,
-          "within_20pct": 0.25862068965517243,
+          "mae_g": 14.141434821339775,
+          "median_ae_g": 9.881941069515896,
+          "mape_pct": 50.205645465682004,
+          "within_20pct": 0.3103448275862069,
           "n": 58,
-          "mean_bias_g": 13.079492755539453
+          "mean_bias_g": 12.46038761959683
         },
         {
           "grams": "50-100",
-          "mae_g": 17.672355527984603,
-          "median_ae_g": 11.581842676112764,
-          "mape_pct": 25.726784808837717,
-          "within_20pct": 0.5578947368421052,
+          "mae_g": 17.284019199324344,
+          "median_ae_g": 10.547964246031157,
+          "mape_pct": 25.160945690036975,
+          "within_20pct": 0.631578947368421,
           "n": 95,
-          "mean_bias_g": 8.250744684279967
+          "mean_bias_g": 7.895658636203077
         },
         {
           "grams": "100-200",
-          "mae_g": 23.415035574008698,
-          "median_ae_g": 17.027296247431174,
-          "mape_pct": 16.68997630373123,
+          "mae_g": 23.778953672900776,
+          "median_ae_g": 19.840537061868652,
+          "mape_pct": 16.891825896306383,
           "within_20pct": 0.7101449275362319,
           "n": 138,
-          "mean_bias_g": -0.7935967812330553
+          "mean_bias_g": -1.94723193611044
         },
         {
           "grams": "200-400",
-          "mae_g": 43.3780854096018,
-          "median_ae_g": 34.93704835790855,
-          "mape_pct": 15.54683813838775,
+          "mae_g": 44.57019397140586,
+          "median_ae_g": 39.24177083407989,
+          "mape_pct": 16.024138774085507,
           "within_20pct": 0.6708860759493671,
           "n": 158,
-          "mean_bias_g": -2.840875925814653
+          "mean_bias_g": -1.7799455405914402
         },
         {
           "grams": "400-",
-          "mae_g": 78.02345663225027,
-          "median_ae_g": 51.15974108034442,
-          "mape_pct": 14.26418172062954,
-          "within_20pct": 0.7169811320754716,
+          "mae_g": 75.02377639677329,
+          "median_ae_g": 54.43948481145736,
+          "mape_pct": 13.808140259682796,
+          "within_20pct": 0.7547169811320755,
           "n": 53,
-          "mean_bias_g": -42.18644971733246
+          "mean_bias_g": -41.57668256017147
         }
       ],
       "test_small_plates": {
         "below_g": 150,
-        "mae_g": 18.241963935015583,
-        "median_ae_g": 13.26540894917554,
-        "mape_pct": 29.696391009425017,
-        "within_20pct": 0.5299145299145299,
+        "mae_g": 18.146162193312044,
+        "median_ae_g": 12.89932623637062,
+        "mape_pct": 28.942194335428894,
+        "within_20pct": 0.5726495726495726,
         "n": 234,
-        "mean_bias_g": 5.712911703578208,
-        "mean_abs_error_of_30_tray_average_g": 6.378100460113867,
+        "mean_bias_g": 4.998804844964831,
+        "mean_abs_error_of_30_tray_average_g": 5.854636026829334,
         "group": 30
       },
       "test_rotation_average": {
         "what": "average of the predictions over the four quarter turns, as the app runs it",
-        "mae_g": 31.861027837274815,
-        "median_ae_g": 19.68202574095544,
-        "mape_pct": 21.273257708221266,
-        "within_20pct": 0.649402390438247,
+        "mae_g": 32.175328645708994,
+        "median_ae_g": 20.55122042817124,
+        "mape_pct": 21.30616851867951,
+        "within_20pct": 0.647410358565737,
         "n": 502,
         "by_size": [
           {
             "grams": "0-50",
-            "mae_g": 13.682901504430866,
-            "median_ae_g": 9.716114540428126,
-            "mape_pct": 51.02650883895733,
-            "within_20pct": 0.3103448275862069,
+            "mae_g": 13.48235258123934,
+            "median_ae_g": 9.807507498996584,
+            "mape_pct": 49.223323865332205,
+            "within_20pct": 0.29310344827586204,
             "n": 58,
-            "mean_bias_g": 12.486033303724824
+            "mean_bias_g": 12.15849829396342
           },
           {
             "grams": "50-100",
-            "mae_g": 16.560579003518537,
-            "median_ae_g": 11.93339705190428,
-            "mape_pct": 23.94564005025844,
-            "within_20pct": 0.6105263157894737,
+            "mae_g": 17.001515765034757,
+            "median_ae_g": 11.52593926929994,
+            "mape_pct": 24.48328319405625,
+            "within_20pct": 0.631578947368421,
             "n": 95,
-            "mean_bias_g": 8.482409639589823
+            "mean_bias_g": 8.79179854014675
           },
           {
             "grams": "100-200",
-            "mae_g": 23.627073518019365,
-            "median_ae_g": 18.188956717779888,
-            "mape_pct": 16.963290249692324,
+            "mae_g": 23.7829000977415,
+            "median_ae_g": 19.574806055514358,
+            "mape_pct": 17.095768279706945,
             "within_20pct": 0.6956521739130435,
             "n": 138,
-            "mean_bias_g": -0.8956060494092345
+            "mean_bias_g": -1.6113719855877988
           },
           {
             "grams": "200-400",
-            "mae_g": 41.62761882360395,
-            "median_ae_g": 33.982321389008206,
-            "mape_pct": 15.098780638881548,
-            "within_20pct": 0.7341772151898734,
+            "mae_g": 42.513296054642964,
+            "median_ae_g": 34.63793982255291,
+            "mape_pct": 15.437553109954028,
+            "within_20pct": 0.7215189873417721,
             "n": 158,
-            "mean_bias_g": -3.0945989890759678
+            "mean_bias_g": -2.399151061338364
           },
           {
             "grams": "400-",
-            "mae_g": 71.50325966235111,
-            "median_ae_g": 58.47718352571587,
-            "mape_pct": 13.552087862116494,
+            "mae_g": 70.86327438931734,
+            "median_ae_g": 56.66082386024141,
+            "mape_pct": 13.518537637362435,
             "within_20pct": 0.7169811320754716,
             "n": 53,
-            "mean_bias_g": -21.59412616990979
+            "mean_bias_g": -19.98618146997424
           }
         ],
         "small_plates": {
           "below_g": 150,
-          "mae_g": 17.959861008947808,
-          "median_ae_g": 13.363657597240124,
-          "mape_pct": 28.867165595185334,
-          "within_20pct": 0.5555555555555556,
+          "mae_g": 18.324956580866246,
+          "median_ae_g": 13.890900401606551,
+          "mape_pct": 28.805065207824832,
+          "within_20pct": 0.5641025641025641,
           "n": 234,
-          "mean_bias_g": 5.255517005286121,
-          "mean_abs_error_of_30_tray_average_g": 5.956273825303535,
+          "mean_bias_g": 5.082513914149421,
+          "mean_abs_error_of_30_tray_average_g": 5.866696069150814,
           "group": 30
         }
       }
     },
     "mlp": {
       "val": {
-        "mae_g": 49.54646301269531,
-        "median_ae_g": 31.811450958251953,
-        "mape_pct": 24.915340423583984,
-        "within_20pct": 0.4866920152091255,
-        "n": 263
+        "mae_g": 42.517574310302734,
+        "median_ae_g": 27.418163299560547,
+        "mape_pct": 19.733360290527344,
+        "within_20pct": 0.6123188405797102,
+        "n": 276
       },
       "test": {
-        "mae_g": 45.18050003051758,
-        "median_ae_g": 26.180187225341797,
-        "mape_pct": 25.725757598876953,
-        "within_20pct": 0.5378486055776892,
+        "mae_g": 41.61212921142578,
+        "median_ae_g": 23.209197998046875,
+        "mape_pct": 23.23543357849121,
+        "within_20pct": 0.5697211155378487,
         "n": 502
       },
       "val_rotation_average": {
-        "mae_g": 40.647544860839844,
-        "median_ae_g": 26.824501037597656,
-        "mape_pct": 21.597209930419922,
-        "within_20pct": 0.5931558935361216,
-        "n": 263
+        "mae_g": 40.832950592041016,
+        "median_ae_g": 22.83521270751953,
+        "mape_pct": 18.391321182250977,
+        "within_20pct": 0.6159420289855072,
+        "n": 276
       },
-      "test_rotation_average_mae_g": 42.29952621459961
+      "test_rotation_average_mae_g": 39.52602005004883
     }
-  },
-  "experiments": {
-    "per_photo_plate_crop": {
-      "what": "crop every photo to its detected plate before the backbone (ml/plate.py, --crop plate), to remove camera distance",
-      "test_mae_g": 64.50677778601255,
-      "test_within_20pct": 0.40239043824701193,
-      "compared_with_no_crop_test_mae_g": 34.52211777579398,
-      "conclusion": "Rejected: error almost doubled. Plates and bowls differ in size, so how big the food looks in a fixed-height photo carries real information that a per-photo crop throws away. Instead the camera is mounted at a fixed height and calibrated once per site (scripts/calibrate_camera.py)."
-    }
-  },
-  "robustness": {
-    "n": 100,
-    "setups": {
-      "single_view": {
-        "original_mae_g": 26.244895887374877,
-        "variants": {
-          "camera_1.5x_closer": {
-            "mean_change_pct": 71.39288184678985,
-            "mae_g": 121.11223829269409
-          },
-          "camera_further_0.6x": {
-            "mean_change_pct": 51.76440176047174,
-            "mae_g": 108.26235866546631
-          },
-          "phone_turned_90": {
-            "mean_change_pct": 6.055127101088905,
-            "mae_g": 26.76874029159546
-          },
-          "jpeg_quality_75": {
-            "mean_change_pct": 1.071865364529616,
-            "mae_g": 26.600138549804687
-          },
-          "lighting_20pct_darker": {
-            "mean_change_pct": 1.471585636640884,
-            "mae_g": 26.545901947021484
-          }
-        }
-      },
-      "rotation_average": {
-        "original_mae_g": 25.880177459716798,
-        "variants": {
-          "camera_1.5x_closer": {
-            "mean_change_pct": 72.77217634011355,
-            "mae_g": 121.83073862075805
-          },
-          "camera_further_0.6x": {
-            "mean_change_pct": 51.8037566060019,
-            "mae_g": 109.14669021606446
-          },
-          "phone_turned_90": {
-            "mean_change_pct": 1.372909040569781e-05,
-            "mae_g": 25.88017839431763
-          },
-          "jpeg_quality_75": {
-            "mean_change_pct": 0.7882515556119671,
-            "mae_g": 26.1487691116333
-          },
-          "lighting_20pct_darker": {
-            "mean_change_pct": 1.2452405983505639,
-            "mae_g": 26.25503812789917
-          }
-        }
-      },
-      "rotation_average_and_calibration": {
-        "original_mae_g": 25.880177459716798,
-        "variants": {
-          "camera_1.5x_closer": {
-            "mean_change_pct": 68.68614169977447,
-            "mae_g": 120.01563570022583
-          },
-          "camera_further_0.6x": {
-            "mean_change_pct": 2.0174759727096165,
-            "mae_g": 26.11424959182739
-          },
-          "phone_turned_90": {
-            "mean_change_pct": 0.8905716804345993,
-            "mae_g": 26.37131507873535
-          },
-          "jpeg_quality_75": {
-            "mean_change_pct": 1.440932876919332,
-            "mae_g": 26.289937858581542
-          },
-          "lighting_20pct_darker": {
-            "mean_change_pct": 3.9458796567771244,
-            "mae_g": 26.80244239807129
-          }
-        }
-      }
-    },
-    "model": "facebook/dinov2-small fine-tuned"
   },
   "finetuned": {
     "backbone": "facebook/dinov2-small",
@@ -479,5 +389,95 @@
     },
     "installed": true,
     "selected_by": "val_rotation_average"
+  },
+  "experiments": {
+    "per_photo_plate_crop": {
+      "what": "crop every photo to its detected plate before the backbone (ml/plate.py, --crop plate), to remove camera distance",
+      "test_mae_g": 64.50677778601255,
+      "test_within_20pct": 0.40239043824701193,
+      "compared_with_no_crop_test_mae_g": 34.52211777579398,
+      "conclusion": "Rejected: error almost doubled. Plates and bowls differ in size, so how big the food looks in a fixed-height photo carries real information that a per-photo crop throws away. Instead the camera is mounted at a fixed height and calibrated once per site (scripts/calibrate_camera.py)."
+    }
+  },
+  "robustness": {
+    "n": 100,
+    "setups": {
+      "single_view": {
+        "original_mae_g": 26.244895887374877,
+        "variants": {
+          "camera_1.5x_closer": {
+            "mean_change_pct": 71.39288184678985,
+            "mae_g": 121.11223829269409
+          },
+          "camera_further_0.6x": {
+            "mean_change_pct": 51.76440176047174,
+            "mae_g": 108.26235866546631
+          },
+          "phone_turned_90": {
+            "mean_change_pct": 6.055127101088905,
+            "mae_g": 26.76874029159546
+          },
+          "jpeg_quality_75": {
+            "mean_change_pct": 1.071865364529616,
+            "mae_g": 26.600138549804687
+          },
+          "lighting_20pct_darker": {
+            "mean_change_pct": 1.471585636640884,
+            "mae_g": 26.545901947021484
+          }
+        }
+      },
+      "rotation_average": {
+        "original_mae_g": 25.880177459716798,
+        "variants": {
+          "camera_1.5x_closer": {
+            "mean_change_pct": 72.77217634011355,
+            "mae_g": 121.83073862075805
+          },
+          "camera_further_0.6x": {
+            "mean_change_pct": 51.8037566060019,
+            "mae_g": 109.14669021606446
+          },
+          "phone_turned_90": {
+            "mean_change_pct": 1.372909040569781e-05,
+            "mae_g": 25.88017839431763
+          },
+          "jpeg_quality_75": {
+            "mean_change_pct": 0.7882515556119671,
+            "mae_g": 26.1487691116333
+          },
+          "lighting_20pct_darker": {
+            "mean_change_pct": 1.2452405983505639,
+            "mae_g": 26.25503812789917
+          }
+        }
+      },
+      "rotation_average_and_calibration": {
+        "original_mae_g": 25.880177459716798,
+        "variants": {
+          "camera_1.5x_closer": {
+            "mean_change_pct": 68.68614169977447,
+            "mae_g": 120.01563570022583
+          },
+          "camera_further_0.6x": {
+            "mean_change_pct": 2.0174759727096165,
+            "mae_g": 26.11424959182739
+          },
+          "phone_turned_90": {
+            "mean_change_pct": 0.8905716804345993,
+            "mae_g": 26.37131507873535
+          },
+          "jpeg_quality_75": {
+            "mean_change_pct": 1.440932876919332,
+            "mae_g": 26.289937858581542
+          },
+          "lighting_20pct_darker": {
+            "mean_change_pct": 3.9458796567771244,
+            "mae_g": 26.80244239807129
+          }
+        }
+      }
+    },
+    "model": "facebook/dinov2-small fine-tuned"
   }
 }

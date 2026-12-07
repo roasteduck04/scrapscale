@@ -3,9 +3,16 @@
 Usage:  python -m ml.prepare [--root data/nutrition5k] [--out data/manifest.csv]
 
 Writes one row per dish: dish_id, image (path relative to repo), mass_g, split.
-Split: Nutrition5k's official rgb test split is our test set; 10% of the official train split
-(fixed seed) becomes validation. Dishes outside [MIN_G, MAX_G] are dropped as likely
-mis-weighed (the raw data has a few 1 g and 3 kg plates).
+Split: Nutrition5k's official rgb test split is our test set; about 10% of the official train split
+becomes validation. Dishes outside [MIN_G, MAX_G] are dropped as likely mis-weighed (the raw data
+has a few 1 g and 3 kg plates).
+
+Validation is drawn by capture session, not by single dish. Nutrition5k dish ids are Unix
+timestamps and plates were built one ingredient at a time, so dishes seconds apart are often the
+same plate with one more item. A per-dish random split put 86% of validation dishes within a minute
+of a training dish, so validation scores were optimistic and model choice leaked. Dishes closer
+than SESSION_GAP_S to the previous one belong to the same session; whole sessions go to validation
+(fixed seed) until it holds VAL_FRACTION of the training pool.
 """
 
 import argparse
@@ -17,6 +24,48 @@ MIN_G = 10.0
 MAX_G = 1500.0
 VAL_FRACTION = 0.10
 SEED = 42
+SESSION_GAP_S = 300  # a new capture session starts after 5 minutes with no dish
+
+
+def timestamp(dish_id: str) -> int:
+    return int(dish_id.rsplit("_", 1)[1])
+
+
+def sessions(dish_ids: list[str]) -> list[list[str]]:
+    """Group dish ids into capture sessions: consecutive dishes less than SESSION_GAP_S apart."""
+    groups: list[list[str]] = []
+    for d in sorted(dish_ids, key=timestamp):
+        if groups and timestamp(d) - timestamp(groups[-1][-1]) < SESSION_GAP_S:
+            groups[-1].append(d)
+        else:
+            groups.append([d])
+    return groups
+
+
+def pick_val(pool: list[str]) -> set[str]:
+    """Whole sessions, in a seeded random order, until about VAL_FRACTION of the pool is in val."""
+    groups = sessions(pool)
+    random.Random(SEED).shuffle(groups)
+    val, target = set(), VAL_FRACTION * len(pool)
+    for g in groups:
+        if len(val) >= target:
+            break
+        if len(val) + len(g) <= target * 1.1:  # skip a session that would overshoot by much
+            val.update(g)
+    return val
+
+
+def near_neighbour_share(a: list[str], b: list[str], within_s: int = 60) -> float:
+    """Share of dishes in a with a dish of b less than within_s seconds away (leakage check)."""
+    import bisect
+    tb = sorted(timestamp(d) for d in b)
+    hit = 0
+    for d in a:
+        t = timestamp(d)
+        i = bisect.bisect_left(tb, t)
+        near = [abs(tb[j] - t) for j in (i - 1, i) if 0 <= j < len(tb)]
+        hit += bool(near) and min(near) < within_s
+    return hit / len(a) if a else 0.0
 
 
 def read_mass(root: Path) -> dict[str, float]:
@@ -41,7 +90,6 @@ def build(root: Path) -> tuple[list[dict], dict]:
     train_ids = read_ids(root / "dish_ids" / "splits" / "rgb_train_ids.txt")
     test_ids = read_ids(root / "dish_ids" / "splits" / "rgb_test_ids.txt")
 
-    rng = random.Random(SEED)
     rows, dropped = [], {"no_mass": 0, "out_of_range": 0, "no_split": 0}
     for dish_id in sorted(images):
         if dish_id not in mass:
@@ -54,11 +102,15 @@ def build(root: Path) -> tuple[list[dict], dict]:
         if dish_id in test_ids:
             split = "test"
         elif dish_id in train_ids:
-            split = "val" if rng.random() < VAL_FRACTION else "train"
+            split = "train"  # val is carved out below, by session
         else:
             dropped["no_split"] += 1
             continue
         rows.append({"dish_id": dish_id, "image": images[dish_id].as_posix(), "mass_g": round(g, 2), "split": split})
+    val = pick_val([r["dish_id"] for r in rows if r["split"] == "train"])
+    for r in rows:
+        if r["dish_id"] in val:
+            r["split"] = "val"
     return rows, dropped
 
 
@@ -78,6 +130,9 @@ def main():
 
     counts = {s: sum(r["split"] == s for r in rows) for s in ("train", "val", "test")}
     print(f"wrote {len(rows)} rows to {out}: {counts}; dropped {dropped}")
+    ids = {s: [r["dish_id"] for r in rows if r["split"] == s] for s in ("train", "val", "test")}
+    for s in ("val", "test"):
+        print(f"{s} dishes within 60 s of a train dish: {near_neighbour_share(ids[s], ids['train']):.1%}")
 
 
 if __name__ == "__main__":
