@@ -2,6 +2,7 @@
 
 Usage:  python -m ml.compare [--model-dir data/models] [--manifest data/manifest.csv] [--draws 10000]
         python -m ml.compare --from-csv     # re-run the statistics on the saved predictions (seconds)
+        python -m ml.compare --split val    # the same on validation ("comparison_val"): fair for choosing
 
 Scores both models on the same test photos, the way the app runs them (four-turn average), and
 resamples the test plates with replacement (paired bootstrap) to get a 95% interval for the drop in
@@ -52,23 +53,26 @@ def main():
     ap.add_argument("--manifest", default="data/manifest.csv")
     ap.add_argument("--draws", type=int, default=10000)
     ap.add_argument("--from-csv", action="store_true", help=f"reuse {OUT_CSV} instead of predicting again")
+    ap.add_argument("--split", default="test", choices=["test", "val"])
     args = ap.parse_args()
+    out_csv = OUT_CSV if args.split == "test" else OUT_CSV.with_name("val_predictions_both.csv")
+    key = "comparison" if args.split == "test" else "comparison_val"
     if args.from_csv:
-        with open(OUT_CSV, newline="") as f:
+        with open(out_csv, newline="") as f:
             saved = list(csv.DictReader(f))
         y = np.array([float(r["true_g"]) for r in saved])
         frozen = np.array([float(r["frozen_g"]) for r in saved])
         ft = np.array([float(r["finetuned_g"]) for r in saved])
-        names = json.loads(METRICS.read_text()).get("comparison", {}) if METRICS.exists() else {}
+        names = json.loads(METRICS.read_text()).get(key, {}) if METRICS.exists() else {}
         report_and_save(y, frozen, ft, names.get("frozen", {}).get("model", "frozen"),
-                        names.get("finetuned", {}).get("model", "fine-tuned"), args.draws)
+                        names.get("finetuned", {}).get("model", "fine-tuned"), args.draws, key, args.split)
         return
 
     model_dir = Path(args.model_dir)
     if not (model_dir / "mass_finetuned.pt").exists() or not (model_dir / "mass_head.npz").exists():
         raise SystemExit(f"{model_dir} needs both mass_finetuned.pt and mass_head.npz")
     with open(args.manifest, newline="") as f:
-        rows = [r for r in csv.DictReader(f) if r["split"] == "test"]
+        rows = [r for r in csv.DictReader(f) if r["split"] == args.split]
     y = np.array([float(r["mass_g"]) for r in rows])
 
     frozen_dir = Path(tempfile.mkdtemp(prefix="frozen_only_"))
@@ -79,27 +83,38 @@ def main():
         shutil.rmtree(frozen_dir, ignore_errors=True)
     ft_name, ft = predict_all(str(model_dir), rows)
 
-    OUT_CSV.parent.mkdir(parents=True, exist_ok=True)
-    with open(OUT_CSV, "w", newline="") as f:
+    out_csv.parent.mkdir(parents=True, exist_ok=True)
+    with open(out_csv, "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["dish_id", "true_g", "frozen_g", "finetuned_g"])
         for r, a, b in zip(rows, frozen, ft):
             w.writerow([r["dish_id"], f"{float(r['mass_g']):.1f}", f"{a:.1f}", f"{b:.1f}"])
 
-    report_and_save(y, frozen, ft, frozen_name, ft_name, args.draws)
+    report_and_save(y, frozen, ft, frozen_name, ft_name, args.draws, key, args.split)
 
 
-def report_and_save(y, frozen, ft, frozen_name: str, ft_name: str, draws: int):
-    result = {"what": "frozen-feature head vs fine-tuned, both four-turn averaged, same test plates; "
+def report_and_save(y, frozen, ft, frozen_name: str, ft_name: str, draws: int, key: str = "comparison",
+                    split: str = "test"):
+    from ml.train import small_plate_summary
+
+    # small_plates includes the error of a 30-tray average of leftover-sized plates: what a dish
+    # decision on the dashboard rests on, where bias matters more than scatter.
+    result = {"what": f"frozen-feature head vs fine-tuned, both four-turn averaged, same {split} plates; "
                       "paired bootstrap over plates",
-              "frozen": {"model": frozen_name, "mae_g": float(np.abs(frozen - y).mean())},
-              "finetuned": {"model": ft_name, "mae_g": float(np.abs(ft - y).mean())},
+              "frozen": {"model": frozen_name, "mae_g": float(np.abs(frozen - y).mean()),
+                         "small_plates": small_plate_summary(y, frozen)},
+              "finetuned": {"model": ft_name, "mae_g": float(np.abs(ft - y).mean()),
+                            "small_plates": small_plate_summary(y, ft)},
               **paired_bootstrap(y, frozen, ft, draws)}
     report = json.loads(METRICS.read_text()) if METRICS.exists() else {}
-    report["comparison"] = result
+    report[key] = result
     METRICS.write_text(json.dumps(report, indent=2))
 
     lo, hi = result["ci95_g"]
+    for name in ("frozen", "finetuned"):
+        sp = result[name]["small_plates"]
+        print(f"{split} {name}: plates under {sp['below_g']} g: per plate {sp['mae_g']:.1f} g, bias {sp['mean_bias_g']:+.1f} g, "
+              f"{sp['group']}-tray average {sp['mean_abs_error_of_30_tray_average_g']:.1f} g (n={sp['n']})")
     print(f"frozen {result['frozen']['mae_g']:.1f} g -> fine-tuned {result['finetuned']['mae_g']:.1f} g: "
           f"gain {result['mae_gain_g']:.1f} g (95% CI {lo:.1f} to {hi:.1f} g); "
           f"fine-tuned closer on {result['share_of_plates_closer']:.0%} of plates")
