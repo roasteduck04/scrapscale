@@ -1,0 +1,42 @@
+=== seed 0 ===
+Loading weights:   0%|          | 0/223 [00:00<?, ?it/s]Loading weights: 100%|██████████| 223/223 [00:00<00:00, 2681.01it/s]
+GPU: Tesla T4 | mixed precision: torch.bfloat16
+train 2467 / val 276 / test 502 on cuda
+epoch 1: train loss 0.9760 | val MAE 110.2 g | MAPE 49.8% | 260s
+epoch 2: train loss 0.3405 | val MAE 54.2 g | MAPE 26.2% | 255s
+epoch 3: train loss 0.3097 | val MAE 41.2 g | MAPE 20.8% | 255s
+epoch 4: train loss 0.2725 | val MAE 44.3 g | MAPE 21.7% | 256s
+epoch 5: train loss 0.2615 | val MAE 59.2 g | MAPE 26.7% | 256s
+epoch 6: train loss 0.2321 | val MAE 58.7 g | MAPE 27.0% | 256s
+epoch 7: train loss 0.2191 | val MAE 72.9 g | MAPE 30.5% | 256s
+epoch 8: train loss 0.1942 | val MAE 43.5 g | MAPE 21.7% | 256s
+epoch 9: train loss 0.1788 | val MAE 34.9 g | MAPE 21.0% | 256s
+epoch 10: train loss 0.1660 | val MAE 59.5 g | MAPE 27.0% | 256s
+epoch 11: train loss 0.1502 | val MAE 32.3 g | MAPE 17.0% | 256s
+epoch 12: train loss 0.1448 | val MAE 29.9 g | MAPE 15.8% | 256s
+epoch 13: train loss 0.1293 | val MAE 28.9 g | MAPE 16.2% | 256s
+epoch 14: train loss 0.1209 | val MAE 29.6 g | MAPE 15.3% | 256s
+epoch 15: train loss 0.1149 | val MAE 28.8 g | MAPE 15.2% | 256s
+wrote data/models/seed0/predictions.csv
+test MAE 24.8 g | MAPE 17.4% | within 20%: 75%
+=== seed 1 ===
+Loading weights:   0%|          | 0/223 [00:00<?, ?it/s]Loading weights: 100%|██████████| 223/223 [00:00<00:00, 2302.97it/s]
+GPU: Tesla T4 | mixed precision: torch.bfloat16
+train 2467 / val 276 / test 502 on cuda
+epoch 1: train loss 0.9201 | val MAE 104.5 g | MAPE 71.9% | 258s
+epoch 2: train loss 0.3457 | val MAE 134.6 g | MAPE 82.5% | 256s
+epoch 3: train loss 0.2869 | val MAE 43.3 g | MAPE 25.3% | 256s
+epoch 4: train loss 0.2793 | val MAE 42.2 g | MAPE 22.4% | 256s
+epoch 5: train loss 0.2638 | val MAE 38.0 g | MAPE 19.4% | 256s
+epoch 6: train loss 0.2329 | val MAE 37.7 g | MAPE 20.7% | 256s
+epoch 7: train loss 0.2078 | val MAE 37.5 g | MAPE 22.1% | 256s
+epoch 8: train loss 0.2064 | val MAE 39.2 g | MAPE 19.8% | 256s
+epoch 9: train loss 0.1839 | val MAE 37.2 g | MAPE 19.8% | 256s
+epoch 10: train loss 0.1614 | val MAE 39.6 g | MAPE 18.4% | 256s
+epoch 11: train loss 0.1554 | val MAE 31.8 g | MAPE 16.2% | 256s
+epoch 12: train loss 0.1338 | val MAE 28.1 g | MAPE 14.6% | 256s
+epoch 13: train loss 0.1241 | val MAE 28.5 g | MAPE 14.1% | 256s
+epoch 14: train loss 0.1177 | val MAE 27.6 g | MAPE 14.0% | 256s
+epoch 15: train loss 0.1126 | val MAE 26.9 g | MAPE 13.8% | 256s
+wrote data/models/seed1/predictions.csv
+test MAE 24.3 g | MAPE 17.1% | within 20%: 77%

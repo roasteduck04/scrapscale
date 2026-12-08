@@ -128,6 +128,15 @@ as 1), so it still runs on a laptop CPU. **It replaces the shipped model only if
 0.3 g** on that criterion. The test split is then scored once, for the chosen candidate; every
 candidate's test numbers are reported too, but none of them takes part in the choice.
 
+**Result (Dec 8, 23:15; two of the four experiments finished: s224e15 on Kaggle, s448e15 on Colab).**
+The best eligible candidate on validation was one 448 px run (s448e15 seed 1): cross-validated
+dish-average error 3.0 g against the shipped model's 3.3 g, per plate 26.8 g against 30.1 g. That misses
+the 0.3 g replacement margin, so **the shipped model stays**, as the rule says. On test, reported only, the
+448 px run is better per plate (24.8 g vs 26.9 g) and no better on dish averages (9.6 g vs 9.1 g). The
+448 px pair as an ensemble costs 8× and is over the cost limit. The 30-epoch run is still queued on Kaggle
+and DINOv2-base did not finish; when they do, `python -m ml.experiments` re-applies the same rule.
+Predictions: `ml/results/experiments/`; all numbers: `experiments_round2` in `metrics.json`.
+
 ### Robustness: same plate, different photo
 We re-photographed 100 test plates synthetically and measured how much the fine-tuned model's estimate
 moves (mean change from the original photo's estimate; `python -m ml.robustness`). The same food should

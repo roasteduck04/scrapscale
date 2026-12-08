@@ -1468,5 +1468,183 @@
         }
       ]
     }
+  },
+  "experiments_round2": {
+    "rule": "docs/MODEL.md, 'Second round of experiments'",
+    "chosen": "shipped (s224e15 seed 2, Dec 8)",
+    "best_eligible_on_validation": "s448e15 seed 1",
+    "replaces_shipped": false,
+    "candidates": {
+      "s224e15 seed 0": {
+        "cost": 1.0,
+        "calibration": "none",
+        "n_val": 276,
+        "n_test": 502,
+        "val_cv": {
+          "dish_average_error_g": 3.423680250000001,
+          "small_plate_bias_g": 1.0266900149031333,
+          "per_plate_mae_g": 31.99539855072463
+        },
+        "test": {
+          "mae_g": 26.573645418326695,
+          "under_150g_mae_g": 15.937222222222223,
+          "under_150g_bias_g": 6.758247863247862,
+          "dish_average_error_g": 6.9697173333333335
+        }
+      },
+      "s224e15 seed 1": {
+        "cost": 1.0,
+        "calibration": "loglin",
+        "n_val": 276,
+        "n_test": 502,
+        "val_cv": {
+          "dish_average_error_g": 4.2370717622935805,
+          "small_plate_bias_g": 3.413032623350618,
+          "per_plate_mae_g": 32.29258939014484
+        },
+        "test": {
+          "mae_g": 28.204019055453788,
+          "under_150g_mae_g": 18.84381018953034,
+          "under_150g_bias_g": 11.28346015511494,
+          "dish_average_error_g": 11.314678832047727
+        }
+      },
+      "s224e15 seed 2": {
+        "cost": 1.0,
+        "calibration": "scale",
+        "n_val": 276,
+        "n_test": 502,
+        "val_cv": {
+          "dish_average_error_g": 3.5183815098976963,
+          "small_plate_bias_g": 1.9586950087806467,
+          "per_plate_mae_g": 29.73744080576759
+        },
+        "test": {
+          "mae_g": 28.836109976640408,
+          "under_150g_mae_g": 17.676028262979482,
+          "under_150g_bias_g": 9.475119255174517,
+          "dish_average_error_g": 9.546662146344369
+        }
+      },
+      "s224e15 ensemble of 3": {
+        "cost": 3.0,
+        "calibration": "none",
+        "n_val": 276,
+        "n_test": 502,
+        "val_cv": {
+          "dish_average_error_g": 3.5672759916714187,
+          "small_plate_bias_g": 2.359328274876029,
+          "per_plate_mae_g": 29.709703304731136
+        },
+        "test": {
+          "mae_g": 26.9407302961271,
+          "under_150g_mae_g": 16.945136315837658,
+          "under_150g_bias_g": 9.454355296121884,
+          "dish_average_error_g": 9.510443949159228
+        }
+      },
+      "s448e15 seed 0": {
+        "cost": 4.0,
+        "calibration": "loglin",
+        "n_val": 276,
+        "n_test": 502,
+        "val_cv": {
+          "dish_average_error_g": 3.1035578490174105,
+          "small_plate_bias_g": 1.4517844361200571,
+          "per_plate_mae_g": 27.991663402395403
+        },
+        "test": {
+          "mae_g": 24.910544096693233,
+          "under_150g_mae_g": 16.827030353520524,
+          "under_150g_bias_g": 8.97060988523244,
+          "dish_average_error_g": 9.087211573216006
+        }
+      },
+      "s448e15 seed 1": {
+        "cost": 4.0,
+        "calibration": "loglin",
+        "n_val": 276,
+        "n_test": 502,
+        "val_cv": {
+          "dish_average_error_g": 3.0231082021485634,
+          "small_plate_bias_g": 1.2156508459827302,
+          "per_plate_mae_g": 26.82607698092019
+        },
+        "test": {
+          "mae_g": 24.75290129627068,
+          "under_150g_mae_g": 16.908920804325554,
+          "under_150g_bias_g": 9.558889200809533,
+          "dish_average_error_g": 9.612257922453509
+        }
+      },
+      "s448e15 ensemble of 2": {
+        "cost": 8.0,
+        "calibration": "loglin",
+        "n_val": 276,
+        "n_test": 502,
+        "val_cv": {
+          "dish_average_error_g": 2.9762241145538,
+          "small_plate_bias_g": 1.1520626593120848,
+          "per_plate_mae_g": 26.9062886774584
+        },
+        "test": {
+          "mae_g": 24.248027254107843,
+          "under_150g_mae_g": 16.573437734309795,
+          "under_150g_bias_g": 9.07869835981035,
+          "dish_average_error_g": 9.166595606506915
+        }
+      },
+      "shipped (s224e15 seed 2, Dec 8)": {
+        "cost": 1.0,
+        "calibration": "loglin",
+        "n_val": 276,
+        "n_test": 502,
+        "val_cv": {
+          "dish_average_error_g": 3.2565147507747136,
+          "small_plate_bias_g": 2.0619165884503174,
+          "per_plate_mae_g": 30.10675948930927
+        },
+        "test": {
+          "mae_g": 26.942549704537516,
+          "under_150g_mae_g": 16.738753788435368,
+          "under_150g_bias_g": 9.019862178178885,
+          "dish_average_error_g": 9.087142567448064
+        }
+      },
+      "frozen-feature head": {
+        "cost": 0.5,
+        "calibration": "none",
+        "n_val": 276,
+        "n_test": 502,
+        "val_cv": {
+          "dish_average_error_g": 3.4823000000000004,
+          "small_plate_bias_g": -0.3165573770491812,
+          "per_plate_mae_g": 34.389130434782615
+        },
+        "test": {
+          "mae_g": 32.174701195219114,
+          "under_150g_mae_g": 18.324358974358972,
+          "under_150g_bias_g": 5.085897435897436,
+          "dish_average_error_g": 5.869013333333333
+        }
+      },
+      "blend: shipped + frozen head": {
+        "cost": 1.5,
+        "calibration": "none",
+        "n_val": 276,
+        "n_test": 502,
+        "val_cv": {
+          "dish_average_error_g": 3.5800659961819497,
+          "small_plate_bias_g": 2.6563432632136426,
+          "per_plate_mae_g": 29.824213315728795
+        },
+        "test": {
+          "mae_g": 26.762264331149563,
+          "under_150g_mae_g": 16.52295870670293,
+          "under_150g_bias_g": 8.64956852292185,
+          "dish_average_error_g": 8.72819085000523
+        }
+      }
+    }
   }
 }
