@@ -87,13 +87,24 @@ def test_zoom_keeps_the_photo_size():
 
 @pytest.mark.slow
 def test_shipped_half_precision_model_matches_the_scored_one():
-    """models/ ships a float16 copy; it must read the same grams as the float32 model that was scored."""
+    """models/base ships a float16 copy (scripts/fetch_model.py); it must read the same grams as the
+    float32 model that was scored."""
     from ml.predict import MassEstimator
 
-    full = REPO / "data" / "models"
-    if not (full / "mass_finetuned.pt").exists():
-        pytest.skip("no float32 model in data/models (only on the machine that imported it)")
-    a, b = MassEstimator(full), MassEstimator(REPO / "models")
+    full, half = REPO / "data" / "models", REPO / "models" / "base"
+    if not (full / "mass_finetuned.pt").exists() or not (half / "mass_finetuned.pt").exists():
+        pytest.skip("needs the float32 model in data/models and the fetched one in models/base")
+    a, b = MassEstimator(full), MassEstimator(half)
     for frac in (0.4, 0.6, 0.8):
         ga, gb = a.grams(plate_photo(plate_frac=frac)), b.grams(plate_photo(plate_frac=frac))
         assert abs(ga - gb) <= max(1.0, 0.01 * ga), (ga, gb)
+
+
+def test_error_table_follows_the_running_model():
+    """The base model, the small fallback and the frozen head each get their own validation error table."""
+    from backend.app.estimators import model_kind
+
+    assert model_kind("facebook/dinov2-base fine-tuned") == "finetuned"
+    assert model_kind("facebook/dinov2-small fine-tuned (calibrated)") == "finetuned_small"
+    assert model_kind("facebook/dinov2-small + ridge") == "frozen"
+    assert model_kind(None) == "frozen"

@@ -1,0 +1,24 @@
+{
+  "kind": "none",
+  "a": 1.0,
+  "b": 0.0,
+  "fitted_on": "validation split, 276 plates",
+  "chosen_by": "2-fold cross-validated error of a 30-plate average of plates under 150 g",
+  "candidates": {
+    "none": {
+      "dish_average_error_g": 2.5881228181521094,
+      "small_plate_bias_g": 0.35548934311163094,
+      "per_plate_mae_g": 27.095183040784754
+    },
+    "scale": {
+      "dish_average_error_g": 2.9646526113655796,
+      "small_plate_bias_g": 1.213872150001391,
+      "per_plate_mae_g": 27.104476887320192
+    },
+    "loglin": {
+      "dish_average_error_g": 2.863931621575542,
+      "small_plate_bias_g": 1.520002658432031,
+      "per_plate_mae_g": 27.273823948198224
+    }
+  }
+}

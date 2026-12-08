@@ -8,10 +8,13 @@ REPO = Path(__file__).resolve().parents[2]
 
 
 def _default_model_dir() -> Path:
-    """Locally trained models in data/models win; else the small model committed in models/."""
+    """Locally trained models in data/models win; then the shipped DINOv2-base model in models/base
+    (python scripts/fetch_model.py); else the small model committed in models/."""
     local = REPO / "data" / "models"
     if any((local / f).exists() for f in ("mass_finetuned.pt", "mass_head.npz", "mass_head.joblib")):
         return local
+    if (REPO / "models" / "base" / "mass_finetuned.pt").exists():
+        return REPO / "models" / "base"
     return REPO / "models"
 
 

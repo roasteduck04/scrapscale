@@ -37,16 +37,18 @@ Tested on 502 weighed cafeteria plates the model never saw (Nutrition5k's offici
 |---|---|
 | Always guess the typical plate | 115 g |
 | Count food pixels (classic image processing) | 69 g |
-| **Platewise: DINOv2, fine-tuned end to end, calibrated on validation** | **27 g** |
+| **Platewise: DINOv2-base, fine-tuned end to end** | **25 g** |
 
-- **17 g** on leftover-sized plates (under 150 g).
-- Shown the same plate with more and with less food, it says which has more **97%** of the time.
-- On test it reads plates under 400 g about **10 g high**. A bias doesn't average out across trays, so the
+- **15 g** on leftover-sized plates (under 150 g).
+- Shown the same plate with more and with less food, it says which has more **98%** of the time.
+- On test it reads leftover-sized plates about **6 g high**. A bias doesn't average out across trays, so the
   advice allows for the model's known over-read and each canteen weighs ~20 plates a week to measure its
   own gap (`scripts/check_scale.py`).
 - A finding we report rather than hide: per-plate error was the wrong metric to choose a model by. On
-  dish averages the simpler frozen-feature model was better; we kept the model our fixed rule chose,
-  calibrated it on validation, and fixed the rule for the pilot ([MODEL.md](docs/MODEL.md#finding-per-plate-error-was-the-wrong-selection-metric-dec-8)).
+  dish averages the simpler frozen-feature model was better. We kept the model our fixed rule chose,
+  calibrated it on validation ([MODEL.md](docs/MODEL.md#finding-per-plate-error-was-the-wrong-selection-metric-dec-8)),
+  then wrote a new rule around dish-average error *before* a second round of 17 candidates. It picked a
+  bigger backbone (DINOv2-base) that cut the 30-plate-average error on test from 9 g to 6 g.
 - Every model choice was made on validation data, never on the test plates; validation holds whole
   capture sessions, because Nutrition5k photographed each plate several times as food was added.
 
@@ -57,6 +59,7 @@ Full evaluation, error by plate size, the bias analysis, robustness tests and a 
 ```
 pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
 pip install -r requirements.txt
+python scripts/fetch_model.py             # the model (174 MB, checksum-checked); without it a smaller one runs
 cd frontend && npm install && npm run build && cd ..
 python -m backend.app.seed --simulate     # Singapore canteen menu + labelled demo history
 uvicorn backend.app.main:app --port 8000  # open http://localhost:8000
@@ -76,7 +79,7 @@ The demo dashboard runs on simulated history, labelled as such on every screen w
 
 ## Tests
 ```
-python -m pytest -m "not slow"   # API, portion advice, calibration (71 fast tests, seconds; 73 in all)
+python -m pytest -m "not slow"   # API, portion advice, calibration (72 fast tests, seconds; 74 in all)
 python -m pytest                 # also runs the shipped model on a photo (downloads DINOv2 once)
 ```
 GitHub Actions runs both, builds the web app, and builds and health-checks the Docker image on every push.
@@ -99,7 +102,8 @@ dataset files are redistributed here.
 - `backend/` – FastAPI service: photo upload, dish identification, leftover estimate, waste data
 - `frontend/` – web app: phone capture page and operator dashboard
 - `scripts/` – data download and utilities
-- `models/` – the trained models the app ships with: the fine-tuned network (45 MB, float16) and the
-  small frozen-feature head it falls back to (plain weights, 8 KB)
+- `models/` – the trained models: the shipped fine-tuned DINOv2-base goes in `models/base/`
+  (`python scripts/fetch_model.py`, 174 MB, from a GitHub release); committed fallbacks are a fine-tuned
+  DINOv2-small (45 MB, float16) and the frozen-feature head (plain weights, 8 KB)
 - `docs/` – [MODEL.md](docs/MODEL.md) (full evaluation), [DEPLOY.md](docs/DEPLOY.md) (running and setup), figures
 - `data/` – downloaded datasets (not committed)

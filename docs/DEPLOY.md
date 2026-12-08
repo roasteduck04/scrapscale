@@ -3,12 +3,13 @@
 Part of [Platewise](../README.md).
 
 ## Run it
-Needs Python 3.10+ (tested on 3.12), Node 18+ and internet access on the first run (the DINOv2
-architecture, ~88 MB, downloads from Hugging Face the first time the model loads).
+Needs Python 3.10+ (tested on 3.12), Node 18+, about 1.5 GB of free memory, and internet access on
+the first run (the DINOv2 architecture, ~350 MB, downloads from Hugging Face the first time the model loads).
 ```
 python -m venv .venv && . .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu   # CPU build: avoids ~2.5 GB of CUDA wheels
 pip install -r requirements.txt
+python scripts/fetch_model.py             # the shipped model, 174 MB, checksum-checked (see below)
 cd frontend && npm install && npm run build && cd ..
 python -m backend.app.seed --simulate     # demo: Singapore menu + labelled simulated history
 # python -m backend.app.seed              # a real canteen: the menu only (then edit it on the Menu page)
@@ -18,8 +19,15 @@ The first scan (or `/api/health`) loads the model, which takes a few seconds. Fo
 run `npm run dev` in `frontend/` (proxies `/api` to port 8000) and open port 5173; on the same Wi-Fi a
 phone can open the capture page at the machine's IP.
 
-The fine-tuned model ships in `models/` (45 MB) and loads automatically (it falls back to the 8 KB
-frozen-feature head). Models you train yourself ([MODEL.md](MODEL.md#train-the-model)) go to `data/models/` and take priority. Without a
+The shipped model is a fine-tuned DINOv2-base (174 MB at float16), too large to commit, so
+`scripts/fetch_model.py` downloads it from the
+[GitHub release](https://github.com/roasteduck04/platewise/releases/tag/model-dinov2-base-v1) into
+`models/base/` and checks its SHA-256; the Docker image does this at build time. It reads one photo
+(four turns) in about 0.9 s on a laptop CPU and uses about 1.3 GB of memory. If it isn't fetched, the
+app runs the committed fine-tuned DINOv2-small in `models/` (45 MB; 0.3 s a photo, about 0.6 GB; a few
+grams less accurate, see [MODEL.md](MODEL.md#second-round-of-experiments-dec-8-the-rule-written-before-any-result)),
+and without either it falls back to the 8 KB frozen-feature head. Models you train yourself
+([MODEL.md](MODEL.md#train-the-model)) go to `data/models/` and take priority. Without a
 vision model, staff pick the dish from the menu. Simulated trays are stored with `method = 'simulated'`
 and the dashboard labels them as demo data.
 
@@ -37,7 +45,7 @@ and the dashboard labels them as demo data.
 | `ANTHROPIC_API_KEY` | unset | Turns on the vision model (dish detection and a comparison estimate). Or `ant auth login` with `PLATE_VISION_LLM=on`. |
 | `PLATE_VISION_LLM` | auto | `on` / `off` / `auto` (on when an API key is set). |
 | `PLATE_VISION_SAMPLE` | 0.1 | When the dish is picked by hand, the share of trays also sent to the vision model for comparison (it takes seconds). |
-| `PLATE_DB`, `PLATE_UPLOADS`, `PLATE_MODEL_DIR` | `data/…`, `models/` | Where the database, photos and model live. |
+| `PLATE_DB`, `PLATE_UPLOADS`, `PLATE_MODEL_DIR` | `data/…`, `models/base/` | Where the database, photos and model live. |
 | `PLATE_CORS` | localhost:5173 | Allowed origins for the dev frontend. |
 
 Photo links carry a per-photo signature when an admin token is set, so they work in the tray log without
@@ -45,7 +53,8 @@ exposing the token. Photos show plates, not people: mount the camera so diners' 
 
 ## Deploy
 The `Dockerfile` builds the web app and serves everything from one container on `$PORT` (default 7860),
-with CPU-only PyTorch. Works on Hugging Face Spaces (Docker SDK), Render or Fly.io.
+with CPU-only PyTorch. Works on Hugging Face Spaces (Docker SDK; the free CPU tier has 16 GB), Fly.io or
+any host with at least 2 GB of memory (free 512 MB tiers are too small for PyTorch).
 
 A public demo (resets on every start, no photos stored):
 ```

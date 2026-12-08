@@ -46,7 +46,8 @@ class MassEstimator:
 
                 c = json.loads((model_dir / CALIBRATION).read_text())
                 self.calibration = (float(c["a"]), float(c["b"]))
-                self.name += " (calibrated)"
+                if c.get("kind", "loglin") != "none":  # "none" = validation found no correction worth making
+                    self.name += " (calibrated)"
         elif (model_dir / LINEAR).exists():
             self._load_linear(model_dir / LINEAR)
         else:

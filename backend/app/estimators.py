@@ -82,8 +82,12 @@ METRICS = Path(__file__).resolve().parents[2] / "ml" / "results" / "metrics.json
 
 
 def model_kind(model_name: str | None) -> str:
-    """Which error table applies: the fine-tuned network or the frozen-feature head."""
-    return "finetuned" if "fine-tuned" in (model_name or "") else "frozen"
+    """Which error table applies: the shipped fine-tuned network (DINOv2-base), the small fine-tuned
+    fallback committed in models/ (used when models/base wasn't fetched), or the frozen-feature head."""
+    name = model_name or ""
+    if "fine-tuned" not in name:
+        return "frozen"
+    return "finetuned_small" if "dinov2-small" in name else "finetuned"
 
 
 @functools.lru_cache(maxsize=4)
@@ -98,10 +102,11 @@ def _error_buckets(kind: str) -> list[tuple[float, float, float, float]]:
         m = json.loads(METRICS.read_text())
     except (OSError, ValueError):
         return []
-    rows = m.get("error_tables", {}).get(kind, {}).get("by_predicted_size")
+    tables = m.get("error_tables", {})
+    rows = (tables.get(kind) or tables.get("finetuned" if kind == "finetuned_small" else kind) or {}).get("by_predicted_size")
     if not rows:
         best = m.get("results", {}).get(m.get("best_on_val", ""), {})
-        src = m.get("finetuned", {}) if kind == "finetuned" else best
+        src = m.get("finetuned", {}) if kind.startswith("finetuned") else best
         scored = src.get("test_rotation_average", {})
         rows = scored.get("by_predicted_size") or scored.get("by_size") or []
     out = []

@@ -22,7 +22,8 @@ sys.path.insert(0, str(REPO))
 
 def ship_half_precision(src: Path, dst: Path):
     """Copy the model into models/ (committed, and copied into the Docker image) at float16: half
-    the size (~44 MB, under GitHub's file limit) and no measurable change in grams."""
+    the size (~44 MB for DINOv2-small, under GitHub's 100 MB file limit; a base model
+    is 174 MB, so it goes to a release asset instead, see scripts/fetch_model.py) and no measurable change in grams."""
     import torch
 
     ckpt = torch.load(src, map_location="cpu", weights_only=True)

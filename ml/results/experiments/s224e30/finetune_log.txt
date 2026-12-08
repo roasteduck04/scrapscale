@@ -1,0 +1,108 @@
+=== seed 0 ===
+Loading weights:   0%|          | 0/223 [00:00<?, ?it/s]Loading weights: 100%|██████████| 223/223 [00:00<00:00, 2595.82it/s]
+GPU: Tesla T4 | mixed precision: torch.bfloat16
+train 2467 / val 276 / test 502 on cuda
+epoch 1: train loss 1.5891 | val MAE 62.0 g | MAPE 36.5% | 51s
+epoch 2: train loss 0.3294 | val MAE 78.5 g | MAPE 48.6% | 49s
+epoch 3: train loss 0.3497 | val MAE 109.2 g | MAPE 45.1% | 48s
+epoch 4: train loss 0.2890 | val MAE 44.2 g | MAPE 26.2% | 49s
+epoch 5: train loss 0.2617 | val MAE 101.3 g | MAPE 42.9% | 48s
+epoch 6: train loss 0.2512 | val MAE 70.0 g | MAPE 30.2% | 49s
+epoch 7: train loss 0.2386 | val MAE 42.9 g | MAPE 20.9% | 49s
+epoch 8: train loss 0.2202 | val MAE 90.1 g | MAPE 40.8% | 48s
+epoch 9: train loss 0.2237 | val MAE 50.6 g | MAPE 22.1% | 49s
+epoch 10: train loss 0.2298 | val MAE 67.6 g | MAPE 31.7% | 48s
+epoch 11: train loss 0.1930 | val MAE 37.2 g | MAPE 19.1% | 48s
+epoch 12: train loss 0.1768 | val MAE 38.0 g | MAPE 18.3% | 48s
+epoch 13: train loss 0.1843 | val MAE 59.1 g | MAPE 26.0% | 48s
+epoch 14: train loss 0.1738 | val MAE 69.1 g | MAPE 37.2% | 48s
+epoch 15: train loss 0.1765 | val MAE 54.5 g | MAPE 23.4% | 48s
+epoch 16: train loss 0.1547 | val MAE 33.0 g | MAPE 16.9% | 48s
+epoch 17: train loss 0.1599 | val MAE 37.1 g | MAPE 19.0% | 48s
+epoch 18: train loss 0.1431 | val MAE 43.0 g | MAPE 19.8% | 48s
+epoch 19: train loss 0.1393 | val MAE 33.3 g | MAPE 17.6% | 48s
+epoch 20: train loss 0.1306 | val MAE 32.0 g | MAPE 17.6% | 48s
+epoch 21: train loss 0.1304 | val MAE 34.8 g | MAPE 16.8% | 48s
+epoch 22: train loss 0.1204 | val MAE 30.2 g | MAPE 15.9% | 48s
+epoch 23: train loss 0.1148 | val MAE 32.6 g | MAPE 15.8% | 48s
+epoch 24: train loss 0.1097 | val MAE 31.2 g | MAPE 15.3% | 48s
+epoch 25: train loss 0.1060 | val MAE 33.4 g | MAPE 15.9% | 48s
+epoch 26: train loss 0.1040 | val MAE 29.5 g | MAPE 14.8% | 48s
+epoch 27: train loss 0.1004 | val MAE 29.6 g | MAPE 14.8% | 48s
+epoch 28: train loss 0.1014 | val MAE 29.7 g | MAPE 14.9% | 48s
+epoch 29: train loss 0.0974 | val MAE 29.8 g | MAPE 14.8% | 48s
+epoch 30: train loss 0.0997 | val MAE 30.1 g | MAPE 14.8% | 48s
+wrote data/models/seed0/predictions.csv
+test MAE 24.9 g | MAPE 16.4% | within 20%: 77%
+=== seed 1 ===
+Loading weights:   0%|          | 0/223 [00:00<?, ?it/s]Loading weights: 100%|██████████| 223/223 [00:00<00:00, 2780.89it/s]
+GPU: Tesla T4 | mixed precision: torch.bfloat16
+train 2467 / val 276 / test 502 on cuda
+epoch 1: train loss 1.4558 | val MAE 65.0 g | MAPE 48.3% | 50s
+epoch 2: train loss 0.3150 | val MAE 61.8 g | MAPE 41.4% | 48s
+epoch 3: train loss 0.3612 | val MAE 321.6 g | MAPE 188.1% | 49s
+epoch 4: train loss 0.3431 | val MAE 46.4 g | MAPE 24.3% | 48s
+epoch 5: train loss 0.2746 | val MAE 66.5 g | MAPE 36.8% | 48s
+epoch 6: train loss 0.2307 | val MAE 54.1 g | MAPE 29.8% | 48s
+epoch 7: train loss 0.2281 | val MAE 77.9 g | MAPE 33.0% | 48s
+epoch 8: train loss 0.2181 | val MAE 67.3 g | MAPE 32.7% | 48s
+epoch 9: train loss 0.1967 | val MAE 57.8 g | MAPE 29.8% | 48s
+epoch 10: train loss 0.1994 | val MAE 77.3 g | MAPE 36.2% | 48s
+epoch 11: train loss 0.2351 | val MAE 35.1 g | MAPE 19.9% | 48s
+epoch 12: train loss 0.1992 | val MAE 82.4 g | MAPE 44.7% | 49s
+epoch 13: train loss 0.1765 | val MAE 48.2 g | MAPE 26.7% | 49s
+epoch 14: train loss 0.1729 | val MAE 33.3 g | MAPE 17.6% | 49s
+epoch 15: train loss 0.1524 | val MAE 41.2 g | MAPE 23.3% | 49s
+epoch 16: train loss 0.1678 | val MAE 43.7 g | MAPE 20.1% | 48s
+epoch 17: train loss 0.1380 | val MAE 33.0 g | MAPE 19.5% | 48s
+epoch 18: train loss 0.1425 | val MAE 39.3 g | MAPE 18.3% | 49s
+epoch 19: train loss 0.1308 | val MAE 33.8 g | MAPE 16.9% | 49s
+epoch 20: train loss 0.1328 | val MAE 36.9 g | MAPE 18.2% | 49s
+epoch 21: train loss 0.1140 | val MAE 30.3 g | MAPE 16.5% | 48s
+epoch 22: train loss 0.1197 | val MAE 32.4 g | MAPE 16.2% | 48s
+epoch 23: train loss 0.1144 | val MAE 29.7 g | MAPE 16.6% | 48s
+epoch 24: train loss 0.1053 | val MAE 29.9 g | MAPE 16.1% | 48s
+epoch 25: train loss 0.1016 | val MAE 29.6 g | MAPE 15.3% | 48s
+epoch 26: train loss 0.1014 | val MAE 29.6 g | MAPE 15.3% | 48s
+epoch 27: train loss 0.0960 | val MAE 29.1 g | MAPE 15.1% | 48s
+epoch 28: train loss 0.0941 | val MAE 28.2 g | MAPE 15.2% | 48s
+epoch 29: train loss 0.0963 | val MAE 28.5 g | MAPE 15.1% | 48s
+epoch 30: train loss 0.0921 | val MAE 29.3 g | MAPE 15.2% | 48s
+wrote data/models/seed1/predictions.csv
+test MAE 25.5 g | MAPE 18.0% | within 20%: 76%
+=== seed 2 ===
+Loading weights:   0%|          | 0/223 [00:00<?, ?it/s]Loading weights:  57%|█████▋    | 127/223 [00:00<00:00, 1269.34it/s]Loading weights: 100%|██████████| 223/223 [00:00<00:00, 1316.36it/s]
+GPU: Tesla T4 | mixed precision: torch.bfloat16
+train 2467 / val 276 / test 502 on cuda
+epoch 1: train loss 1.4327 | val MAE 66.2 g | MAPE 32.1% | 50s
+epoch 2: train loss 0.3151 | val MAE 67.7 g | MAPE 32.5% | 49s
+epoch 3: train loss 0.3124 | val MAE 47.0 g | MAPE 24.7% | 49s
+epoch 4: train loss 0.2832 | val MAE 101.5 g | MAPE 42.2% | 49s
+epoch 5: train loss 0.2841 | val MAE 104.9 g | MAPE 44.4% | 49s
+epoch 6: train loss 0.2577 | val MAE 63.1 g | MAPE 29.1% | 49s
+epoch 7: train loss 0.2642 | val MAE 37.5 g | MAPE 19.8% | 48s
+epoch 8: train loss 0.2326 | val MAE 131.1 g | MAPE 81.3% | 48s
+epoch 9: train loss 0.2401 | val MAE 80.3 g | MAPE 36.7% | 49s
+epoch 10: train loss 0.1891 | val MAE 57.7 g | MAPE 25.0% | 48s
+epoch 11: train loss 0.2076 | val MAE 34.8 g | MAPE 18.1% | 49s
+epoch 12: train loss 0.1772 | val MAE 47.6 g | MAPE 31.3% | 48s
+epoch 13: train loss 0.1805 | val MAE 34.5 g | MAPE 19.6% | 49s
+epoch 14: train loss 0.1567 | val MAE 33.0 g | MAPE 17.4% | 48s
+epoch 15: train loss 0.1613 | val MAE 48.6 g | MAPE 22.9% | 48s
+epoch 16: train loss 0.1651 | val MAE 36.9 g | MAPE 19.9% | 48s
+epoch 17: train loss 0.1460 | val MAE 48.6 g | MAPE 22.2% | 48s
+epoch 18: train loss 0.1345 | val MAE 38.6 g | MAPE 18.1% | 48s
+epoch 19: train loss 0.1276 | val MAE 31.4 g | MAPE 15.9% | 48s
+epoch 20: train loss 0.1196 | val MAE 31.5 g | MAPE 15.7% | 48s
+epoch 21: train loss 0.1296 | val MAE 30.5 g | MAPE 15.5% | 48s
+epoch 22: train loss 0.1164 | val MAE 29.5 g | MAPE 15.4% | 48s
+epoch 23: train loss 0.1079 | val MAE 29.7 g | MAPE 15.6% | 48s
+epoch 24: train loss 0.1039 | val MAE 32.0 g | MAPE 16.8% | 48s
+epoch 25: train loss 0.0982 | val MAE 29.6 g | MAPE 15.0% | 49s
+epoch 26: train loss 0.0952 | val MAE 30.2 g | MAPE 14.9% | 49s
+epoch 27: train loss 0.0942 | val MAE 28.4 g | MAPE 14.4% | 48s
+epoch 28: train loss 0.0926 | val MAE 28.3 g | MAPE 14.5% | 48s
+epoch 29: train loss 0.0879 | val MAE 28.9 g | MAPE 14.6% | 49s
+epoch 30: train loss 0.0896 | val MAE 29.0 g | MAPE 14.6% | 49s
+wrote data/models/seed2/predictions.csv
+test MAE 24.4 g | MAPE 17.2% | within 20%: 75%

@@ -21,7 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import db, estimators, stats
-from .config import Settings
+from .config import REPO, Settings
 
 log = logging.getLogger(__name__)
 MAX_PHOTO_BYTES = 12 * 1024 * 1024
@@ -362,7 +362,9 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
         if mass is not None:
             name = getattr(mass, "name", None)
         elif (settings.model_dir / "mass_finetuned.pt").exists():
-            name = "fine-tuned"
+            # models/ itself holds only the small fallback; models/base and data/models hold the base model
+            small = settings.model_dir.resolve() == (REPO / "models").resolve()
+            name = "dinov2-small fine-tuned" if small else "fine-tuned"
         elif any((settings.model_dir / f).exists() for f in ("mass_head.npz", "mass_head.joblib")):
             name = "frozen"
         else:

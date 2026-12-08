@@ -22,6 +22,7 @@ from ml.train import metrics, small_plate_summary
 
 METRICS = Path("ml/results/metrics.json")
 SHIPPED_COST = 1.0  # DINOv2-small at 224 px
+SHIPPED_DEC8_CALIBRATION = (1.0333416698399507, -0.20013856110869566)  # loglin a, b of the Dec 8 model
 MAX_COST = 4.0
 PER_PLATE_SLACK_G = 1.0
 MIN_GAIN_G = 0.3
@@ -52,12 +53,12 @@ def candidates(exp_dir: Path) -> dict[str, dict]:
             ids = set.intersection(*(set(p) for p in preds))
             ens = {i: float(np.expm1(np.mean([np.log1p(p[i]) for p in preds]))) for i in ids}
             out[f"{d.name} ensemble of {len(preds)}"] = {"preds": ens, "cost": cost_of(d.name) * len(preds)}
-    # the shipped model: undo its calibration so it is calibrated the same way as every other candidate
-    report = json.loads(METRICS.read_text())
-    a, b = report["calibration"]["a"], report["calibration"]["b"]
+    # the model shipped on Dec 8 (its predictions frozen in shipped_dec8/, since the app now runs the
+    # round-2 winner): undo its calibration so it is calibrated the same way as every other candidate
+    a, b = SHIPPED_DEC8_CALIBRATION
     shipped, frozen = {}, {}
     for name in ("val_predictions_both.csv", "test_predictions_both.csv"):
-        path = Path("ml/results") / name
+        path = exp_dir / "shipped_dec8" / name
         for i, g in read_preds(path, "finetuned_g").items():
             shipped[i] = float(np.expm1((np.log1p(g) - b) / a))
         frozen.update(read_preds(path, "frozen_g"))
