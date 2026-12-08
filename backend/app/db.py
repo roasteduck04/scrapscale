@@ -55,7 +55,8 @@ def connect(path: Path) -> sqlite3.Connection:
     conn.executescript(SCHEMA)
     # databases created before a column existed get it added
     added = {
-        "trays": [("mostly_left", "TEXT"), ("inedible_g", "REAL")],
+        # model: which mass model read the tray, so its error band stays right after a model update
+        "trays": [("mostly_left", "TEXT"), ("inedible_g", "REAL"), ("model", "TEXT")],
         "portion_changes": [("kind", "TEXT NOT NULL DEFAULT 'portion'"),
                             ("new_item_id", "INTEGER REFERENCES menu_items(id)")],
     }

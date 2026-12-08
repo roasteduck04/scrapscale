@@ -24,5 +24,7 @@ COPY models/ models/
 COPY --from=web /web/dist frontend/dist
 RUN chmod -R a+rwX /app
 EXPOSE 7860
-# On start: Singapore menu + labelled simulated history ending today (skipped if already there), then serve.
-CMD ["sh", "-c", "python -m backend.app.seed --simulate && uvicorn backend.app.main:app --host 0.0.0.0 --port ${PORT}"]
+# On start: the Singapore menu, plus (PLATE_DEMO=1, the default, for a public demo) labelled simulated
+# history ending today, skipped if already there. A real canteen sets PLATE_DEMO=0: menu only.
+ENV PLATE_DEMO=1
+CMD ["sh", "-c", "if [ \"$PLATE_DEMO\" = 1 ]; then python -m backend.app.seed --simulate; else python -m backend.app.seed; fi && uvicorn backend.app.main:app --host 0.0.0.0 --port ${PORT}"]

@@ -170,6 +170,11 @@ port 5173; on the same Wi-Fi a phone can open the capture page at the machine's 
 Optional:
 - **Vision model:** set `ANTHROPIC_API_KEY` (or sign in with `ant auth login` and set `PLATE_VISION_LLM=on`).
   It then identifies the dish and gives a comparison estimate. Set `PLATE_VISION_LLM=off` to disable it.
+- **Demo data:** the Docker image adds labelled simulated history when `PLATE_DEMO=1` (the default, for a
+  public demo). A real canteen sets `PLATE_DEMO=0`. The dashboard can also hide simulated trays
+  (**Real trays only**, or `/api/stats?real_only=true`).
+- **Money:** set `PLATE_FOOD_COST_PER_KG` to the canteen's average ingredient cost per kg of cooked food,
+  and savings are also shown in dollars.
 - **Photos:** tray photos are kept for `PLATE_PHOTO_DAYS` days (default 30, so estimates can be checked),
   then deleted; the grams stay. `PLATE_PHOTO_DAYS=0` stores no photos at all. Photo names are random,
   so a photo can't be found from a tray number. Photos show plates, not people: mount the camera so
@@ -205,11 +210,22 @@ docker build -t platewise . && docker run -p 7860:7860 platewise
    It shows how far off the model is at this site and, if the bias is clear, the `PLATE_GRAMS_FACTOR` to set.
 
 **You don't need every tray.** Portion decisions rest on per-dish averages, and the error of an average
-shrinks quickly with more trays, as long as the weekly scale check keeps bias in view (see *Model accuracy*). About 30 trays per dish per week is enough for a
-decision, so one person can scan in quiet moments rather than at the peak. Savings on the dashboard count
-scanned trays only, so with sampling the real saving is larger.
+shrinks quickly with more trays, as long as the weekly scale check keeps bias in view (see *Model accuracy*).
+The dashboard gives advice once a dish has 30 trays at its current serving, and the scan page shows each
+dish's count for the week ("12/30"), so one person can scan in quiet moments rather than at the peak. The
+scan page keeps the last dish picked, so a run of plates from one stall is: open camera, shoot, Analyse.
+Savings on the dashboard count scanned trays only, so with sampling the real saving is larger.
 
-**Limits:** one dish per photo, so a tray with plates from two stalls needs two photos. Accuracy has been
+**How the advice guards against the model's bias.** The model tends to read plates a little high (see
+*Model accuracy*), which would make diners look as if they ate less and push cuts too deep. So advice is
+computed as if every reading were high by the model's known over-read at that reading, and the new serving
+is set from the upper end of the 85th percentile's sampling range. A cut that only exists without that
+allowance is listed as "not suggested yet: weigh a few plates first". Each dish gets one card: the option
+that saves most leads, and any other option (a small serving instead of a cut) is folded under it.
+
+**Limits:** one dish per photo, so a tray with plates from two stalls needs two photos. Soups and gravies
+(laksa, yong tau foo soup) can't be weighed from above: the model sees the noodles and toppings, not the
+broth, so a pilot should start with dry dishes or weigh soup bowls separately. Accuracy has been
 measured on Nutrition5k (US cafeteria food, full plates), not yet on Singapore dishes or half-eaten plates.
 A pilot should weigh about 20 plates a week on a kitchen scale to check it.
 
@@ -242,7 +258,7 @@ Singapore dishes will be lower until the model is checked against locally weighe
 
 ## Tests
 ```
-python -m pytest -m "not slow"   # API, portion advice, calibration (57 tests, seconds)
+python -m pytest -m "not slow"   # API, portion advice, calibration (59 tests, seconds)
 python -m pytest                 # also runs the shipped model on a photo (downloads DINOv2 once)
 ```
 GitHub Actions runs both, builds the web app, and builds and health-checks the Docker image on every push.

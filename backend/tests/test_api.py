@@ -160,11 +160,19 @@ def test_stats_and_suggestions_on_simulated_data(make_client):
         assert sug["projected_saving_kg_per_week"] > 0
     change = s["portion_changes"][0]
     assert change["after_avg_waste_g"] < change["before_avg_waste_g"]
-    # the comparison group drifts down a little on its own; the net effect is smaller than the raw drop
+    # the whole canteen drifts down a little on its own; the check must still recover the effect that
+    # the simulation planted, inside its 95% range
     assert change["comparison_after_avg_waste_g"] < change["comparison_before_avg_waste_g"]
-    raw = change["after_avg_waste_g"] / change["before_avg_waste_g"] - 1
-    assert raw < change["net_change_share"] < 0
+    lo, hi = change["net_change_interval"]
+    assert lo < seed.planted_effect(draws=50_000) < hi < 0
     assert "_eaten" not in s["by_dish"][0]
+    # one card per dish: other options for the same dish ride along as alternatives
+    ids = [sug["menu_item_id"] for sug in s["suggestions"]]
+    assert len(ids) == len(set(ids))
+    for sug in s["suggestions"]:
+        for alt in sug["alternatives"]:
+            assert alt["menu_item_id"] == sug["menu_item_id"]
+            assert alt["projected_saving_kg_per_week"] <= sug["projected_saving_kg_per_week"]
     # Chicken rice was already cut to 330 g; trays at the old 380 g must not drive a new suggestion.
     assert all(sug["name"] != "Chicken rice" for sug in s["suggestions"])
 
@@ -390,12 +398,15 @@ def test_mostly_left_tag_dropped_when_only_bones_are_left(make_client):
     assert t["waste_g"] == 0 and t["mostly_left"] is None
 
 
-def test_cut_inside_the_model_error_is_held_back():
-    waste = [400 - (250 + i) for i in range(100)]  # suggests 400 -> 340 g (a 60 g cut)
+def test_cut_that_a_known_over_read_could_explain_is_held_back():
+    waste = [400 - (250 + i) for i in range(100)]  # diners eat 250..349 g of 400 g: plain rule says 340 g
     held: list = []
-    assert cuts(stats.suggestions([dish_with(waste)], days=7, error_at=lambda g: 80.0, held_back=held)) == []
-    assert held and held[0]["cut_g"] == 60 and held[0]["typical_error_g"] == 80.0
-    assert cuts(stats.suggestions([dish_with(waste)], days=7, error_at=lambda g: 20.0))
+    # the model reads ~80 g high here: diners really eat 330..429 g, so no cut is safe
+    assert cuts(stats.suggestions([dish_with(waste)], days=7, bias_at=lambda g: 80.0, held_back=held)) == []
+    assert held and held[0]["cut_g"] == 60 and held[0]["bias_allowance_g"] == 80.0
+    # a small over-read only makes the cut shallower, never deeper than the plain rule
+    (s,) = cuts(stats.suggestions([dish_with(waste)], days=7, bias_at=lambda g: 5.0))
+    assert 340 < s["suggested_portion_g"] < 400
 
 
 def test_net_change_interval_separates_a_real_fall_from_noise():
@@ -430,3 +441,21 @@ def test_vision_seeing_only_bones_offers_clean_plate(make_client):
     c = make_client(vision=FakeVision(inedible_only=True), mass=FakeMass(30.0))
     t = post_tray(c).json()
     assert t["looks_clean"] is True
+
+
+def test_real_only_view_leaves_out_simulated_trays(make_client):
+    c = make_client(mass=FakeMass(80.0))
+    seed.simulate(c.app.state.conn, days=7, end=datetime(2026, 12, 1))
+    post_tray(c, menu_item_id=chicken_rice_id(c))
+    everything = c.get("/api/stats?days=365").json()
+    real = c.get("/api/stats?days=365&real_only=true").json()
+    assert everything["totals"]["trays"] > 100 and real["totals"]["trays"] == 1 and real["real_only"] is True
+    assert real["methods"]["simulated"] > 0  # the dashboard still knows demo data exists, to offer the switch
+
+
+def test_tray_remembers_which_model_read_it(make_client):
+    c = make_client(mass=FakeMass(80.0))
+    t = post_tray(c, menu_item_id=chicken_rice_id(c)).json()
+    assert t["model"] == "fake"
+    manual = c.post("/api/trays", data={"menu_item_id": str(chicken_rice_id(c)), "leftover_fraction": "0"}).json()
+    assert manual["model"] is None

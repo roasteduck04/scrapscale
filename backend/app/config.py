@@ -38,6 +38,10 @@ class Settings:
     # Site scale correction: every reading is multiplied by this. Measure it from ~20 photos of plates
     # weighed on a kitchen scale (scripts/check_scale.py); 1.0 = no correction.
     grams_factor: float = field(default_factory=lambda: float(os.environ.get("PLATE_GRAMS_FACTOR", "1.0")))
+    # The canteen's average ingredient cost per kg of cooked food (local currency). When set, the
+    # dashboard also shows savings in money. Unset: kilograms and CO2e only.
+    food_cost_per_kg: float | None = field(default_factory=lambda: (
+        float(os.environ["PLATE_FOOD_COST_PER_KG"]) if os.environ.get("PLATE_FOOD_COST_PER_KG") else None))
     # Tray photos are kept this many days (for checking estimates), then deleted; the grams stay.
     # 0 = never store photos. Photo names are random, so they can't be guessed from a tray id.
     photo_days: int = field(default_factory=lambda: int(os.environ.get("PLATE_PHOTO_DAYS", "30")))

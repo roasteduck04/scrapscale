@@ -52,6 +52,8 @@ export type Suggestion = {
     cut_g: number | null; median_left_g: number | null; saving_kg_per_week: number | null;
   } | null;
   projected_saving_kg_per_week: number;
+  bias_allowance_g?: number;
+  alternatives?: Suggestion[];
 };
 
 export type LeftoverKind = "rice" | "noodles" | "vegetables" | "meat" | "sides";
@@ -77,13 +79,13 @@ export type PortionChange = {
   net_change_interval?: [number, number] | null;
 };
 
-export type HeldBack = { menu_item_id: number; name: string; cut_g: number; typical_error_g: number };
+export type HeldBack = { menu_item_id: number; name: string; cut_g: number; bias_allowance_g: number };
 
 export type Stats = {
   window: { days: number; since: string; until: string };
   totals: {
     trays: number; waste_kg: number; waste_share: number; avg_waste_g: number;
-    per_year_kg: number; suggested_saving_kg_per_year: number; co2e_per_kg: number;
+    per_year_kg: number; suggested_saving_kg_per_year: number; co2e_per_kg: number; food_cost_per_kg?: number | null;
   };
   by_dish: DishStat[];
   daily: DayStat[];
@@ -91,6 +93,7 @@ export type Stats = {
   held_back?: HeldBack[];
   portion_changes: PortionChange[];
   methods: Record<string, number>;
+  real_only?: boolean;
 };
 
 const TOKEN_KEY = "platewise-admin-token";
@@ -143,7 +146,7 @@ export const api = {
       name: `${base.name} (small)`, stall: base.stall, portion_g: portion, inedible_g: base.inedible_g, small_of: id,
     }));
   },
-  stats: (days: number) => request<Stats>(`/api/stats?days=${days}`),
+  stats: (days: number, realOnly = false) => request<Stats>(`/api/stats?days=${days}&real_only=${realOnly}`),
   trays: (limit = 50) => request<Tray[]>(`/api/trays?limit=${limit}`),
   deleteTray: (id: number) => request<void>(`/api/trays/${id}`, { method: "DELETE" }),
   markClean: (id: number) => request<Tray>(`/api/trays/${id}/clean`, { method: "POST" }),

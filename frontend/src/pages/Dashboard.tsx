@@ -9,18 +9,20 @@ const RANGES = [7, 14, 28] as const;
 
 export default function Dashboard() {
   const [days, setDays] = useState<number>(28);
+  const [realOnly, setRealOnly] = useState(false);
   const [stats, setStats] = useState<Stats | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(() => {
-    api.stats(days).then(setStats).catch((e) => setError(String(e.message ?? e)));
-  }, [days]);
+    api.stats(days, realOnly).then(setStats).catch((e) => setError(String(e.message ?? e)));
+  }, [days, realOnly]);
   useEffect(load, [load]);
 
   if (error) return <div className="banner error" role="alert">{error}</div>;
   if (!stats) return <p className="sub">Loading…</p>;
 
   const simulated = stats.methods.simulated ?? 0;
+  const real = Object.entries(stats.methods).reduce((n, [m, k]) => n + (m === "simulated" ? 0 : k), 0);
   const { totals } = stats;
 
   return (
@@ -42,13 +44,21 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {simulated > 0 && (
+      {simulated > 0 && !realOnly && (
         <div className="banner warn" role="note">
           <WarnIcon />
           <span>
             <strong>Demo data.</strong> {fmt.int(simulated)} of the {fmt.int(totals.trays)} trays in this view are
             simulated to show how the dashboard works. They are not measurements.
           </span>
+          {real > 0 && <button className="btn small" onClick={() => setRealOnly(true)}>Real trays only</button>}
+        </div>
+      )}
+      {realOnly && (
+        <div className="banner" role="note">
+          <InfoIcon />
+          <span>Showing the {fmt.int(totals.trays)} real trays only; {fmt.int(simulated)} simulated demo trays are hidden.</span>
+          <button className="btn small" onClick={() => setRealOnly(false)}>Show all</button>
         </div>
       )}
 
@@ -293,7 +303,11 @@ function Suggestions({ items, held, onApplied, totals }: {
       {items.length > 0 && (
         <p className="why" style={{ marginTop: -8 }}>
           All of these together: about <strong>{fmt.int(Math.round(totals.suggested_saving_kg_per_year))} kg</strong> less food
-          waste a year (≈ {fmt.int(Math.round(totals.suggested_saving_kg_per_year * totals.co2e_per_kg))} kg CO₂e).
+          waste a year (≈ {fmt.int(Math.round(totals.suggested_saving_kg_per_year * totals.co2e_per_kg))} kg CO₂e
+          {totals.food_cost_per_kg ? (
+            <>, ≈ <strong>{money(totals.suggested_saving_kg_per_year * totals.food_cost_per_kg)}</strong> of ingredients
+              at {money(totals.food_cost_per_kg)}/kg</>
+          ) : null}).
         </p>
       )}
       {error && <div className="banner error">{error}</div>}
@@ -302,31 +316,28 @@ function Suggestions({ items, held, onApplied, totals }: {
           <InfoIcon /> Nothing to change right now.
         </div>
       ) : (
-        items.map((s, i) => (
+        items.map((s) => (
           <div className="suggestion" key={keyOf(s)}>
             <div>
-              <div className="what">
-                {s.kind === "cut" ? (
-                  <>{s.name}: <span className="arrow">{s.current_portion_g} g → {s.suggested_portion_g} g</span></>
-                ) : (
-                  <>{s.name}: <span className="arrow">add a {s.suggested_portion_g} g small serving</span></>
-                )}
-              </div>
-              <div className="why">
-                {fmt.pct(s.waste_share)} of each serving is left ·{" "}
-                <span className="saving">saves about {s.projected_saving_kg_per_week.toFixed(1)} kg a week</span>
-                <span className="fine"> on scanned trays</span>
-                <span className="fine">
-                  {" "}·{" "}
-                  {s.kind === "cut"
-                    ? `still enough for ${fmt.pct(1 - s.share_wanting_more)} of diners; the rest ask for a top-up`
-                    : `${fmt.pct(s.small_takers_share ?? 0)} of diners eat no more than this`}
-                  {" "}· from {s.trays} trays
-                </span>
-              </div>
-              {s.mostly_left && items.findIndex((o) => o.menu_item_id === s.menu_item_id) === i && (
-                <PartAdvice m={s.mostly_left} />
-              )}
+              <SuggestionText s={s} cost={totals.food_cost_per_kg} />
+              {s.mostly_left && <PartAdvice m={s.mostly_left} />}
+              {(s.alternatives ?? []).map((alt) => (
+                <details key={keyOf(alt)} className="alt">
+                  <summary>
+                    Or instead:{" "}
+                    {alt.kind === "cut"
+                      ? `cut to ${alt.suggested_portion_g} g`
+                      : `add a ${alt.suggested_portion_g} g small serving`}{" "}
+                    (saves about {alt.projected_saving_kg_per_week.toFixed(1)} kg a week)
+                  </summary>
+                  <div className="row" style={{ marginTop: 6 }}>
+                    <SuggestionText s={alt} cost={totals.food_cost_per_kg} />
+                    <button className="btn small" onClick={() => apply(alt)} disabled={busy === keyOf(alt)}>
+                      {alt.kind === "cut" ? "Apply" : "Add"}
+                    </button>
+                  </div>
+                </details>
+              ))}
             </div>
             <button className="btn small" onClick={() => apply(s)} disabled={busy === keyOf(s)}>
               {s.kind === "cut" ? "Apply" : "Add"}
@@ -340,12 +351,47 @@ function Suggestions({ items, held, onApplied, totals }: {
           {held.map((h, i) => (
             <span key={h.menu_item_id}>
               {i > 0 && "; "}
-              {h.name} (a {fmt.g(h.cut_g)} g cut, inside the model's typical error of {fmt.g(h.typical_error_g)} g)
+              {h.name} (the readings point to a {fmt.g(h.cut_g)} g cut, but the model tends to read about{" "}
+              {fmt.g(h.bias_allowance_g)} g high here, which could explain it)
             </span>
           ))}
           . Weigh a few of these plates to confirm first.
         </p>
       )}
+    </div>
+  );
+}
+
+function money(x: number) {
+  return "S$" + fmt.int(Math.round(x));
+}
+
+function SuggestionText({ s, cost }: { s: Suggestion; cost?: number | null }) {
+  return (
+    <div>
+      <div className="what">
+        {s.kind === "cut" ? (
+          <>{s.name}: <span className="arrow">{s.current_portion_g} g → {s.suggested_portion_g} g</span></>
+        ) : (
+          <>{s.name}: <span className="arrow">add a {s.suggested_portion_g} g small serving</span></>
+        )}
+      </div>
+      <div className="why">
+        {fmt.pct(s.waste_share)} of each serving is left ·{" "}
+        <span className="saving">
+          saves about {s.projected_saving_kg_per_week.toFixed(1)} kg
+          {cost ? ` (≈ ${money(s.projected_saving_kg_per_week * cost)})` : ""} a week
+        </span>
+        <span className="fine"> on scanned trays</span>
+        <span className="fine">
+          {" "}·{" "}
+          {s.kind === "cut"
+            ? `still enough for ${fmt.pct(1 - s.share_wanting_more)} of diners; the rest ask for a top-up`
+            : `${fmt.pct(s.small_takers_share ?? 0)} of diners eat no more than this`}
+          {" "}· from {s.trays} trays
+          {(s.bias_allowance_g ?? 0) >= 1 && ` · allows for the model reading ~${fmt.g(s.bias_allowance_g!)} g high`}
+        </span>
+      </div>
     </div>
   );
 }

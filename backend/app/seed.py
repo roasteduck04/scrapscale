@@ -63,6 +63,20 @@ PORTION_EFFECT = 0.3   # extra grams eaten per extra gram served
 DRIFT = 0.08           # other dishes' waste falls 8% over the period for reasons unrelated to portions
 
 
+def planted_effect(draws: int = 200_000, seed: int = 0) -> float:
+    """The effect built into the simulation: relative change in avoidable waste per tray of CHANGE_DISH
+    from its old to its new serving, with no drift. The dashboard's net-change check should recover it."""
+    rng = random.Random(seed)
+    old = MENU[0][2]
+    share_left = PROFILE[CHANGE_DISH][1]
+
+    def mean_waste(portion):
+        return sum(max(0.0, portion - max(0.0, rng.gauss(old * (1 - share_left) + PORTION_EFFECT * (portion - old), 45)))
+                   for _ in range(draws)) / draws
+
+    return mean_waste(CHANGE_TO_G) / mean_waste(old) - 1
+
+
 def seed_menu(conn):
     for name, stall, portion, inedible in MENU:
         conn.execute("INSERT OR IGNORE INTO menu_items (name, stall, portion_g, inedible_g) VALUES (?, ?, ?, ?)",
@@ -104,7 +118,7 @@ def simulate(conn, days: int, seed: int = 7, end: datetime | None = None):
             # against unchanged dishes rather than credit the portion change with everything.
             drift = 1 - DRIFT * day / max(1, days - 1)
             if appetite is not None:
-                left = max(0.0, portion - max(0.0, appetite)) + item["inedible_g"]
+                left = max(0.0, portion - max(0.0, appetite)) * drift + item["inedible_g"]
             else:
                 share = min(1.0, max(0.0, rng.betavariate(1.2, 1.2 / PROFILE[name][1] - 1.2)))
                 left = share * drift * portion + item["inedible_g"] * rng.random()

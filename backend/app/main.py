@@ -209,11 +209,12 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
         with write_lock:
             cur = conn.execute(
                 """INSERT INTO trays (created_at, menu_item_id, photo, leftover_g, portion_g, method,
-                                      dish_method, llm_leftover_g, notes, mostly_left, inedible_g)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                      dish_method, llm_leftover_g, notes, mostly_left, inedible_g, model)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (datetime.now().isoformat(timespec="seconds"), result.menu_item_id, name, result.leftover_g,
                  result.portion_g, result.method, result.dish_method, result.llm_leftover_g, result.notes,
-                 None if result.leftover_g - bones <= 0 else mostly_left, bones))
+                 None if result.leftover_g - bones <= 0 else mostly_left, bones,
+                 getattr(mass, "name", None) if result.method == "model" else None))
             conn.commit()
         purge_old_photos()
         return tray(cur.lastrowid)
@@ -231,7 +232,8 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
         out["photo_url"] = f"/uploads/{out['photo']}" if out["photo"] else None
         out["uncertainty_g"] = out["typical_bias_g"] = None
         if out["method"] == "model":
-            name = getattr(state["mass_model"], "name", None)
+            # the model that read this tray (older rows: whichever is loaded now)
+            name = out.get("model") or getattr(state["mass_model"], "name", None)
             out["uncertainty_g"] = estimators.typical_error_g(out["leftover_g"], name)
             if settings.grams_factor == 1.0:  # a site correction replaces the test-set bias
                 out["typical_bias_g"] = estimators.typical_bias_g(out["leftover_g"], name)
@@ -287,7 +289,7 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
     # ------------------------------------------------------------ analytics
 
     @app.get("/api/stats")
-    def get_stats(days: int = 28):
+    def get_stats(days: int = 28, real_only: bool = False):
         # Which model's error table applies, without loading the model: the fine-tuned one wins when present.
         mass = state["mass_model"]
         if mass is not None:
@@ -298,8 +300,9 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
             name = "frozen"
         else:
             name = None
-        error_at = (lambda g: estimators.typical_error_g(g, name)) if name else None
-        return stats.summary(conn, max(1, min(days, 365)), error_at=error_at)
+        bias_at = (lambda g: estimators.typical_bias_g(g, name)) if name else None
+        return stats.summary(conn, max(1, min(days, 365)), bias_at=bias_at, real_only=real_only,
+                             cost_per_kg=settings.food_cost_per_kg)
 
     # ------------------------------------------------------------ built frontend (production)
 

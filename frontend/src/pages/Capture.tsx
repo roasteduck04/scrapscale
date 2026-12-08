@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { api, fmt, LEFTOVER_LABEL, METHOD_LABEL, type Health, type LeftoverKind, type MenuItem, type Tray } from "../api";
+
+// Trays per dish per week that the dashboard needs before it gives portion advice (stats.MIN_TRAYS).
+const WEEKLY_QUOTA = 30;
 import { CameraIcon, CheckIcon, InfoIcon } from "../icons";
 
 /** Shrink phone photos before upload: 12 MB in, ~300 KB out, same information for the model. */
@@ -26,10 +29,14 @@ export default function Capture({ health }: { health: Health | null }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<Tray | null>(null);
+  const [week, setWeek] = useState<Record<number, number>>({});
   const input = useRef<HTMLInputElement>(null);
 
+  const loadWeek = () =>
+    api.stats(7).then((s) => setWeek(Object.fromEntries(s.by_dish.map((d) => [d.menu_item_id, d.trays])))).catch(() => {});
   useEffect(() => {
     api.menu().then(setMenu).catch((e) => setError(e.message));
+    loadWeek();
   }, []);
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
 
@@ -60,6 +67,7 @@ export default function Capture({ health }: { health: Health | null }) {
         mostlyLeft: clean ? undefined : mostlyLeft ?? undefined,
       });
       setResult(tray);
+      loadWeek();
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -68,10 +76,10 @@ export default function Capture({ health }: { health: Health | null }) {
   }
 
   function next() {
+    // Keep the dish: staff usually scan a run of plates from the same stall.
     setFile(null);
     setPreview(null);
     setResult(null);
-    setDishId("");
     setManual(false);
     setMostlyLeft(null);
     input.current?.click();
@@ -107,13 +115,28 @@ export default function Capture({ health }: { health: Health | null }) {
           />
 
           <div className="field">
-            <label htmlFor="dish">Dish</label>
-            <select id="dish" value={dishId} onChange={(e) => setDishId(e.target.value)}>
-              <option value="">{canDetectDish ? "Detect automatically" : "Choose the dish…"}</option>
+            <span className="label-text" id="dish-label">Dish</span>
+            <div className="chips dishes" role="radiogroup" aria-labelledby="dish-label">
+              {canDetectDish && (
+                <button type="button" role="radio" aria-checked={dishId === ""}
+                  className={dishId === "" ? "chip on" : "chip"} onClick={() => setDishId("")}>
+                  Detect automatically
+                </button>
+              )}
               {menu.map((m) => (
-                <option key={m.id} value={m.id}>{m.name}</option>
+                <button key={m.id} type="button" role="radio" aria-checked={dishId === String(m.id)}
+                  className={dishId === String(m.id) ? "chip on" : "chip"} onClick={() => setDishId(String(m.id))}>
+                  {m.name}
+                  <span className="quota" title={`Trays of this dish scanned in the last 7 days; ${WEEKLY_QUOTA} a week is enough for portion advice`}>
+                    {(week[m.id] ?? 0) >= WEEKLY_QUOTA ? `${week[m.id]} ✓` : `${week[m.id] ?? 0}/${WEEKLY_QUOTA}`}
+                  </span>
+                </button>
               ))}
-            </select>
+            </div>
+            <span className="fine">
+              The number is this week's scans of each dish. About {WEEKLY_QUOTA} a week is enough for advice, so
+              skip trays at the lunch peak and scan in quiet moments.
+            </span>
           </div>
 
           <div className="field">
