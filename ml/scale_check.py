@@ -50,9 +50,8 @@ def factor_interval(weighed, predicted, draws: int = 2000, seed: int = 0) -> tup
     return float(lo), float(hi)
 
 
-def group_average_error(y, p, rng, group: int = GROUP, draws: int = 200) -> float:
-    """Mean abs error of the average of `group` random plates (what a per-dish decision sees)."""
-    idx = rng.integers(0, len(y), size=(draws, group))
+def group_average_error(y, p, idx) -> float:
+    """Mean abs error of the average of each row of plates in idx (what a per-dish decision sees)."""
     return float(np.abs(p[idx].mean(1) - y[idx].mean(1)).mean())
 
 
@@ -77,8 +76,9 @@ def simulate(y, p, plates: int = 20, draws: int = 1000, seed: int = 0) -> dict:
         out["mae_after"].append(np.abs(pr * f - yr).mean())
         out["small_bias_before"].append((pr - yr)[small].mean())
         out["small_bias_after"].append((pr * f - yr)[small].mean())
-        out["small_group_before"].append(group_average_error(yr[small], pr[small], rng, draws=50))
-        out["small_group_after"].append(group_average_error(yr[small], pr[small] * f, rng, draws=50))
+        groups = rng.integers(0, small.sum(), size=(50, GROUP))  # same trays before and after
+        out["small_group_before"].append(group_average_error(yr[small], pr[small], groups))
+        out["small_group_after"].append(group_average_error(yr[small], pr[small] * f, groups))
     a = {k: np.array(v) for k, v in out.items()}
     return {
         "what": f"fit the factor on {plates} random test plates (used only if its 95% interval excludes 1.0), "
@@ -94,6 +94,7 @@ def simulate(y, p, plates: int = 20, draws: int = 1000, seed: int = 0) -> dict:
             "before": float(a["small_group_before"].mean()), "after": float(a["small_group_after"].mean()),
             "after_worst_5pct_of_draws": float(np.percentile(a["small_group_after"], 95))},
         "share_of_draws_better_on_averages": float((a["small_group_after"] < a["small_group_before"]).mean()),
+        "share_of_draws_worse_on_averages": float((a["small_group_after"] > a["small_group_before"]).mean()),
     }
 
 
@@ -114,7 +115,7 @@ def main():
 
     path = Path(args.metrics)
     report = json.loads(path.read_text()) if path.exists() else {}
-    report.setdefault("site_scale_check", {})[args.column] = r
+    report.setdefault("site_scale_check", {})[f"{args.column}_{args.plates}_plates"] = r
     path.write_text(json.dumps(report, indent=2))
 
     g = r[f"under_{SMALL_G}g_{GROUP}_tray_average_error_g"]

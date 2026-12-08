@@ -17,6 +17,7 @@ than SESSION_GAP_S to the previous one belong to the same session; whole session
 
 import argparse
 import csv
+import json
 import random
 from pathlib import Path
 
@@ -118,6 +119,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default="data/nutrition5k")
     ap.add_argument("--out", default="data/manifest.csv")
+    ap.add_argument("--metrics", default="ml/results/metrics.json", help="where to record the split statistics")
     args = ap.parse_args()
 
     rows, dropped = build(Path(args.root))
@@ -131,8 +133,26 @@ def main():
     counts = {s: sum(r["split"] == s for r in rows) for s in ("train", "val", "test")}
     print(f"wrote {len(rows)} rows to {out}: {counts}; dropped {dropped}")
     ids = {s: [r["dish_id"] for r in rows if r["split"] == s] for s in ("train", "val", "test")}
-    for s in ("val", "test"):
-        print(f"{s} dishes within 60 s of a train dish: {near_neighbour_share(ids[s], ids['train']):.1%}")
+    # For comparison: the per-dish random split this replaced (same pool, same fraction, same seed).
+    pool = sorted(ids["train"] + ids["val"])
+    rng = random.Random(SEED)
+    rand_val = [d for d in pool if rng.random() < VAL_FRACTION]
+    rand_train = sorted(set(pool) - set(rand_val))
+    stats = {
+        "counts": counts, "dropped": dropped, "session_gap_s": SESSION_GAP_S,
+        "capture_sessions_in_train_pool": len(sessions(pool)),
+        "within_60s_of_a_train_dish": {
+            "val": near_neighbour_share(ids["val"], ids["train"]),
+            "test": near_neighbour_share(ids["test"], ids["train"]),
+            "val_if_split_per_dish_at_random": near_neighbour_share(rand_val, rand_train)},
+    }
+    for k, v in stats["within_60s_of_a_train_dish"].items():
+        print(f"{k}: {v:.1%} of dishes within 60 s of a train dish")
+    path = Path(args.metrics)
+    if path.parent.exists():
+        report = json.loads(path.read_text()) if path.exists() else {}
+        report["splits"] = stats
+        path.write_text(json.dumps(report, indent=2))
 
 
 if __name__ == "__main__":

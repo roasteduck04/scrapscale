@@ -90,9 +90,17 @@ Leftovers are smaller than full meals, so error by plate size matters more than 
   `python scripts/check_scale.py weighed.csv`. It fits one correction factor (median of weighed ÷
   predicted) and recommends `PLATE_GRAMS_FACTOR` only when the bias is clear (its 95% interval excludes
   1.0). Simulated on the test split (`python -m ml.scale_check`: fit on 20 random plates, score the other
-  482, 1,000 times), it cuts the 30-plate average error from 13 g to 10 g (9 g with 40 plates). It can't
+  482, 1,000 times), it lowers the 30-plate average error from 13 g to 10 g on average (9 g with 40
+  plates). Read that as a best case: with 20 plates the bias is clear enough to act on in only 38% of
+  simulated weeks (64% with 40), and the simulation fits and scores on the same kind of plates, which a
+  real canteen won't match. When it acted here it never made the averages worse; on the frozen model,
+  which has little bias, it rarely acts (6% of weeks). It also can't
   remove all of it: the over-read on small plates is a near-constant number of grams, not a percentage.
-  Local weighed plates are also the training data for the next model, which is the real fix.
+  Its main value is measuring the local gap; the weighed plates are then training data for a local model,
+  which is the real fix.
+- **What the app shows:** each estimate carries the model's typical error *at that reading* on test
+  plates ("42 g ± 9 g"), and where the model tended to read high at that reading (by 6–18 g below 400 g)
+  it says so. Once a site sets `PLATE_GRAMS_FACTOR`, that note is replaced by the site's own correction.
 - **Regression to the mean:** the model over-estimates nearly empty plates and under-estimates very full
   ones. Nutrition5k has no empty plates, so an empty plate still reads as some grams. Two guards: a
   **Clean plate** button (pick the dish, one tap, no photo needed) records exactly zero, and the one-time
@@ -114,12 +122,12 @@ get the same grams.
 |---|---|---|---|
 | Phone turned 90° | 7% | **0%** | 1% |
 | Camera further away (plate at 0.6× size) | 56% | 56% | **3%** |
-| Camera 1.5× closer (plate edges cut off) | 83% | 84% | 74% |
+| Camera 1.5× closer (plate edges cut off) | 83% | 84% | 73% |
 | Photo saved as JPEG (quality 75) | 1% | 1% | 2% |
 | Lighting 20% darker | 2% | 1% | 5% |
 
-(The frozen-feature model, before fine-tuning, moved more with JPEG (6%) and a turned phone (13%), and
-calibration brought its far-camera case to 5%; see the git history of `metrics.json`.)
+(The frozen-feature model moved more with JPEG (4.5%) and a turned phone (13%), and calibration brought
+its far-camera case to 5%: `robustness_frozen` in `metrics.json`.)
 
 - **Phone orientation:** handled by design. The app averages the four turns, so a turned photo gives the
   same average by construction; the 0% is a check that this works, not a finding about the model.

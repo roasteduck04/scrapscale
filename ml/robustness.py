@@ -107,6 +107,7 @@ def main():
     ap.add_argument("--metrics", default="ml/results/metrics.json")
     ap.add_argument("--n", type=int, default=100)
     ap.add_argument("--no-save", action="store_true")
+    ap.add_argument("--key", default="robustness", help="metrics.json key to write (e.g. robustness_frozen)")
     args = ap.parse_args()
 
     with open(args.manifest, newline="") as f:
@@ -116,7 +117,7 @@ def main():
     if not args.no_save:
         path = Path(args.metrics)
         report = json.loads(path.read_text()) if path.exists() else {}
-        report["robustness"] = result
+        report[args.key] = result
         path.write_text(json.dumps(report, indent=2))
 
 

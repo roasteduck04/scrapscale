@@ -238,6 +238,7 @@ def test_model_estimates_carry_a_typical_error(make_client):
     c = make_client(mass=FakeMass(60.0))
     tray = post_tray(c, menu_item_id=chicken_rice_id(c)).json()
     assert tray["method"] == "model" and tray["uncertainty_g"] > 0
+    assert tray["typical_bias_g"] is not None
     manual = post_tray(c, menu_item_id=chicken_rice_id(c), leftover_fraction=0).json()
     assert manual["uncertainty_g"] is None and manual["waste_g"] == 0
 

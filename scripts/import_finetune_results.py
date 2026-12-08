@@ -70,8 +70,13 @@ def main():
     if better:
         ship_half_precision(model_out, REPO / "models" / "mass_finetuned.pt")
 
-    report["finetuned"] = {**finetuned, "val_rotation_average": {k: v[k] for k in ("mae_g", "within_20pct", "n")},
+    report["finetuned"] = {**finetuned, "val_rotation_average": {k: v[k] for k in v if k not in ("by_size", "small_plates")},
                            "test_rotation_average": t, "installed": better, "selected_by": "val_rotation_average"}
+    if finetuned.get("labels") != "raw grams" and "single_view" in finetuned:
+        report["finetuned"]["single_view"]["note"] = (
+            "From a notebook run whose scoring rounded labels through float32 log grams, so a few plates of "
+            "exactly 100/200/400 g sit one bucket low in test_by_size (fixed in ml/finetune.py since). "
+            "The four-turn numbers (test_rotation_average) use the raw labels.")
     if better:  # the app's "± typical error" uses these buckets
         report["finetuned"]["test_by_size"] = t["by_size"]
     metrics_path.parent.mkdir(parents=True, exist_ok=True)

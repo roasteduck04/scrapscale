@@ -18,6 +18,7 @@ export type Tray = {
   llm_leftover_g: number | null;
   notes: string;
   uncertainty_g?: number | null;
+  typical_bias_g?: number | null;
   mostly_left?: LeftoverKind | null;
   looks_clean?: boolean;
 };

@@ -31,6 +31,8 @@ def metrics(y_true: np.ndarray, y_pred: np.ndarray) -> dict:
         "median_ae_g": float(np.median(err)),
         "mape_pct": float((err / y_true).mean() * 100),
         "within_20pct": float((err / y_true <= 0.20).mean()),
+        "mean_bias_g": float((y_pred - y_true).mean()),
+        "median_ratio": float(np.median(y_pred / y_true)),  # 1.03 = reads 3% high on a typical plate
         "n": int(len(y_true)),
     }
 
@@ -44,8 +46,18 @@ def by_size(y_true: np.ndarray, y_pred: np.ndarray) -> list[dict]:
     for lo, hi in SIZE_BUCKETS:
         m = (y_true >= lo) & (y_true < hi)
         if m.any():
-            out.append({"grams": f"{lo}-{hi if hi < 10_000 else ''}", **metrics(y_true[m], y_pred[m]),
-                        "mean_bias_g": float((y_pred[m] - y_true[m]).mean())})
+            out.append({"grams": f"{lo}-{hi if hi < 10_000 else ''}", **metrics(y_true[m], y_pred[m])})
+    return out
+
+
+def by_predicted_size(y_true: np.ndarray, y_pred: np.ndarray) -> list[dict]:
+    """The same buckets, but by what the model *read*: the app only knows its reading, so its "typical
+    error" and "tends to read high" hints are looked up here."""
+    out = []
+    for lo, hi in SIZE_BUCKETS:
+        m = (y_pred >= lo) & (y_pred < hi)
+        if m.any():
+            out.append({"grams": f"{lo}-{hi if hi < 10_000 else ''}", **metrics(y_true[m], y_pred[m])})
     return out
 
 
@@ -141,7 +153,7 @@ def fit_and_evaluate(X, Xf, y, split, seed: int = 0, rots=()):
     if rots:
         results[best]["test_rotation_average"] = {
             "what": "average of the predictions over the four quarter turns, as the app runs it",
-            **metrics(y[te], avg), "by_size": by_size(y[te], avg),
+            **metrics(y[te], avg), "by_size": by_size(y[te], avg), "by_predicted_size": by_predicted_size(y[te], avg),
             "small_plates": small_plate_summary(y[te], avg)}
     return fitted[best], best, results
 
@@ -182,9 +194,8 @@ def main():
               "augmentation": ["horizontal flip"] * (Xf is not None) + ["quarter turns"] * ("no_turn" not in best and bool(rots)),
               "results": results}
     old = json.loads(Path(args.metrics).read_text()) if Path(args.metrics).exists() else {}
-    for keep in ("finetuned", "experiments", "robustness"):  # written by other scripts
-        if keep in old:
-            report[keep] = old[keep]
+    for key, value in old.items():  # keep what other scripts wrote (splits, finetuned, robustness, ...)
+        report.setdefault(key, value)
     Path(args.metrics).write_text(json.dumps(report, indent=2))
 
     for name, r in results.items():

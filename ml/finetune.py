@@ -61,7 +61,10 @@ class Plates(Dataset):
     def __getitem__(self, i):
         r = self.rows[i]
         img = self.tf(prepare(Image.open(r["image"]), self.crop))
-        return img, torch.tensor(np.log1p(float(r["mass_g"])), dtype=torch.float32)
+        g = float(r["mass_g"])
+        # Train on log grams; score against the raw grams (a float32 log round trip turns 100 g into
+        # 99.99999 g, which lands in the wrong size bucket).
+        return img, torch.tensor(np.log1p(g), dtype=torch.float32), torch.tensor(g, dtype=torch.float64)
 
 
 class MassRegressor(nn.Module):
@@ -82,10 +85,10 @@ class MassRegressor(nn.Module):
 def predict_grams(model, loader, device) -> tuple[np.ndarray, np.ndarray]:
     model.eval()
     preds, targets = [], []
-    for x, y in loader:
+    for x, _, grams in loader:
         preds.append(model(x.to(device)).float().cpu())
-        targets.append(y)
-    return np.expm1(torch.cat(preds).numpy()).clip(min=0), np.expm1(torch.cat(targets).numpy())
+        targets.append(grams)
+    return np.expm1(torch.cat(preds).numpy()).clip(min=0), torch.cat(targets).numpy()
 
 
 def main():
@@ -140,7 +143,7 @@ def main():
     for epoch in range(1, args.epochs + 1):
         model.train()
         start, total = time.time(), 0.0
-        for x, y in loaders["train"]:
+        for x, y, _ in loaders["train"]:
             x, y = x.to(device), y.to(device)
             with torch.autocast(device.type, dtype=amp_dtype, enabled=use_amp):
                 loss = loss_fn(model(x).float(), y)
@@ -168,6 +171,7 @@ def main():
         # Scored on one view per photo (no four-turn average); scripts/import_finetune_results.py adds
         # the numbers scored the way the app predicts.
         report["finetuned"] = {"backbone": args.backbone, "epochs": args.epochs, "crop": args.crop, "seed": args.seed,
+                               "labels": "raw grams",
                                "single_view": {"val_best_mae_g": best_mae, "test": test,
                                                "test_by_size": by_size(test_true, test_pred),
                                                "test_small_plates": small_plate_summary(test_true, test_pred)}}

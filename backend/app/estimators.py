@@ -65,35 +65,45 @@ METRICS = Path(__file__).resolve().parents[2] / "ml" / "results" / "metrics.json
 
 
 @functools.lru_cache(maxsize=4)
-def _error_buckets(fine_tuned: bool) -> list[tuple[float, float, float]]:
-    """(low g, high g, mean abs error g) per plate-size bucket for the model the app is running."""
+def _error_buckets(fine_tuned: bool) -> list[tuple[float, float, float, float]]:
+    """(low g, high g, mean abs error g, mean bias g) per bucket of the model's *reading*, for the model
+    the app is running, scored on held-out test plates the way the app predicts (four-turn average).
+
+    Bucketed by reading because that's all the app knows about a new plate. Falls back to buckets by
+    true weight for metrics files written before by_predicted_size existed."""
     try:
         m = json.loads(METRICS.read_text())
     except (OSError, ValueError):
         return []
     best = m.get("results", {}).get(m.get("best_on_val", ""), {})
-    ft = m.get("finetuned", {})
-    if fine_tuned and ft.get("test_rotation_average", {}).get("by_size"):  # scored the way the app predicts
-        rows = ft["test_rotation_average"]["by_size"]
-    elif fine_tuned and ft.get("single_view", ft).get("test_by_size"):
-        rows = ft.get("single_view", ft)["test_by_size"]
-    elif best.get("test_rotation_average", {}).get("by_size"):  # scored the way the app predicts
-        rows = best["test_rotation_average"]["by_size"]
-    else:
-        rows = best.get("test_by_size", [])
+    src = m.get("finetuned", {}) if fine_tuned else best
+    scored = src.get("test_rotation_average", {})
+    rows = (scored.get("by_predicted_size") or scored.get("by_size")
+            or src.get("single_view", src).get("test_by_size") or [])
     out = []
     for r in rows:
         lo, _, hi = r["grams"].partition("-")
-        out.append((float(lo), float(hi) if hi else float("inf"), float(r["mae_g"])))
+        out.append((float(lo), float(hi) if hi else float("inf"), float(r["mae_g"]), float(r.get("mean_bias_g", 0.0))))
     return out
 
 
-def typical_error_g(grams: float, model_name: str | None) -> float | None:
-    """The model's mean absolute error on held-out test plates of about this weight."""
-    for lo, hi, mae in _error_buckets("fine-tuned" in (model_name or "")):
-        if lo <= grams < hi:
-            return mae
+def _bucket(grams: float, model_name: str | None):
+    for b in _error_buckets("fine-tuned" in (model_name or "")):
+        if b[0] <= grams < b[1]:
+            return b
     return None
+
+
+def typical_error_g(grams: float, model_name: str | None) -> float | None:
+    """The model's mean absolute error on held-out test plates where it read about this many grams."""
+    b = _bucket(grams, model_name)
+    return b[2] if b else None
+
+
+def typical_bias_g(grams: float, model_name: str | None) -> float | None:
+    """How far, on average, the model read high (+) or low (-) on test plates with this reading."""
+    b = _bucket(grams, model_name)
+    return b[3] if b else None
 
 
 class MassModel:

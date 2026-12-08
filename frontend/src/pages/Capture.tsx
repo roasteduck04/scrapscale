@@ -216,8 +216,15 @@ function Result({ tray, onNext, onChange }: { tray: Tray; onNext: () => void; on
       {fixError && <div className="banner error" role="alert">{fixError}</div>}
       {tray.uncertainty_g != null && (
         <p style={{ margin: 0, color: "var(--ink-2)", fontSize: 13 }}>
-          ± is the model's typical error for this amount on held-out test plates. Per-dish totals over many
+          ± is the model's typical error at this reading on held-out test plates. Per-dish totals over many
           trays are much tighter than one plate.
+          {tray.typical_bias_g != null && Math.abs(tray.typical_bias_g) >= 5 && (
+            <>
+              {" "}At this reading it tended to read about {fmt.g(Math.abs(tray.typical_bias_g))} g{" "}
+              {tray.typical_bias_g > 0 ? "high" : "low"}; that doesn't average out, so the weekly scale check
+              measures it for this canteen.
+            </>
+          )}
         </p>
       )}
       {tray.notes && <p style={{ margin: 0, color: "var(--ink-2)" }}>{tray.notes}</p>}

@@ -214,10 +214,12 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
         out["waste_g"] = max(0.0, out["leftover_g"] - out["inedible_g"])
         out["waste_share"] = out["waste_g"] / out["portion_g"] if out["portion_g"] else 0.0
         out["photo_url"] = f"/uploads/{out['photo']}" if out["photo"] else None
-        out["uncertainty_g"] = None
+        out["uncertainty_g"] = out["typical_bias_g"] = None
         if out["method"] == "model":
-            mass = state["mass_model"]
-            out["uncertainty_g"] = estimators.typical_error_g(out["leftover_g"], getattr(mass, "name", None))
+            name = getattr(state["mass_model"], "name", None)
+            out["uncertainty_g"] = estimators.typical_error_g(out["leftover_g"], name)
+            if settings.grams_factor == 1.0:  # a site correction replaces the test-set bias
+                out["typical_bias_g"] = estimators.typical_bias_g(out["leftover_g"], name)
         # The model was trained on plates with food, so an empty plate still reads as some grams. With the
         # site's empty-plate reading (from calibration, before any scale correction) we flag readings that
         # may be a clean plate.

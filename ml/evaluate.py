@@ -13,7 +13,7 @@ import numpy as np
 from PIL import Image
 
 from ml.predict import MassEstimator
-from ml.train import by_size, metrics, small_plate_summary
+from ml.train import by_predicted_size, by_size, metrics, small_plate_summary
 
 
 def evaluate_dir(model_dir: str, manifest: str = "data/manifest.csv", split: str = "test") -> dict:
@@ -23,7 +23,8 @@ def evaluate_dir(model_dir: str, manifest: str = "data/manifest.csv", split: str
     y = np.array([float(r["mass_g"]) for r in rows])
     p = np.array([est.grams(Image.open(r["image"])) for r in rows])
     return {"model": est.name, "what": "four-turn average, as the app runs it", **metrics(y, p),
-            "by_size": by_size(y, p), "small_plates": small_plate_summary(y, p)}
+            "by_size": by_size(y, p), "by_predicted_size": by_predicted_size(y, p),
+            "small_plates": small_plate_summary(y, p)}
 
 
 def main():
