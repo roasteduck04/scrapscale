@@ -39,9 +39,10 @@ class FakeMass:
 
 @pytest.fixture
 def make_client(tmp_path):
-    def _make(vision=None, mass=None, admin_token="", empty_plate_g=None):
+    def _make(vision=None, mass=None, admin_token="", empty_plate_g=None, photo_days=30):
         settings = Settings(db_path=tmp_path / "t.db", upload_dir=tmp_path / "up", model_dir=tmp_path / "m",
-                            vision_llm="off", admin_token=admin_token, empty_plate_g=empty_plate_g)
+                            vision_llm="off", admin_token=admin_token, empty_plate_g=empty_plate_g,
+                            photo_days=photo_days)
         app = create_app(settings, vision=vision, mass_model=mass)
         app.state.conn.execute("DELETE FROM menu_items")
         seed.seed_menu(app.state.conn)
@@ -387,3 +388,45 @@ def test_mostly_left_tag_dropped_when_only_bones_are_left(make_client):
     c = make_client(mass=FakeMass(10.0))  # chicken rice has 15 g of bones
     t = post_tray(c, menu_item_id=chicken_rice_id(c), mostly_left="meat").json()
     assert t["waste_g"] == 0 and t["mostly_left"] is None
+
+
+def test_cut_inside_the_model_error_is_held_back():
+    waste = [400 - (250 + i) for i in range(100)]  # suggests 400 -> 340 g (a 60 g cut)
+    held: list = []
+    assert cuts(stats.suggestions([dish_with(waste)], days=7, error_at=lambda g: 80.0, held_back=held)) == []
+    assert held and held[0]["cut_g"] == 60 and held[0]["typical_error_g"] == 80.0
+    assert cuts(stats.suggestions([dish_with(waste)], days=7, error_at=lambda g: 20.0))
+
+
+def test_net_change_interval_separates_a_real_fall_from_noise():
+    rng = __import__("random").Random(0)
+    flat = [rng.uniform(40, 60) for _ in range(200)]
+    lo, hi = stats._net_interval([50.0 + rng.uniform(-10, 10) for _ in range(200)],
+                                 [30.0 + rng.uniform(-10, 10) for _ in range(200)], flat, flat)
+    assert hi < 0  # a 40% fall is clear
+    lo, hi = stats._net_interval([50.0, 10.0, 90.0] * 3, [45.0, 5.0, 95.0] * 3, flat, flat)
+    assert lo < 0 < hi  # 9 noisy trays: not clear
+
+
+def test_photos_expire_and_can_be_switched_off(make_client, tmp_path):
+    c = make_client(mass=FakeMass(80.0))
+    t = post_tray(c, menu_item_id=chicken_rice_id(c)).json()
+    assert t["photo_url"] and (tmp_path / "up" / t["photo"]).exists()
+    c.app.state.conn.execute("UPDATE trays SET created_at = '2020-01-01T12:00:00' WHERE id = ?", (t["id"],))
+    c.app.state.conn.commit()
+    post_tray(c, menu_item_id=chicken_rice_id(c))  # any new tray triggers the clean-up
+    old = c.get(f"/api/trays/{t['id']}").json()
+    assert old["photo_url"] is None and old["leftover_g"] == 80 and not (tmp_path / "up" / t["photo"]).exists()
+
+
+def test_no_photos_kept_when_photo_days_is_zero(make_client, tmp_path):
+    c = make_client(mass=FakeMass(80.0), photo_days=0)
+    t = post_tray(c, menu_item_id=chicken_rice_id(c)).json()
+    assert t["photo_url"] is None and t["leftover_g"] == 80
+    assert not any((tmp_path / "up").iterdir())
+
+
+def test_vision_seeing_only_bones_offers_clean_plate(make_client):
+    c = make_client(vision=FakeVision(inedible_only=True), mass=FakeMass(30.0))
+    t = post_tray(c).json()
+    assert t["looks_clean"] is True

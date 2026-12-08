@@ -83,3 +83,17 @@ def test_zoom_keeps_the_photo_size():
     img = plate_photo()
     for f in (0.6, 1.0, 1.5):
         assert zoom(img, f).size == img.size
+
+
+@pytest.mark.slow
+def test_shipped_half_precision_model_matches_the_scored_one():
+    """models/ ships a float16 copy; it must read the same grams as the float32 model that was scored."""
+    from ml.predict import MassEstimator
+
+    full = REPO / "data" / "models"
+    if not (full / "mass_finetuned.pt").exists():
+        pytest.skip("no float32 model in data/models (only on the machine that imported it)")
+    a, b = MassEstimator(full), MassEstimator(REPO / "models")
+    for frac in (0.4, 0.6, 0.8):
+        ga, gb = a.grams(plate_photo(plate_frac=frac)), b.grams(plate_photo(plate_frac=frac))
+        assert abs(ga - gb) <= max(1.0, 0.01 * ga), (ga, gb)

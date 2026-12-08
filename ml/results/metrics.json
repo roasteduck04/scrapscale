@@ -951,5 +951,115 @@
       "test": 0.037848605577689244,
       "val_if_split_per_dish_at_random": 0.8555133079847909
     }
+  },
+  "comparison": {
+    "what": "frozen-feature head vs fine-tuned, both four-turn averaged, same test plates; paired bootstrap over plates",
+    "frozen": {
+      "model": "facebook/dinov2-small + ridge",
+      "mae_g": 32.17470119521912
+    },
+    "finetuned": {
+      "model": "facebook/dinov2-small fine-tuned",
+      "mae_g": 27.870916334661356
+    },
+    "mae_gain_g": 4.303784860557766,
+    "ci95_g": [
+      1.6843625498007953,
+      7.02812749003984
+    ],
+    "share_of_resamples_with_gain": 0.9994,
+    "share_of_plates_closer": 0.5557768924302788,
+    "n": 502,
+    "draws": 10000
+  },
+  "same_plate_pairs": {
+    "what": "consecutive test photos < 120 s apart (the same plate with an ingredient added); does the predicted change in grams have the right sign, and how close is it",
+    "finetuned": {
+      "pairs": 352,
+      "pairs_with_change_of_5g_or_more": 351,
+      "right_direction": 0.9743589743589743,
+      "correlation_of_changes": 0.9150651403809806,
+      "mae_of_change_g": 24.82301136363636,
+      "median_true_change_g": 74.0
+    },
+    "frozen": {
+      "pairs": 352,
+      "pairs_with_change_of_5g_or_more": 351,
+      "right_direction": 0.9544159544159544,
+      "correlation_of_changes": 0.8855492569764017,
+      "mae_of_change_g": 31.05482954545455,
+      "median_true_change_g": 74.0
+    }
+  },
+  "pixel_baseline": {
+    "what": "share of clearly coloured or dark pixels in the photo's centre, plus mean food colour -> ridge on log grams (no learned image features)",
+    "dark_cutoff_chosen_on_val": 110,
+    "val_mae_g_by_cutoff": {
+      "80": 72.67089011275229,
+      "110": 71.75437387652,
+      "140": 80.73522100220828
+    },
+    "train_correlation_food_area_vs_log_grams": 0.6439014316474096,
+    "test": {
+      "mae_g": 69.06953281681884,
+      "median_ae_g": 48.74103246414851,
+      "mape_pct": 56.54854375552102,
+      "within_20pct": 0.34063745019920316,
+      "mean_bias_g": -13.340480814982985,
+      "median_ratio": 0.9975812119996141,
+      "n": 502
+    },
+    "test_by_size": [
+      {
+        "grams": "0-50",
+        "mae_g": 52.0815887536227,
+        "median_ae_g": 42.462914304966716,
+        "mape_pct": 209.0755951570253,
+        "within_20pct": 0.06896551724137931,
+        "mean_bias_g": 51.26552775476668,
+        "median_ratio": 2.636121152290343,
+        "n": 58
+      },
+      {
+        "grams": "50-100",
+        "mae_g": 42.26966821791036,
+        "median_ae_g": 27.935150588795764,
+        "mape_pct": 60.710462026233216,
+        "within_20pct": 0.3368421052631579,
+        "mean_bias_g": 35.08458354229397,
+        "median_ratio": 1.397177083440847,
+        "n": 95
+      },
+      {
+        "grams": "100-200",
+        "mae_g": 46.030362732697405,
+        "median_ae_g": 36.1862860715068,
+        "mape_pct": 33.019657389956215,
+        "within_20pct": 0.4057971014492754,
+        "mean_bias_g": 5.807172980210692,
+        "median_ratio": 0.9923361697863144,
+        "n": 138
+      },
+      {
+        "grams": "200-400",
+        "mae_g": 72.00865379478591,
+        "median_ae_g": 64.57466006538526,
+        "mape_pct": 26.005450886071042,
+        "within_20pct": 0.43037974683544306,
+        "mean_bias_g": -29.707654613113178,
+        "median_ratio": 0.88934060316781,
+        "n": 158
+      },
+      {
+        "grams": "400-",
+        "mae_g": 186.9244809234536,
+        "median_ae_g": 168.98425089107877,
+        "mape_pct": 34.48899233695748,
+        "within_20pct": 0.20754716981132076,
+        "mean_bias_g": -171.904487883265,
+        "median_ratio": 0.6322740846588905,
+        "n": 53
+      }
+    ]
   }
 }

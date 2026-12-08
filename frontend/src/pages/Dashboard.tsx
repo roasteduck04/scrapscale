@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, LabelList, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
-import { api, fmt, LEFTOVER_LABEL, type DayStat, type DishStat, type Stats, type Suggestion } from "../api";
+import { api, fmt, LEFTOVER_LABEL, type DayStat, type DishStat, type HeldBack, type Stats, type Suggestion } from "../api";
 import { InfoIcon, WarnIcon } from "../icons";
 
 const RANGES = [7, 14, 28] as const;
@@ -83,7 +83,7 @@ export default function Dashboard() {
               </WithTable>
             </div>
             <div className="stack">
-              <Suggestions items={stats.suggestions} onApplied={load} totals={totals} />
+              <Suggestions items={stats.suggestions} held={stats.held_back ?? []} onApplied={load} totals={totals} />
               <Impact stats={stats} />
             </div>
           </section>
@@ -255,7 +255,9 @@ function DayTable({ rows }: { rows: DayStat[] }) {
 
 // ------------------------------------------------------------------ actions
 
-function Suggestions({ items, onApplied, totals }: { items: Suggestion[]; onApplied: () => void; totals: Stats["totals"] }) {
+function Suggestions({ items, held, onApplied, totals }: {
+  items: Suggestion[]; held: HeldBack[]; onApplied: () => void; totals: Stats["totals"];
+}) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const keyOf = (s: Suggestion) => `${s.menu_item_id}-${s.kind}`;
@@ -332,6 +334,18 @@ function Suggestions({ items, onApplied, totals }: { items: Suggestion[]; onAppl
           </div>
         ))
       )}
+      {held.length > 0 && (
+        <p className="why" style={{ marginTop: 8 }}>
+          Not suggested yet:{" "}
+          {held.map((h, i) => (
+            <span key={h.menu_item_id}>
+              {i > 0 && "; "}
+              {h.name} (a {fmt.g(h.cut_g)} g cut, inside the model's typical error of {fmt.g(h.typical_error_g)} g)
+            </span>
+          ))}
+          . Weigh a few of these plates to confirm first.
+        </p>
+      )}
     </div>
   );
 }
@@ -355,6 +369,11 @@ function PartAdvice({ m }: { m: NonNullable<Suggestion["mostly_left"]> }) {
       )}
     </div>
   );
+}
+
+function signedPct(x: number) {
+  const v = Math.round(x * 100);
+  return `${v < 0 ? "−" : v > 0 ? "+" : ""}${Math.abs(v)}%`;
 }
 
 // Wait this long after a change before judging it: day-to-day noise is larger than a week's effect.
@@ -402,7 +421,15 @@ function Impact({ stats }: { stats: Stats }) {
                   {c.net_change_share < 0 ? "−" : "+"}
                   {Math.abs(Math.round(c.net_change_share * 100))}%
                 </strong>{" "}
-                waste per tray.
+                waste per tray
+                {c.net_change_interval ? (
+                  <>
+                    {" "}(95% range {signedPct(c.net_change_interval[0])} to {signedPct(c.net_change_interval[1])}).{" "}
+                    {c.net_change_interval[0] > 0 || c.net_change_interval[1] < 0
+                      ? c.net_change_share < 0 ? "A clear fall." : "A clear rise."
+                      : "Not clear yet: the range includes no change, so wait for more trays."}
+                  </>
+                ) : "."}
               </div>
             )}
           </div>

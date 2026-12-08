@@ -44,6 +44,7 @@ turns and averages them (so the way the phone is held doesn't matter); that is w
 | Model | Mean abs. error | Median abs. error | Within 20% of true weight |
 |---|---|---|---|
 | Always predict the typical plate (baseline) | 115.0 g | 96.5 g | 18% |
+| Count food pixels: classic image processing, no learned features (`ml/pixel_baseline.py`) | 69.1 g | 48.7 g | 34% |
 | Frozen DINOv2-small + ridge, single view | 33.4 g | 21.1 g | 64% |
 | Same, averaged over four turns | 32.2 g | 20.6 g | 65% |
 | **DINOv2-small fine-tuned end to end, four turns (what the app runs)** | **27.9 g** | 18.7 g | 70% |
@@ -78,11 +79,17 @@ Leftovers are smaller than full meals, so error by plate size matters more than 
 
 (Fine-tuned model, as the app runs it. The frozen model's table is in `metrics.json`.)
 
+- **Can it tell more from less on the same plate?** That is the leftover question (what was served vs
+  what came back). Nutrition5k photographed each plate as ingredients were added, so consecutive test
+  photos are often the same plate with more on it. On 352 such pairs the fine-tuned model got the
+  direction of the change right **97%** of the time (frozen: 95%), and the change in grams correlates
+  0.92 with the weighed change (error on the change 25 g; median change 74 g). Food was added here, not
+  eaten, so it's the same question run backwards (`python -m ml.pairs`).
 - **Leftover-sized plates (under 150 g, n = 234):** 18.1 g mean error per plate, no better than the frozen
   model (18.3 g). The fine-tuned model's gain is on larger plates.
 - **What a portion decision rests on:** the dashboard works on averages per dish, where random errors
   cancel and a bias doesn't. On test, the fine-tuned model over-reads plates under 400 g by about
-  **+13 g**; on validation it didn't (+1 g mean, +3% median), so this is a shift between capture
+  **+14 g** (+13 g on those under 150 g); on validation it didn't (+1 g mean, +3% median), so this is a shift between capture
   sessions, not something we could have tuned away without peeking at test. Averaged over 30
   leftover-sized plates its error is **13 g**, against **6 g** for the frozen model (bias +5 g). So: better
   per plate, worse on dish averages for this test set. We kept the rule we set in advance and report both.
@@ -131,11 +138,11 @@ its far-camera case to 5%: `robustness_frozen` in `metrics.json`.)
 
 - **Phone orientation:** handled by design. The app averages the four turns, so a turned photo gives the
   same average by construction; the 0% is a check that this works, not a finding about the model.
-- **Camera height:** handled by the one-time calibration (`scripts/calibrate_camera.py`). It scales the
-  photo so the site's standard plate looks the size plates do in the training photos. In this test the
-  calibration is measured the way a site does it, against the fixed training reference with no access to
-  the original photos, but from the median plate across the 100 shots; one empty plate at a real site
-  will be noisier. (The 1% on a turned phone is the calibration seeing a rotated, non-square photo
+- **Camera height:** the one-time calibration (`scripts/calibrate_camera.py`) scales the photo so the
+  site's standard plate looks the size plates do in the training photos. Treat the 3% as an upper bound
+  on how well this can work, not a field result: the "further away" photo here is a digital shrink, which
+  zooming back almost exactly undoes (a real camera also changes perspective and sharpness), and the
+  calibration used the median plate across the 100 shots, where a site has one empty-plate photo. (The 1% on a turned phone is the calibration seeing a rotated, non-square photo
   slightly differently.)
 - **Compression and lighting:** a JPEG upload moves the estimate about 1%, well inside the model's
   typical error. Darker lighting barely moves the model (1–2%), but the plate finder used by calibration
@@ -163,6 +170,10 @@ port 5173; on the same Wi-Fi a phone can open the capture page at the machine's 
 Optional:
 - **Vision model:** set `ANTHROPIC_API_KEY` (or sign in with `ant auth login` and set `PLATE_VISION_LLM=on`).
   It then identifies the dish and gives a comparison estimate. Set `PLATE_VISION_LLM=off` to disable it.
+- **Photos:** tray photos are kept for `PLATE_PHOTO_DAYS` days (default 30, so estimates can be checked),
+  then deleted; the grams stay. `PLATE_PHOTO_DAYS=0` stores no photos at all. Photo names are random,
+  so a photo can't be found from a tray number. Photos show plates, not people: mount the camera so
+  diners' faces are out of frame.
 - **Admin token:** set `PLATE_ADMIN_TOKEN` on a shared deployment; editing the menu and deleting trays then
   ask for it once per device. Scanning stays open so a mounted tablet needs no login.
 - **Our model:** the fine-tuned model ships in `models/` (45 MB) and loads automatically (it falls back
@@ -210,6 +221,10 @@ python -m ml.features --tta --rotations   # frozen DINOv2 features of each photo
                                           # (~45 min on a laptop CPU, a few minutes on a GPU)
 python -m ml.train        # ridge / MLP heads vs a median baseline -> ml/results/metrics.json
 python -m ml.robustness   # same plate photographed differently: how much does the estimate move?
+python -m ml.compare      # frozen vs fine-tuned on the same test plates, paired bootstrap
+python -m ml.pairs        # same plate, more vs less food: does the estimate move the right way?
+python -m ml.pixel_baseline   # classic food-pixel counting, for comparison
+python -m ml.scale_check  # simulate the weekly scale check on the test split
 python -m ml.finetune     # optional, GPU: fine-tune the backbone end to end
 ```
 
@@ -227,7 +242,7 @@ Singapore dishes will be lower until the model is checked against locally weighe
 
 ## Tests
 ```
-python -m pytest -m "not slow"   # API, portion advice, calibration (52 tests, seconds)
+python -m pytest -m "not slow"   # API, portion advice, calibration (57 tests, seconds)
 python -m pytest                 # also runs the shipped model on a photo (downloads DINOv2 once)
 ```
 GitHub Actions runs both, builds the web app, and builds and health-checks the Docker image on every push.

@@ -1,6 +1,7 @@
 """Is the fine-tuned model really better than the frozen-feature one, or is the gap noise?
 
 Usage:  python -m ml.compare [--model-dir data/models] [--manifest data/manifest.csv] [--draws 10000]
+        python -m ml.compare --from-csv     # re-run the statistics on the saved predictions (seconds)
 
 Scores both models on the same test photos, the way the app runs them (four-turn average), and
 resamples the test plates with replacement (paired bootstrap) to get a 95% interval for the drop in
@@ -50,7 +51,18 @@ def main():
     ap.add_argument("--model-dir", default="data/models")
     ap.add_argument("--manifest", default="data/manifest.csv")
     ap.add_argument("--draws", type=int, default=10000)
+    ap.add_argument("--from-csv", action="store_true", help=f"reuse {OUT_CSV} instead of predicting again")
     args = ap.parse_args()
+    if args.from_csv:
+        with open(OUT_CSV, newline="") as f:
+            saved = list(csv.DictReader(f))
+        y = np.array([float(r["true_g"]) for r in saved])
+        frozen = np.array([float(r["frozen_g"]) for r in saved])
+        ft = np.array([float(r["finetuned_g"]) for r in saved])
+        names = json.loads(METRICS.read_text()).get("comparison", {}) if METRICS.exists() else {}
+        report_and_save(y, frozen, ft, names.get("frozen", {}).get("model", "frozen"),
+                        names.get("finetuned", {}).get("model", "fine-tuned"), args.draws)
+        return
 
     model_dir = Path(args.model_dir)
     if not (model_dir / "mass_finetuned.pt").exists() or not (model_dir / "mass_head.npz").exists():
@@ -74,11 +86,15 @@ def main():
         for r, a, b in zip(rows, frozen, ft):
             w.writerow([r["dish_id"], f"{float(r['mass_g']):.1f}", f"{a:.1f}", f"{b:.1f}"])
 
+    report_and_save(y, frozen, ft, frozen_name, ft_name, args.draws)
+
+
+def report_and_save(y, frozen, ft, frozen_name: str, ft_name: str, draws: int):
     result = {"what": "frozen-feature head vs fine-tuned, both four-turn averaged, same test plates; "
                       "paired bootstrap over plates",
               "frozen": {"model": frozen_name, "mae_g": float(np.abs(frozen - y).mean())},
               "finetuned": {"model": ft_name, "mae_g": float(np.abs(ft - y).mean())},
-              **paired_bootstrap(y, frozen, ft, args.draws)}
+              **paired_bootstrap(y, frozen, ft, draws)}
     report = json.loads(METRICS.read_text()) if METRICS.exists() else {}
     report["comparison"] = result
     METRICS.write_text(json.dumps(report, indent=2))

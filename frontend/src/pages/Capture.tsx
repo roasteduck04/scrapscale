@@ -216,13 +216,12 @@ function Result({ tray, onNext, onChange }: { tray: Tray; onNext: () => void; on
       {fixError && <div className="banner error" role="alert">{fixError}</div>}
       {tray.uncertainty_g != null && (
         <p style={{ margin: 0, color: "var(--ink-2)", fontSize: 13 }}>
-          ± is the model's typical error at this reading on held-out test plates. Per-dish totals over many
-          trays are much tighter than one plate.
+          ± is the model's typical error at this reading on held-out test plates. Over many trays the random
+          part averages out; a steady bias doesn't.
           {tray.typical_bias_g != null && Math.abs(tray.typical_bias_g) >= 5 && (
             <>
               {" "}At this reading it tended to read about {fmt.g(Math.abs(tray.typical_bias_g))} g{" "}
-              {tray.typical_bias_g > 0 ? "high" : "low"}; that doesn't average out, so the weekly scale check
-              measures it for this canteen.
+              {tray.typical_bias_g > 0 ? "high" : "low"}, so the weekly scale check measures that for this canteen.
             </>
           )}
         </p>

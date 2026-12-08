@@ -125,6 +125,11 @@ class MassModel:
 
 # ---------------------------------------------------------------- vision LLM
 
+# Added to a tray's notes when the vision model sees only bones, shells or garnish: the app then offers
+# to record the plate as clean, like a reading near the empty plate.
+INEDIBLE_NOTE = "(only inedible parts left)"
+
+
 class TrayReading(BaseModel):
     dish: str = Field(description="Exact menu name of the dish on the plate, or 'unknown'")
     leftover_fraction: float = Field(description="Share of the original serving left on the plate, 0.0 to 1.0")
@@ -245,7 +250,7 @@ def analyze(
     elif mass_model is not None:
         grams, method = mass_model.grams(img), "model"
         if reading is not None and reading.inedible_only:
-            notes = (notes + " (only inedible parts left)").strip()
+            notes = (notes + " " + INEDIBLE_NOTE).strip()
     elif llm_g is not None:
         grams, method = llm_g, "vision_llm"
     else:

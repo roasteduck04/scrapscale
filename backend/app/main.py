@@ -58,6 +58,20 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
     # commit can't include another's half-finished changes.
     write_lock = threading.Lock()
 
+    def purge_old_photos():
+        """Delete tray photos older than PLATE_PHOTO_DAYS (the grams and the rest of the tray stay)."""
+        cutoff = (datetime.now() - timedelta(days=max(0, settings.photo_days))).isoformat(timespec="seconds")
+        with write_lock:
+            old = conn.execute("SELECT id, photo FROM trays WHERE photo IS NOT NULL AND created_at < ?",
+                               (cutoff,)).fetchall()
+            for row in old:
+                (settings.upload_dir / row["photo"]).unlink(missing_ok=True)
+            if old:
+                conn.executemany("UPDATE trays SET photo = NULL WHERE id = ?", [(r["id"],) for r in old])
+                conn.commit()
+
+    purge_old_photos()
+
     def require_admin(x_admin_token: str | None = Header(default=None)):
         """Menu edits and deletions need PLATE_ADMIN_TOKEN when it is set (scanning stays open)."""
         if settings.admin_token and x_admin_token != settings.admin_token:
@@ -186,7 +200,7 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
             raise HTTPException(422, str(e))
 
         name = None
-        if img is not None:
+        if img is not None and settings.photo_days > 0:
             name = f"{uuid.uuid4().hex}.jpg"
             img.thumbnail((1600, 1600))
             img.save(settings.upload_dir / name, format="JPEG", quality=85)
@@ -201,6 +215,7 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
                  result.portion_g, result.method, result.dish_method, result.llm_leftover_g, result.notes,
                  None if result.leftover_g - bones <= 0 else mostly_left, bones))
             conn.commit()
+        purge_old_photos()
         return tray(cur.lastrowid)
 
     def tray(tray_id: int) -> dict:
@@ -223,8 +238,10 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
         # The model was trained on plates with food, so an empty plate still reads as some grams. With the
         # site's empty-plate reading (from calibration, before any scale correction) we flag readings that
         # may be a clean plate.
-        out["looks_clean"] = bool(out["method"] == "model" and settings.empty_plate_g
-                                  and out["leftover_g"] <= settings.empty_plate_g * settings.grams_factor * CLEAN_MARGIN)
+        near_empty = bool(settings.empty_plate_g
+                          and out["leftover_g"] <= settings.empty_plate_g * settings.grams_factor * CLEAN_MARGIN)
+        out["looks_clean"] = bool(out["method"] == "model" and out["leftover_g"] > 0
+                                  and (near_empty or estimators.INEDIBLE_NOTE in (out["notes"] or "")))
         return out
 
     @app.post("/api/trays/{tray_id}/clean")
@@ -271,7 +288,18 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
 
     @app.get("/api/stats")
     def get_stats(days: int = 28):
-        return stats.summary(conn, max(1, min(days, 365)))
+        # Which model's error table applies, without loading the model: the fine-tuned one wins when present.
+        mass = state["mass_model"]
+        if mass is not None:
+            name = getattr(mass, "name", None)
+        elif (settings.model_dir / "mass_finetuned.pt").exists():
+            name = "fine-tuned"
+        elif any((settings.model_dir / f).exists() for f in ("mass_head.npz", "mass_head.joblib")):
+            name = "frozen"
+        else:
+            name = None
+        error_at = (lambda g: estimators.typical_error_g(g, name)) if name else None
+        return stats.summary(conn, max(1, min(days, 365)), error_at=error_at)
 
     # ------------------------------------------------------------ built frontend (production)
 

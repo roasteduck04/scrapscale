@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import math
 import sqlite3
+from collections.abc import Callable
 from datetime import datetime, timedelta
+
+import numpy as np
 
 # A dish gets a portion suggestion when, over the window, at least this many trays were seen and
 # on average at least this share of the serving came back as avoidable waste.
@@ -48,7 +51,10 @@ def window(conn: sqlite3.Connection, days: int, now: datetime | None = None) -> 
     return (end - timedelta(days=days)).isoformat(), end.isoformat()
 
 
-def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = None) -> dict:
+def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = None,
+            error_at: Callable[[float], float | None] | None = None) -> dict:
+    """error_at(grams): the model's typical error at that reading, used to hold back portion cuts
+    smaller than the model can resolve. None: no such check."""
     since, until = window(conn, days, now)
     rows = _rows(conn, since, until)
 
@@ -101,7 +107,8 @@ def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = Non
 
     has_small = {r[0] for r in conn.execute(
         "SELECT menu_item_id FROM portion_changes WHERE kind = 'small_option'")}
-    advice = [a for a in suggestions(by_dish, days)
+    held_back: list[dict] = []
+    advice = [a for a in suggestions(by_dish, days, error_at, held_back)
               if not (a["kind"] == "small_option" and a["menu_item_id"] in has_small)]
     # one saving per dish (a cut and a small serving for the same dish overlap)
     per_dish_saving: dict[int, float] = {}
@@ -131,6 +138,8 @@ def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = Non
         "by_dish": by_dish,
         "daily": days_list,
         "suggestions": advice,
+        # cuts the data points to but that are smaller than the model's typical error at these readings
+        "held_back": held_back,
         "portion_changes": portion_change_impact(conn, now=now),
         "methods": methods,
     }
@@ -170,7 +179,11 @@ def _top_leftover(d: dict, per_week_factor: float = 0.0) -> dict | None:
     return out
 
 
-def suggestions(by_dish: list[dict], days: int) -> list[dict]:
+def suggestions(by_dish: list[dict], days: int, error_at: Callable[[float], float | None] | None = None,
+                held_back: list[dict] | None = None) -> list[dict]:
+    """Portion advice per dish. A cut smaller than the model's typical error at the dish's typical
+    reading (error_at) is not suggested: a small over-read would be enough to produce it. It goes into
+    held_back instead, so the dashboard can say "weigh some plates first"."""
     out = []
     for d in by_dish:
         # Judge only trays served at the current portion; older ones reflect a serving that no longer exists.
@@ -187,7 +200,12 @@ def suggestions(by_dish: list[dict], days: int) -> list[dict]:
 
         # 1. a smaller standard serving that still covers most diners
         new_portion = max(10.0, math.ceil(_percentile(eaten, COVER_SHARE) / 10) * 10)
-        if new_portion < d["portion_g"]:
+        err = error_at(_percentile(waste, 0.5)) if error_at else None
+        if new_portion < d["portion_g"] and err is not None and d["portion_g"] - new_portion < err:
+            if held_back is not None:
+                held_back.append({"menu_item_id": d["menu_item_id"], "name": d["name"],
+                                  "cut_g": d["portion_g"] - new_portion, "typical_error_g": err})
+        elif new_portion < d["portion_g"]:
             cut = d["portion_g"] - new_portion
             # Only food that would have been thrown away counts as saved: a diner who leaves 20 g
             # saves 20 g, not the whole cut. Diners who eat more than the new serving get a top-up.
@@ -234,8 +252,10 @@ def portion_change_impact(conn: sqlite3.Connection, days: int = 14, now: datetim
                 FROM trays t JOIN menu_items m ON m.id = t.menu_item_id
                 WHERE {where} AND t.created_at >= ? AND t.created_at < ?""",
             (*params, since.isoformat(), until.isoformat())).fetchall()
-        vals = [_avoidable(r["leftover_g"], r["bones_g"]) for r in rows]
-        return (sum(vals) / len(vals), len(vals)) if vals else (None, 0)
+        return [_avoidable(r["leftover_g"], r["bones_g"]) for r in rows]
+
+    def mean(vals: list[float]) -> float | None:
+        return sum(vals) / len(vals) if vals else None
 
     for c in changes:
         at = datetime.fromisoformat(c["changed_at"])
@@ -245,19 +265,21 @@ def portion_change_impact(conn: sqlite3.Connection, days: int = 14, now: datetim
         dish = f"t.menu_item_id IN ({','.join('?' * len(ids))})"
         if c["kind"] == "portion":
             # compare servings at the old size with servings at the new size, nothing in between
-            before, n_before = avg(dish + " AND t.portion_g = ?", (*ids, c["old_g"]), lo, at)
-            after, n_after = avg(dish + " AND t.portion_g = ?", (*ids, c["new_g"]), at, hi)
+            b_vals = avg(dish + " AND t.portion_g = ?", (*ids, c["old_g"]), lo, at)
+            a_vals = avg(dish + " AND t.portion_g = ?", (*ids, c["new_g"]), at, hi)
         else:
-            before, n_before = avg(dish, ids, lo, at)
-            after, n_after = avg(dish, ids, at, hi)
+            b_vals, a_vals = avg(dish, ids, lo, at), avg(dish, ids, at, hi)
+        before, after, n_before, n_after = mean(b_vals), mean(a_vals), len(b_vals), len(a_vals)
         # comparison group: dishes with no portion change inside the same four weeks
         changed = sorted({i for i, when in all_changes if lo <= when < hi})
         marks = ",".join("?" * len(changed))
-        ctrl_before, _ = avg(f"t.menu_item_id NOT IN ({marks})", tuple(changed), lo, at)
-        ctrl_after, _ = avg(f"t.menu_item_id NOT IN ({marks})", tuple(changed), at, hi)
-        net = None
+        cb_vals = avg(f"t.menu_item_id NOT IN ({marks})", tuple(changed), lo, at)
+        ca_vals = avg(f"t.menu_item_id NOT IN ({marks})", tuple(changed), at, hi)
+        ctrl_before, ctrl_after = mean(cb_vals), mean(ca_vals)
+        net, interval = None, None
         if before and after is not None and ctrl_before and ctrl_after is not None:
             net = (after - before) / before - (ctrl_after - ctrl_before) / ctrl_before
+            interval = _net_interval(b_vals, a_vals, cb_vals, ca_vals)
         out.append({
             "menu_item_id": c["menu_item_id"], "name": c["name"], "changed_at": c["changed_at"],
             "old_g": c["old_g"], "new_g": c["new_g"], "kind": c["kind"],
@@ -267,5 +289,23 @@ def portion_change_impact(conn: sqlite3.Connection, days: int = 14, now: datetim
             "days_after": max(0.0, ((now or datetime.now()) - at).total_seconds() / 86400),
             "comparison_before_avg_waste_g": ctrl_before, "comparison_after_avg_waste_g": ctrl_after,
             "net_change_share": net,
+            # 95% interval over trays; the dashboard calls a result only when it excludes zero
+            "net_change_interval": interval,
         })
     return out
+
+
+def _net_interval(before, after, ctrl_before, ctrl_after, draws: int = 1000, seed: int = 0):
+    """Bootstrap the net change: resample the trays in each of the four groups with replacement."""
+    rng = np.random.default_rng(seed)
+    means = []
+    for g in (before, after, ctrl_before, ctrl_after):
+        a = np.asarray(g, float)
+        means.append(a[rng.integers(0, len(a), size=(draws, len(a)))].mean(1))
+    b, a, cb, ca = means
+    ok = (b > 0) & (cb > 0)
+    if ok.mean() < 0.95:
+        return None
+    net = (a[ok] - b[ok]) / b[ok] - (ca[ok] - cb[ok]) / cb[ok]
+    lo, hi = np.percentile(net, [2.5, 97.5])
+    return [float(lo), float(hi)]

@@ -74,7 +74,10 @@ export type PortionChange = {
   comparison_before_avg_waste_g: number | null;
   comparison_after_avg_waste_g: number | null;
   net_change_share: number | null;
+  net_change_interval?: [number, number] | null;
 };
+
+export type HeldBack = { menu_item_id: number; name: string; cut_g: number; typical_error_g: number };
 
 export type Stats = {
   window: { days: number; since: string; until: string };
@@ -85,6 +88,7 @@ export type Stats = {
   by_dish: DishStat[];
   daily: DayStat[];
   suggestions: Suggestion[];
+  held_back?: HeldBack[];
   portion_changes: PortionChange[];
   methods: Record<string, number>;
 };
