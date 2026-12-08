@@ -113,8 +113,8 @@ get the same grams.
 | Change to the photo | Single view | + four-turn average | + one-time camera calibration |
 |---|---|---|---|
 | Phone turned 90° | 7% | **0%** | 1% |
-| Camera further away (plate at 0.6× size) | 56% | 56% | **3%** |
-| Camera 1.5× closer (plate edges cut off) | 83% | 84% | 73% |
+| Camera further away (plate at 0.6× size) | 57% | 57% | **3%** |
+| Camera 1.5× closer (plate edges cut off) | 87% | 88% | 77% |
 | Photo saved as JPEG (quality 75) | 1% | 1% | 2% |
 | Lighting 20% darker | 2% | 1% | 5% |
 

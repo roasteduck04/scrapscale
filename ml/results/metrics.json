@@ -894,82 +894,82 @@
     "n": 100,
     "setups": {
       "single_view": {
-        "original_mae_g": 27.371028194427492,
+        "original_mae_g": 26.69077085494995,
         "variants": {
           "camera_1.5x_closer": {
-            "mean_change_pct": 82.87009842003796,
-            "mae_g": 160.09589298248292
+            "mean_change_pct": 86.75353528132506,
+            "mae_g": 160.46810626983643
           },
           "camera_further_0.6x": {
-            "mean_change_pct": 55.9935815582708,
-            "mae_g": 110.61101340293884
+            "mean_change_pct": 57.1425025685807,
+            "mae_g": 114.10205088615417
           },
           "phone_turned_90": {
-            "mean_change_pct": 6.8932558479918,
-            "mae_g": 26.770042934417724
+            "mean_change_pct": 7.131346261206689,
+            "mae_g": 25.706826333999633
           },
           "jpeg_quality_75": {
-            "mean_change_pct": 0.997341038884429,
-            "mae_g": 27.727508602142333
+            "mean_change_pct": 1.031093883642046,
+            "mae_g": 27.022023916244507
           },
           "lighting_20pct_darker": {
-            "mean_change_pct": 1.731254856479726,
-            "mae_g": 27.926254177093504
+            "mean_change_pct": 1.7899186589552478,
+            "mae_g": 27.13839084625244
           }
         }
       },
       "rotation_average": {
-        "original_mae_g": 26.212901210784914,
+        "original_mae_g": 25.393836488723753,
         "variants": {
           "camera_1.5x_closer": {
-            "mean_change_pct": 83.60268106543609,
-            "mae_g": 162.58070810317994
+            "mean_change_pct": 87.52989540545731,
+            "mae_g": 163.02716178894042
           },
           "camera_further_0.6x": {
-            "mean_change_pct": 56.297231363714005,
-            "mae_g": 110.27987572669983
+            "mean_change_pct": 57.45693683154568,
+            "mae_g": 113.80054347991944
           },
           "phone_turned_90": {
-            "mean_change_pct": 1.4465854030590274e-05,
-            "mae_g": 26.21290472984314
+            "mean_change_pct": 1.5267862502614795e-05,
+            "mae_g": 25.393842630386352
           },
           "jpeg_quality_75": {
-            "mean_change_pct": 0.7581485945017855,
-            "mae_g": 26.266748666763306
+            "mean_change_pct": 0.7838447363461368,
+            "mae_g": 25.42341173171997
           },
           "lighting_20pct_darker": {
-            "mean_change_pct": 1.4214120816363565,
-            "mae_g": 26.412180852890014
+            "mean_change_pct": 1.4695525520668988,
+            "mae_g": 25.57643409729004
           }
         }
       },
       "rotation_average_and_calibration": {
-        "original_mae_g": 26.212901210784914,
+        "original_mae_g": 25.393836488723753,
         "variants": {
           "camera_1.5x_closer": {
-            "mean_change_pct": 73.47410011809215,
-            "mae_g": 146.4099956512451
+            "mean_change_pct": 76.8383583684671,
+            "mae_g": 146.40063465118408
           },
           "camera_further_0.6x": {
-            "mean_change_pct": 2.7260441417199286,
-            "mae_g": 24.832980575561525
+            "mean_change_pct": 2.816707198089692,
+            "mae_g": 24.387799310684205
           },
           "phone_turned_90": {
-            "mean_change_pct": 0.7862547692551722,
-            "mae_g": 26.493319549560546
+            "mean_change_pct": 0.8129310539351788,
+            "mae_g": 25.59351438522339
           },
           "jpeg_quality_75": {
-            "mean_change_pct": 1.662056908759886,
-            "mae_g": 25.488645687103272
+            "mean_change_pct": 1.717797738838285,
+            "mae_g": 24.798203163146972
           },
           "lighting_20pct_darker": {
-            "mean_change_pct": 4.971276302130239,
-            "mae_g": 23.91800166130066
+            "mean_change_pct": 5.133354625671344,
+            "mae_g": 23.533672914505004
           }
         }
       }
     },
-    "model": "facebook/dinov2-small fine-tuned"
+    "model": "facebook/dinov2-small fine-tuned (calibrated)"
   },
   "robustness_frozen": {
     "n": 100,
