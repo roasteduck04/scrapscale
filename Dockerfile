@@ -24,7 +24,8 @@ COPY models/ models/
 COPY --from=web /web/dist frontend/dist
 RUN chmod -R a+rwX /app
 EXPOSE 7860
-# On start: the Singapore menu, plus (PLATE_DEMO=1, the default, for a public demo) labelled simulated
-# history ending today, skipped if already there. A real canteen sets PLATE_DEMO=0: menu only.
+# On start, PLATE_DEMO=1 (the default, for a public demo): a fresh copy of the Singapore menu and labelled
+# simulated history ending today, so one visitor's edits don't stay for the next; tray photos are not
+# stored. A real canteen sets PLATE_DEMO=0: the menu is added once, data is kept (mount /app/data).
 ENV PLATE_DEMO=1
-CMD ["sh", "-c", "if [ \"$PLATE_DEMO\" = 1 ]; then python -m backend.app.seed --simulate; else python -m backend.app.seed; fi && uvicorn backend.app.main:app --host 0.0.0.0 --port ${PORT}"]
+CMD ["sh", "-c", "if [ \"$PLATE_DEMO\" = 1 ]; then export PLATE_PHOTO_DAYS=0; python -m backend.app.seed --simulate --reset; else python -m backend.app.seed; fi && uvicorn backend.app.main:app --host 0.0.0.0 --port ${PORT}"]

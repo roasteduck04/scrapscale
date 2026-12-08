@@ -32,8 +32,9 @@ export default function Capture({ health }: { health: Health | null }) {
   const [week, setWeek] = useState<Record<number, number>>({});
   const input = useRef<HTMLInputElement>(null);
 
+  // Real trays only, counted back 7 days from now (simulated demo history doesn't count).
   const loadWeek = () =>
-    api.stats(7).then((s) => setWeek(Object.fromEntries(s.by_dish.map((d) => [d.menu_item_id, d.trays])))).catch(() => {});
+    api.quota().then((q) => setWeek(Object.fromEntries(Object.entries(q.per_dish).map(([k, v]) => [Number(k), v])))).catch(() => {});
   useEffect(() => {
     api.menu().then(setMenu).catch((e) => setError(e.message));
     loadWeek();

@@ -14,6 +14,7 @@ export default function Dashboard() {
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(() => {
+    setError(null);
     api.stats(days, realOnly).then(setStats).catch((e) => setError(String(e.message ?? e)));
   }, [days, realOnly]);
   useEffect(load, [load]);
@@ -445,7 +446,8 @@ function Impact({ stats }: { stats: Stats }) {
       ))}
       {done.map((c) => {
         const before = c.before_avg_waste_g!, after = c.after_avg_waste_g!;
-        const change = (after - before) / before;
+        // No percentage when "before" was zero (every plate came back clean): grams only.
+        const change = before > 0 ? (after - before) / before : null;
         return (
           <div key={c.changed_at + c.menu_item_id} style={{ marginBottom: 8 }}>
             <div style={{ fontWeight: 600 }}>
@@ -455,9 +457,11 @@ function Impact({ stats }: { stats: Stats }) {
             </div>
             <div className="impact">
               <span className="big">{fmt.g(before)} g → {fmt.g(after)} g</span>
-              <span className={change < 0 ? "delta-good" : ""}>
-                {change < 0 ? "▼" : "▲"} {Math.abs(Math.round(change * 100))}% per tray
-              </span>
+              {change != null && (
+                <span className={change < 0 ? "delta-good" : ""}>
+                  {change < 0 ? "▼" : "▲"} {Math.abs(Math.round(change * 100))}% per tray
+                </span>
+              )}
             </div>
             {c.comparison_before_avg_waste_g != null && c.comparison_after_avg_waste_g != null && c.net_change_share != null && (
               <div className="why">

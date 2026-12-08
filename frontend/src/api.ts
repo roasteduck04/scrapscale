@@ -97,21 +97,36 @@ export type Stats = {
 };
 
 const TOKEN_KEY = "platewise-admin-token";
+const SCAN_KEY = "platewise-scan-key";
+
+// A mounted phone is set up once by opening #/capture?key=<PLATE_SCAN_TOKEN>: keep the key, drop it from the URL.
+{
+  const m = window.location.hash.match(/[?&]key=([^&]+)/);
+  if (m) {
+    localStorage.setItem(SCAN_KEY, decodeURIComponent(m[1]));
+    window.history.replaceState(null, "", window.location.hash.replace(/[?&]key=[^&]+/, ""));
+  }
+}
 
 async function request<T>(path: string, init?: RequestInit, retried = false): Promise<T> {
   const headers = new Headers(init?.headers);
   const token = localStorage.getItem(TOKEN_KEY);
   if (token) headers.set("X-Admin-Token", token);
+  const scanKey = localStorage.getItem(SCAN_KEY);
+  if (scanKey) headers.set("X-Scan-Token", scanKey);
   const res = await fetch(path, { ...init, headers });
+  const scanRefused = res.status === 401 && (await res.clone().json().catch(() => ({}))).detail === "scan key required";
   if (res.status === 401 && !retried) {
-    // The server protects menu edits and deletions with an admin token: ask once, remember it.
-    const entered = window.prompt("Admin token for this canteen (asked once, kept on this device):");
+    // The server can protect scanning (scan key) and editing (admin token): ask once, remember it.
+    const entered = window.prompt(scanRefused
+      ? "Scan key for this canteen (asked once, kept on this device):"
+      : "Admin token for this canteen (asked once, kept on this device):");
     if (entered) {
-      localStorage.setItem(TOKEN_KEY, entered.trim());
+      localStorage.setItem(scanRefused ? SCAN_KEY : TOKEN_KEY, entered.trim());
       return request<T>(path, init, true);
     }
   }
-  if (res.status === 401) localStorage.removeItem(TOKEN_KEY);
+  if (res.status === 401) localStorage.removeItem(scanRefused ? SCAN_KEY : TOKEN_KEY);
   if (!res.ok) {
     let detail = `${res.status} ${res.statusText}`;
     try {
@@ -147,6 +162,7 @@ export const api = {
     }));
   },
   stats: (days: number, realOnly = false) => request<Stats>(`/api/stats?days=${days}&real_only=${realOnly}`),
+  quota: () => request<{ per_dish: Record<string, number>; needed_per_week: number }>("/api/quota"),
   trays: (limit = 50) => request<Tray[]>(`/api/trays?limit=${limit}`),
   deleteTray: (id: number) => request<void>(`/api/trays/${id}`, { method: "DELETE" }),
   markClean: (id: number) => request<Tray>(`/api/trays/${id}/clean`, { method: "POST" }),
@@ -165,7 +181,9 @@ export const fmt = {
   g: (g: number) => Math.round(g).toLocaleString("en-SG"),
   pct: (x: number) => `${Math.round(x * 100)}%`,
   int: (n: number) => n.toLocaleString("en-SG"),
-  date: (iso: string) => new Date(iso).toLocaleDateString("en-SG", { day: "numeric", month: "short" }),
+  // A bare date ("2026-12-08") is read as local midnight; new Date() would take it as UTC and show the
+  // previous day west of Greenwich.
+  date: (iso: string) => new Date(iso.length === 10 ? iso + "T00:00:00" : iso).toLocaleDateString("en-SG", { day: "numeric", month: "short" }),
   time: (iso: string) =>
     new Date(iso).toLocaleString("en-SG", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }),
 };

@@ -63,6 +63,12 @@ def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = Non
     plates. Advice is then checked against that over-read (see suggestions). None: no such check."""
     since, until = window(conn, days, now)
     rows = _rows(conn, since, until, real_only)
+    # Rates (per week, per year) use the days the window actually covers: in the first week of a pilot a
+    # 28-day view would otherwise divide one week of trays by four weeks.
+    covered = days
+    if rows:
+        first = datetime.fromisoformat(rows[0]["created_at"]).replace(hour=0, minute=0, second=0, microsecond=0)
+        covered = max(1, min(days, (datetime.fromisoformat(until) - first).days))
 
     total = len(rows)
     # bones/shells as they were when each tray was scanned, so editing the menu doesn't rewrite history
@@ -115,7 +121,7 @@ def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = Non
     has_small = {r[0] for r in conn.execute(
         "SELECT menu_item_id FROM portion_changes WHERE kind = 'small_option'")}
     held_back: list[dict] = []
-    advice = [a for a in suggestions(by_dish, days, bias_at, held_back)
+    advice = [a for a in suggestions(by_dish, covered, bias_at, held_back)
               if not (a["kind"] == "small_option" and a["menu_item_id"] in has_small)]
     # One card per dish: the biggest saving leads, other options for the same dish ride along with it.
     grouped: dict[int, dict] = {}
@@ -137,7 +143,7 @@ def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = Non
         (since, until)).fetchall())
 
     return {
-        "window": {"days": days, "since": since, "until": until},
+        "window": {"days": days, "since": since, "until": until, "days_with_data": covered},
         "totals": {
             "trays": total,
             "waste_kg": waste_g / 1000,
@@ -145,7 +151,7 @@ def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = Non
             "avg_waste_g": waste_g / total if total else 0.0,
             # the waste on scanned trays in this window, scaled to a year (a floor when only a sample
             # of trays is scanned)
-            "per_year_kg": waste_g / 1000 / max(1, days) * 365,
+            "per_year_kg": waste_g / 1000 / covered * 365,
             "suggested_saving_kg_per_year": sum(per_dish_saving.values()) * 52,
             "co2e_per_kg": CO2E_PER_KG,
             # money: only when the site set its ingredient cost (PLATE_FOOD_COST_PER_KG)
@@ -346,3 +352,11 @@ def _net_interval(before, after, ctrl_before, ctrl_after, draws: int = 1000, see
     net = (a[ok] - b[ok]) / b[ok] - (ca[ok] - cb[ok]) / cb[ok]
     lo, hi = np.percentile(net, [2.5, 97.5])
     return [float(lo), float(hi)]
+
+
+def weekly_quota(conn: sqlite3.Connection, now: datetime | None = None) -> dict[int, int]:
+    """Real (not simulated) trays per dish in the last 7 days up to now: the scan page's "12/30"."""
+    since = ((now or datetime.now()) - timedelta(days=7)).isoformat(timespec="seconds")
+    return {r[0]: r[1] for r in conn.execute(
+        f"SELECT t.menu_item_id, COUNT(*) FROM trays t WHERE t.created_at >= ? AND {REAL_ONLY} GROUP BY t.menu_item_id",
+        (since,))}

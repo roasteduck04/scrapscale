@@ -158,43 +158,60 @@ on the test split. Plates and bowls differ in size, so how big the food looks to
 fixed camera is real information. We kept the fixed camera and calibrate it once per site instead.
 
 ## Run it
+Needs Python 3.10+ (tested on 3.12), Node 18+ and internet access on the first run (the DINOv2
+architecture, ~88 MB, downloads from Hugging Face the first time the model loads).
 ```
+python -m venv .venv && . .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu   # CPU build: avoids ~2.5 GB of CUDA wheels
 pip install -r requirements.txt
 cd frontend && npm install && npm run build && cd ..
-python -m backend.app.seed --simulate     # Singapore canteen menu + labelled demo history
+python -m backend.app.seed --simulate     # demo: Singapore menu + labelled simulated history
+# python -m backend.app.seed              # a real canteen: the menu only (then edit it on the Menu page)
 uvicorn backend.app.main:app --port 8000  # open http://localhost:8000
 ```
-For frontend development, run `npm run dev` in `frontend/` (proxies `/api` to port 8000) and open
-port 5173; on the same Wi-Fi a phone can open the capture page at the machine's IP.
+The first scan (or `/api/health`) loads the model, which takes a few seconds. For frontend development,
+run `npm run dev` in `frontend/` (proxies `/api` to port 8000) and open port 5173; on the same Wi-Fi a
+phone can open the capture page at the machine's IP.
 
-Optional:
-- **Vision model:** set `ANTHROPIC_API_KEY` (or sign in with `ant auth login` and set `PLATE_VISION_LLM=on`).
-  It then identifies the dish and gives a comparison estimate. Set `PLATE_VISION_LLM=off` to disable it.
-- **Demo data:** the Docker image adds labelled simulated history when `PLATE_DEMO=1` (the default, for a
-  public demo). A real canteen sets `PLATE_DEMO=0`. The dashboard can also hide simulated trays
-  (**Real trays only**, or `/api/stats?real_only=true`).
-- **Money:** set `PLATE_FOOD_COST_PER_KG` to the canteen's average ingredient cost per kg of cooked food,
-  and savings are also shown in dollars.
-- **Photos:** tray photos are kept for `PLATE_PHOTO_DAYS` days (default 30, so estimates can be checked),
-  then deleted; the grams stay. `PLATE_PHOTO_DAYS=0` stores no photos at all. Photo names are random,
-  so a photo can't be found from a tray number. Photos show plates, not people: mount the camera so
-  diners' faces are out of frame.
-- **Admin token:** set `PLATE_ADMIN_TOKEN` on a shared deployment; editing the menu and deleting trays then
-  ask for it once per device. Scanning stays open so a mounted tablet needs no login.
-- **Our model:** the fine-tuned model ships in `models/` (45 MB) and loads automatically (it falls back
-  to the 8 KB frozen-feature head). The DINOv2-small architecture (~88 MB) downloads from Hugging Face
-  on first run. Models you train yourself (below) go to `data/models/` and take priority.
-Without a vision model, staff pick the dish from the menu.
+The fine-tuned model ships in `models/` (45 MB) and loads automatically (it falls back to the 8 KB
+frozen-feature head). Models you train yourself (below) go to `data/models/` and take priority. Without a
+vision model, staff pick the dish from the menu. Simulated trays are stored with `method = 'simulated'`
+and the dashboard labels them as demo data.
 
-Simulated trays are stored with `method = 'simulated'` and the dashboard labels them as demo data.
+### Settings (environment variables, all optional)
+| Variable | Default | What it does |
+|---|---|---|
+| `PLATE_ADMIN_TOKEN` | unset (open) | Needed to edit the menu, delete trays, and open the tray log and its photos. Set it on any shared deployment; each device asks for it once. |
+| `PLATE_SCAN_TOKEN` | unset (open) | Needed to record trays. Set up the mounted phone once by opening `/#/capture?key=<token>`. |
+| `PLATE_PHOTO_DAYS` | 30 | Days tray photos are kept (to check estimates), then deleted; the grams stay. `0` = never store photos. |
+| `PLATE_CAMERA_ZOOM` | 1.0 | Camera calibration, from `scripts/calibrate_camera.py`. |
+| `PLATE_EMPTY_G` | unset | What the model reads for this site's empty plate (also from the calibration); readings near it offer "record as clean". |
+| `PLATE_GRAMS_FACTOR` | 1.0 | Site scale correction, from `scripts/check_scale.py`. |
+| `PLATE_FOOD_COST_PER_KG` | unset | Average ingredient cost per kg of cooked food; savings are then also shown in dollars. |
+| `PLATE_DEMO` | 1 (Docker only) | `1`: on every start, reset to the menu plus simulated history, photos off. `0`: a real canteen, data kept. |
+| `ANTHROPIC_API_KEY` | unset | Turns on the vision model (dish detection and a comparison estimate). Or `ant auth login` with `PLATE_VISION_LLM=on`. |
+| `PLATE_VISION_LLM` | auto | `on` / `off` / `auto` (on when an API key is set). |
+| `PLATE_VISION_SAMPLE` | 0.1 | When the dish is picked by hand, the share of trays also sent to the vision model for comparison (it takes seconds). |
+| `PLATE_DB`, `PLATE_UPLOADS`, `PLATE_MODEL_DIR` | `data/…`, `models/` | Where the database, photos and model live. |
+| `PLATE_CORS` | localhost:5173 | Allowed origins for the dev frontend. |
+
+Photo links carry a per-photo signature when an admin token is set, so they work in the tray log without
+exposing the token. Photos show plates, not people: mount the camera so diners' faces are out of frame.
 
 ## Deploy
 The `Dockerfile` builds the web app and serves everything from one container on `$PORT` (default 7860),
-with CPU-only PyTorch. It seeds the menu and labelled demo history on start. Works on Hugging Face Spaces
-(Docker SDK), Render or Fly.io; add `ANTHROPIC_API_KEY` as a secret to turn on dish detection.
+with CPU-only PyTorch. Works on Hugging Face Spaces (Docker SDK), Render or Fly.io.
+
+A public demo (resets on every start, no photos stored):
 ```
 docker build -t platewise . && docker run -p 7860:7860 platewise
 ```
+A real canteen (menu only, data kept in a volume, editing and scanning protected):
+```
+docker run -p 7860:7860 -e PLATE_DEMO=0 -e PLATE_ADMIN_TOKEN=<long random> -e PLATE_SCAN_TOKEN=<another> \
+  -v platewise-data:/app/data platewise
+```
+Without the `-v` volume, all trays are lost when the container restarts.
 ## Setting up at a canteen
 1. **Camera:** an old phone or tablet on a stand above the tray return, pointing straight down, high enough
    that a whole plate fits with a small border. Open the capture page in its browser.
@@ -258,7 +275,7 @@ Singapore dishes will be lower until the model is checked against locally weighe
 
 ## Tests
 ```
-python -m pytest -m "not slow"   # API, portion advice, calibration (59 tests, seconds)
+python -m pytest -m "not slow"   # API, portion advice, calibration (67 tests, seconds)
 python -m pytest                 # also runs the shipped model on a photo (downloads DINOv2 once)
 ```
 GitHub Actions runs both, builds the web app, and builds and health-checks the Docker image on every push.

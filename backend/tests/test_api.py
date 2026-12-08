@@ -39,10 +39,11 @@ class FakeMass:
 
 @pytest.fixture
 def make_client(tmp_path):
-    def _make(vision=None, mass=None, admin_token="", empty_plate_g=None, photo_days=30):
+    def _make(vision=None, mass=None, admin_token="", empty_plate_g=None, photo_days=30, scan_token="",
+              vision_sample=1.0):
         settings = Settings(db_path=tmp_path / "t.db", upload_dir=tmp_path / "up", model_dir=tmp_path / "m",
                             vision_llm="off", admin_token=admin_token, empty_plate_g=empty_plate_g,
-                            photo_days=photo_days)
+                            photo_days=photo_days, scan_token=scan_token, vision_sample=vision_sample)
         app = create_app(settings, vision=vision, mass_model=mass)
         app.state.conn.execute("DELETE FROM menu_items")
         seed.seed_menu(app.state.conn)
@@ -459,3 +460,75 @@ def test_tray_remembers_which_model_read_it(make_client):
     assert t["model"] == "fake"
     manual = c.post("/api/trays", data={"menu_item_id": str(chicken_rice_id(c)), "leftover_fraction": "0"}).json()
     assert manual["model"] is None
+
+
+def test_huge_image_in_a_small_file_is_refused(make_client):
+    c = make_client(mass=FakeMass(80.0))
+    buf = io.BytesIO()
+    Image.new("1", (9000, 9000)).save(buf, format="PNG")  # 81 megapixels, a few KB on disk
+    r = c.post("/api/trays", files={"photo": ("t.png", buf.getvalue(), "image/png")},
+               data={"menu_item_id": str(chicken_rice_id(c))})
+    assert r.status_code == 422 and "too large" in r.json()["detail"]
+
+
+def test_big_photos_are_shrunk_before_analysis():
+    buf = io.BytesIO()
+    Image.new("RGB", (4000, 3000), (200, 180, 150)).save(buf, format="JPEG")
+    img = estimators.load_photo(buf.getvalue())
+    assert max(img.size) <= estimators.WORK_SIZE
+
+
+def test_oversized_upload_is_refused_before_reading(make_client):
+    c = make_client()
+    r = c.post("/api/trays", content=b"x" * 10, headers={"Content-Length": str(50_000_000),
+                                                          "Content-Type": "multipart/form-data; boundary=x"})
+    assert r.status_code == 413
+
+
+def test_with_an_admin_token_the_tray_log_and_photos_are_private(make_client):
+    c = make_client(mass=FakeMass(80.0), admin_token="s3cret")
+    t = post_tray(c, menu_item_id=chicken_rice_id(c)).json()  # scanning stays open
+    assert "sig=" in t["photo_url"]
+    assert c.get("/api/trays").status_code == 401
+    assert c.get("/api/trays", headers={"X-Admin-Token": "s3cret"}).status_code == 200
+    assert c.get(t["photo_url"]).status_code == 200
+    assert c.get("/uploads/" + t["photo"]).status_code == 403  # no signature
+    assert c.get(t["photo_url"].replace(t["photo"][:4], "0000")).status_code in (403, 404)
+
+
+def test_scan_key_protects_recording_trays(make_client):
+    c = make_client(mass=FakeMass(80.0), scan_token="k3y", admin_token="s3cret")
+    dish = chicken_rice_id(c)
+    assert post_tray(c, menu_item_id=dish).status_code == 401
+    ok = c.post("/api/trays", files={"photo": ("t.jpg", jpeg(), "image/jpeg")},
+                data={"menu_item_id": str(dish)}, headers={"X-Scan-Token": "k3y"})
+    assert ok.status_code == 201
+    assert c.post(f"/api/trays/{ok.json()['id']}/clean").status_code == 401
+    assert c.post(f"/api/trays/{ok.json()['id']}/clean", headers={"X-Admin-Token": "s3cret"}).status_code == 200
+
+
+def test_rates_use_the_days_the_window_actually_covers(make_client):
+    c = make_client()
+    seed.simulate(c.app.state.conn, days=6, end=datetime(2026, 12, 1, 23))
+    week = c.get("/api/stats?days=7").json()
+    month = c.get("/api/stats?days=28").json()
+    assert month["window"]["days_with_data"] == week["window"]["days_with_data"] == 7
+    assert abs(month["totals"]["per_year_kg"] - week["totals"]["per_year_kg"]) < 1e-6
+
+
+def test_quota_counts_real_trays_of_the_last_week_only(make_client):
+    c = make_client(mass=FakeMass(80.0))
+    seed.simulate(c.app.state.conn, days=3)
+    dish = chicken_rice_id(c)
+    post_tray(c, menu_item_id=dish)
+    q = c.get("/api/quota").json()
+    assert q["per_dish"] == {str(dish): 1} and q["needed_per_week"] == stats.MIN_TRAYS
+
+
+def test_vision_comparison_is_sampled_when_not_needed(make_client):
+    vision = FakeVision()
+    c = make_client(vision=vision, mass=FakeMass(80.0), vision_sample=0.0)
+    post_tray(c, menu_item_id=chicken_rice_id(c))  # dish picked, our model reads grams: not needed
+    assert vision.calls == 0
+    post_tray(c)  # no dish picked: the vision model is needed to identify it
+    assert vision.calls == 1

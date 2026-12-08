@@ -5,7 +5,10 @@ Run from the repo root:  uvicorn backend.app.main:app --reload
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import logging
+import re
 import threading
 import uuid
 from datetime import datetime, timedelta
@@ -13,7 +16,7 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -52,7 +55,17 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
 
     app = FastAPI(title="Platewise")
     app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["*"], allow_headers=["*"])
-    app.mount("/uploads", StaticFiles(directory=settings.upload_dir), name="uploads")
+
+    @app.middleware("http")
+    async def limit_upload_size(request, call_next):
+        # Refuse oversized uploads before they are spooled to disk (the 12 MB check below runs after).
+        if request.method == "POST" and request.url.path == "/api/trays":
+            length = request.headers.get("content-length")
+            if length is None:
+                return JSONResponse({"detail": "uploads need a Content-Length"}, status_code=411)
+            if not length.isdigit() or int(length) > MAX_PHOTO_BYTES + 1_000_000:
+                return JSONResponse({"detail": "photo is larger than 12 MB"}, status_code=413)
+        return await call_next(request)
 
     # One SQLite connection is shared by the thread-pool endpoints; serialise writes so one request's
     # commit can't include another's half-finished changes.
@@ -72,10 +85,34 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
 
     purge_old_photos()
 
+    def matches(given: str | None, secret: str) -> bool:
+        return bool(given) and hmac.compare_digest(given.encode(), secret.encode())
+
     def require_admin(x_admin_token: str | None = Header(default=None)):
-        """Menu edits and deletions need PLATE_ADMIN_TOKEN when it is set (scanning stays open)."""
-        if settings.admin_token and x_admin_token != settings.admin_token:
+        """Menu edits, deletions and the tray log need PLATE_ADMIN_TOKEN when it is set."""
+        if settings.admin_token and not matches(x_admin_token, settings.admin_token):
             raise HTTPException(401, "admin token required")
+
+    def require_scan(x_scan_token: str | None = Header(default=None), x_admin_token: str | None = Header(default=None)):
+        """Recording trays needs PLATE_SCAN_TOKEN (or the admin token) when it is set."""
+        if settings.scan_token and not (matches(x_scan_token, settings.scan_token)
+                                        or (settings.admin_token and matches(x_admin_token, settings.admin_token))):
+            raise HTTPException(401, "scan key required")
+
+    def photo_sig(name: str) -> str:
+        """Per-photo signature, so a photo link works in an <img> without exposing the admin token."""
+        return hmac.new(settings.admin_token.encode(), name.encode(), hashlib.sha256).hexdigest()[:32]
+
+    @app.get("/uploads/{name}", include_in_schema=False)
+    def photo(name: str, sig: str = ""):
+        if not re.fullmatch(r"[0-9a-f]{32}\.jpg", name):
+            raise HTTPException(404, "no such photo")
+        if settings.admin_token and not matches(sig, photo_sig(name)):
+            raise HTTPException(403, "photo links need the tray log's signature")
+        path = settings.upload_dir / name
+        if not path.exists():
+            raise HTTPException(404, "no such photo")
+        return FileResponse(path, media_type="image/jpeg")
 
     state = {"vision": vision, "mass_model": mass_model, "built": vision is not None or mass_model is not None}
     build_lock = threading.Lock()
@@ -170,7 +207,7 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
 
     # A plain def, not async: the model and the vision call are slow and blocking, so FastAPI runs
     # this in its thread pool instead of stalling every other request on the event loop.
-    @app.post("/api/trays", status_code=201)
+    @app.post("/api/trays", status_code=201, dependencies=[Depends(require_scan)])
     def add_tray(
         photo: UploadFile | None = File(None),
         menu_item_id: int | None = Form(None),
@@ -229,7 +266,9 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
         out["inedible_g"] = out.pop("bones_g")
         out["waste_g"] = max(0.0, out["leftover_g"] - out["inedible_g"])
         out["waste_share"] = out["waste_g"] / out["portion_g"] if out["portion_g"] else 0.0
-        out["photo_url"] = f"/uploads/{out['photo']}" if out["photo"] else None
+        out["photo_url"] = None
+        if out["photo"]:
+            out["photo_url"] = f"/uploads/{out['photo']}" + (f"?sig={photo_sig(out['photo'])}" if settings.admin_token else "")
         out["uncertainty_g"] = out["typical_bias_g"] = None
         if out["method"] == "model":
             # the model that read this tray (older rows: whichever is loaded now)
@@ -246,7 +285,7 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
                                   and (near_empty or estimators.INEDIBLE_NOTE in (out["notes"] or "")))
         return out
 
-    @app.post("/api/trays/{tray_id}/clean")
+    @app.post("/api/trays/{tray_id}/clean", dependencies=[Depends(require_scan)])
     def mark_clean(tray_id: int):
         """Staff confirm a just-scanned plate was actually clean: record zero instead of the estimate."""
         with write_lock:
@@ -264,14 +303,14 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
             conn.commit()
         return tray(tray_id)
 
-    @app.get("/api/trays")
+    @app.get("/api/trays", dependencies=[Depends(require_admin)])
     def list_trays(limit: int = 50, include_simulated: bool = False):
         where = "" if include_simulated else "WHERE method != 'simulated'"
         ids = [r[0] for r in conn.execute(
             f"SELECT id FROM trays {where} ORDER BY created_at DESC LIMIT ?", (max(1, min(limit, 500)),))]
         return [tray(i) for i in ids]
 
-    @app.get("/api/trays/{tray_id}")
+    @app.get("/api/trays/{tray_id}", dependencies=[Depends(require_admin)])
     def get_tray(tray_id: int):
         return tray(tray_id)
 
@@ -287,6 +326,11 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
             (settings.upload_dir / row["photo"]).unlink(missing_ok=True)
 
     # ------------------------------------------------------------ analytics
+
+    @app.get("/api/quota")
+    def quota():
+        """Real trays per dish over the last 7 days, and how many a week advice needs."""
+        return {"per_dish": stats.weekly_quota(conn), "needed_per_week": stats.MIN_TRAYS}
 
     @app.get("/api/stats")
     def get_stats(days: int = 28, real_only: bool = False):

@@ -12,6 +12,7 @@ from __future__ import annotations
 import base64
 import functools
 import io
+import random
 import json
 import logging
 from dataclasses import dataclass
@@ -50,11 +51,27 @@ class EstimationError(ValueError):
     """The photo can't be analysed with what's available; the client should ask the user."""
 
 
+# A small file can declare a huge image (a "decompression bomb"): a 150 KB PNG of 12,500 x 12,500
+# pixels decodes to over 600 MB. Refuse anything above this many pixels before decoding it.
+MAX_PIXELS = 40_000_000
+Image.MAX_IMAGE_PIXELS = MAX_PIXELS
+WORK_SIZE = 1600  # the model sees 224 px; this keeps detail for the stored photo and calibration
+
+
 def load_photo(data: bytes) -> Image.Image:
     try:
-        img = Image.open(io.BytesIO(data))
+        img = Image.open(io.BytesIO(data))  # reads the header only
+        if img.width * img.height > MAX_PIXELS:
+            raise EstimationError(f"photo is too large ({img.width} x {img.height} pixels); send at most 40 megapixels")
+        img.draft("RGB", (WORK_SIZE, WORK_SIZE))  # JPEG: decode at reduced size directly
         img = ImageOps.exif_transpose(img)  # phone photos carry rotation in EXIF
-        return img.convert("RGB")
+        img = img.convert("RGB")
+        img.thumbnail((WORK_SIZE, WORK_SIZE))
+        return img
+    except EstimationError:
+        raise
+    except Image.DecompressionBombError as e:  # PIL's own guard, for images far over the limit
+        raise EstimationError("photo is too large; send at most 40 megapixels") from e
     except Exception as e:  # noqa: BLE001 - any decode failure is the client's problem
         raise EstimationError(f"could not read the photo: {e}") from e
 
@@ -220,8 +237,11 @@ def analyze(
     # Ask the LLM unless the user already gave both the dish and the leftover share. It is *needed*
     # only to identify the dish or when there is no other estimate; otherwise it is just a comparison,
     # and a failure there (rate limit, network, refusal) must not stop the tray being saved.
-    if vision is not None and (menu_item_id is None or manual_fraction is None):
-        needed = menu_item_id is None or (manual_fraction is None and mass_model is None)
+    # When it is only a comparison, ask on a sample of trays (PLATE_VISION_SAMPLE): a large vision model
+    # takes seconds, and a scan at the tray return shouldn't wait for it every time.
+    needed = menu_item_id is None or (manual_fraction is None and mass_model is None)
+    sampled = random.random() < settings.vision_sample
+    if vision is not None and (menu_item_id is None or manual_fraction is None) and (needed or sampled):
         try:
             reading = vision.read(img, menu)
         except EstimationError:

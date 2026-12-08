@@ -28,6 +28,9 @@ class Settings:
     # "auto": on when ANTHROPIC_API_KEY is set; "on": always try; "off": never.
     vision_llm: str = field(default_factory=lambda: _flag("PLATE_VISION_LLM", "auto"))
     vision_model: str = field(default_factory=lambda: os.environ.get("PLATE_VISION_MODEL", "claude-opus-5-5"))
+    # Share of trays on which the vision model is asked for a comparison when it isn't needed (the dish
+    # was picked and our model reads the grams). 1.0 = every tray.
+    vision_sample: float = field(default_factory=lambda: float(os.environ.get("PLATE_VISION_SAMPLE", "0.1")))
     # Camera calibration for this site: run scripts/calibrate_camera.py on a photo of the empty
     # standard plate taken from the mounted camera. 1.0 = same framing as the training photos.
     camera_zoom: float = field(default_factory=lambda: float(os.environ.get("PLATE_CAMERA_ZOOM", "1.0")))
@@ -45,6 +48,9 @@ class Settings:
     # Tray photos are kept this many days (for checking estimates), then deleted; the grams stay.
     # 0 = never store photos. Photo names are random, so they can't be guessed from a tray id.
     photo_days: int = field(default_factory=lambda: int(os.environ.get("PLATE_PHOTO_DAYS", "30")))
+    # When set, recording trays (scan, clean plate) needs this key: X-Scan-Token header, saved on the
+    # mounted phone once by opening #/capture?key=<key>. Unset: scanning is open (fine on a closed network).
+    scan_token: str = field(default_factory=lambda: os.environ.get("PLATE_SCAN_TOKEN", ""))
     # When set, editing the menu and deleting trays need this token (X-Admin-Token header).
     admin_token: str = field(default_factory=lambda: os.environ.get("PLATE_ADMIN_TOKEN", ""))
     cors_origins: list[str] = field(default_factory=lambda: os.environ.get(
