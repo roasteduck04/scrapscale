@@ -88,7 +88,7 @@ class MassEstimator:
         model = MassRegressor(ckpt["backbone"])
         model.load_state_dict(ckpt["state_dict"])
         model.to(device).eval()
-        tf = make_transform(train=False)
+        tf = make_transform(train=False, size=int(ckpt.get("size", 224)))
         self.crop = ckpt.get("crop", "none")
         self.name = f"{ckpt['backbone']} fine-tuned"
 

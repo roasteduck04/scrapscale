@@ -105,6 +105,27 @@ both models side by side in [`ml/results/test_predictions_both.csv`](../ml/resul
 (`python -m ml.compare`). The fine-tune log, all three runs: [`ml/results/finetune_log.txt`](../ml/results/finetune_log.txt)
 (its validation numbers are single view; the 29.4 g above is the four-turn score).
 
+### Second round of experiments (Dec 8): the rule, written before any result
+Four configurations run in parallel on Kaggle, each predicting every validation and test photo the way
+the app does (`python scripts/make_gpu_notebook.py --experiment …`):
+
+| Name | Backbone | Input size | Epochs | Seeds |
+|---|---|---|---|---|
+| s224e15 | DINOv2-small | 224 px | 15 | 0, 1, 2 (the current recipe, re-run) |
+| s224e30 | DINOv2-small | 224 px | 30 | 0, 1, 2 |
+| b224e15 | DINOv2-base | 224 px | 15 | 0, 1 |
+| s448e15 | DINOv2-small | 448 px | 15 | 0, 1 |
+
+**Candidates:** every single run; every experiment's seed ensemble (mean of the log predictions); the
+shipped model; the frozen-feature head. **Every candidate is calibrated on validation** exactly as
+`ml/calibrate.py` does. **Chosen by:** the lowest 2-fold cross-validated error of a 30-plate average of
+validation plates under 150 g (the number a portion decision rests on). **Guards:** its cross-validated
+per-plate error on validation is at most 1 g worse than the shipped model's; it costs at most 4× the
+shipped model's computation per photo (a DINOv2-base or a 448 px model counts as 4, a small 224 px model
+as 1), so it still runs on a laptop CPU. **It replaces the shipped model only if it beats it by at least
+0.3 g** on that criterion. The test split is then scored once, for the chosen candidate; every
+candidate's test numbers are reported too, but none of them takes part in the choice.
+
 ### Robustness: same plate, different photo
 We re-photographed 100 test plates synthetically and measured how much the fine-tuned model's estimate
 moves (mean change from the original photo's estimate; `python -m ml.robustness`). The same food should

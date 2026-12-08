@@ -2,10 +2,13 @@
 
 Usage:  python -m ml.finetune [--manifest data/manifest.csv] [--out data/models] [--epochs 15]
                               [--batch 32] [--lr 2e-5] [--limit N] [--crop plate|none]
+                              [--backbone facebook/dinov2-small] [--size 224] [--seed 0]
 
 Stage 2 after ml.train: same task and splits, but the backbone's weights are updated too.
 Saves <out>/mass_finetuned.pt and merges its test metrics into ml/results/metrics.json under
 "finetuned". The backend prefers this checkpoint over the frozen-feature head when both exist.
+Also writes <out>/predictions.csv: every validation and test photo predicted the way the app runs it
+(average over four quarter turns), so experiments and seed ensembles can be compared offline.
 """
 
 import argparse
@@ -52,8 +55,8 @@ def make_transform(train: bool, size: int = 224):
 
 
 class Plates(Dataset):
-    def __init__(self, rows, train: bool, crop: str = "none"):
-        self.rows, self.tf, self.crop = rows, make_transform(train), crop
+    def __init__(self, rows, train: bool, crop: str = "none", size: int = 224):
+        self.rows, self.tf, self.crop = rows, make_transform(train, size), crop
 
     def __len__(self):
         return len(self.rows)
@@ -82,6 +85,22 @@ class MassRegressor(nn.Module):
 
 
 @torch.inference_mode()
+def predict_four_turn(model, rows, device, size: int, crop: str, batch: int = 16) -> np.ndarray:
+    """Grams per photo as the app predicts them: mean of the log predictions over four quarter turns."""
+    model.eval()
+    tf = make_transform(train=False, size=size)
+    out = []
+    for i in range(0, len(rows), batch):
+        views = []
+        for r in rows[i:i + batch]:
+            img = prepare(Image.open(r["image"]).convert("RGB"), crop)
+            views += [img.rotate(a, expand=True) if a else img for a in (0, 90, 180, 270)]
+        logs = model(torch.stack([tf(v) for v in views]).to(device)).float().cpu().numpy()
+        out.append(logs.reshape(-1, 4).mean(1))
+    return np.expm1(np.concatenate(out)).clip(min=0)
+
+
+@torch.inference_mode()
 def predict_grams(model, loader, device) -> tuple[np.ndarray, np.ndarray]:
     model.eval()
     preds, targets = [], []
@@ -104,6 +123,7 @@ def main():
     ap.add_argument("--limit", type=int, default=0, help="rows per split (smoke test)")
     ap.add_argument("--crop", choices=["plate", "none"], default="none")
     ap.add_argument("--seed", type=int, default=0, help="training noise differs per seed; the notebook runs several")
+    ap.add_argument("--size", type=int, default=224, help="input resolution (DINOv2 patches are 14 px)")
     args = ap.parse_args()
 
     torch.manual_seed(args.seed)
@@ -115,7 +135,8 @@ def main():
 
     device = pick_device()
     loaders = {
-        s: DataLoader(Plates(v, train=(s == "train"), crop=args.crop), batch_size=args.batch, shuffle=(s == "train"),
+        s: DataLoader(Plates(v, train=(s == "train"), crop=args.crop, size=args.size), batch_size=args.batch,
+                      shuffle=(s == "train"),
                       num_workers=args.workers, pin_memory=device.type == "cuda")
         for s, v in by_split.items()
     }
@@ -158,10 +179,21 @@ def main():
               f"| MAPE {val['mape_pct']:.1f}% | {time.time() - start:.0f}s", flush=True)
         if val["mae_g"] < best_mae:
             best_mae = val["mae_g"]
-            torch.save({"backbone": args.backbone, "crop": args.crop, "state_dict": model.state_dict()}, best_path)
+            torch.save({"backbone": args.backbone, "crop": args.crop, "size": args.size,
+                        "state_dict": model.state_dict()}, best_path)
 
     model.load_state_dict(torch.load(best_path, map_location=device, weights_only=True)["state_dict"])
     test_pred, test_true = predict_grams(model, loaders["test"], device)
+
+    # Four-turn predictions for validation and test, as the app runs the model, for offline comparison.
+    with open(out_dir / "predictions.csv", "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["dish_id", "split", "true_g", "pred_g"])
+        for split in ("val", "test"):
+            rows = by_split[split]
+            for r, g in zip(rows, predict_four_turn(model, rows, device, args.size, args.crop)):
+                w.writerow([r["dish_id"], split, r["mass_g"], f"{g:.2f}"])
+    print(f"wrote {out_dir / 'predictions.csv'}")
     test = metrics(test_true, test_pred)
     print(f"test MAE {test['mae_g']:.1f} g | MAPE {test['mape_pct']:.1f}% | within 20%: {test['within_20pct']:.0%}")
 
@@ -171,6 +203,7 @@ def main():
         # Scored on one view per photo (no four-turn average); scripts/import_finetune_results.py adds
         # the numbers scored the way the app predicts.
         report["finetuned"] = {"backbone": args.backbone, "epochs": args.epochs, "crop": args.crop, "seed": args.seed,
+                               "size": args.size, "batch": args.batch, "lr": args.lr,
                                "labels": "raw grams",
                                "single_view": {"val_best_mae_g": best_mae, "test": test,
                                                "test_by_size": by_size(test_true, test_pred),

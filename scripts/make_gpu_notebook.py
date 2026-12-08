@@ -4,6 +4,13 @@ The notebook embeds the repo's own ml/ code and download script (via %%writefile
 GitHub access and always matches the code here. Re-run this script after changing anything in ml/.
 
 Usage:  python scripts/make_gpu_notebook.py [--copy-to DIR]
+        python scripts/make_gpu_notebook.py --experiment NAME [--backbone B] [--size 224] [--epochs 15]
+                                            [--seeds 0,1,2] [--batch 32] --kaggle-dir ../kaggle --kaggle-user USER
+
+The second form writes an experiment notebook into <kaggle-dir>/<NAME>/ with its own kernel-metadata.json
+(a private GPU kernel "<user>/plate-waste-<NAME>"), so several configurations can run on Kaggle in
+parallel. Each seed's four-turn validation and test predictions go into experiment_results.zip; the
+checkpoints stay in the kernel's output for downloading the winner later.
 """
 
 import argparse
@@ -105,10 +112,39 @@ if ON_COLAB:
 """
 
 
+EXPERIMENT_TRAIN = """
+# Experiment {name}: {backbone}, {size} px, {epochs} epochs, seeds {seeds}, batch {batch}.
+import json, zipfile
+SEEDS = {seeds}
+open("finetune_log.txt", "w").close()
+for seed in SEEDS:
+    !echo "=== seed {{seed}} ===" | tee -a finetune_log.txt
+    !python -m ml.finetune --backbone {backbone} --size {size} --epochs {epochs} --batch {batch} --seed {{seed}} --out data/models/seed{{seed}} --metrics ml/results/metrics_seed{{seed}}.json 2>&1 | grep -v -i warning | tee -a finetune_log.txt
+with zipfile.ZipFile("experiment_results.zip", "w") as z:
+    z.write("finetune_log.txt")
+    for seed in SEEDS:
+        z.write(f"data/models/seed{{seed}}/predictions.csv", f"predictions_seed{{seed}}.csv")
+        z.write(f"ml/results/metrics_seed{{seed}}.json", f"metrics_seed{{seed}}.json")
+if ON_KAGGLE:
+    import shutil; shutil.copy("experiment_results.zip", "/kaggle/working/experiment_results.zip")
+print({{s: json.load(open(f"ml/results/metrics_seed{{s}}.json"))["finetuned"]["single_view"]["val_best_mae_g"] for s in SEEDS}})
+"""
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split(chr(10) * 2)[0])
     ap.add_argument("--copy-to", help="also copy the notebook into this folder (e.g. a Kaggle kernel folder)")
+    ap.add_argument("--experiment", help="write an experiment notebook with this name instead")
+    ap.add_argument("--backbone", default="facebook/dinov2-small")
+    ap.add_argument("--size", type=int, default=224)
+    ap.add_argument("--epochs", type=int, default=15)
+    ap.add_argument("--seeds", default="0,1,2")
+    ap.add_argument("--batch", type=int, default=32)
+    ap.add_argument("--kaggle-dir", default="../kaggle")
+    ap.add_argument("--kaggle-user", help="Kaggle username for the kernel id (kept out of the repo)")
     args = ap.parse_args()
+    if args.experiment:
+        return write_experiment(args)
     cells = [md(INTRO), code(SETUP), md("## Project code (copied from the repo)")]
     for rel in EMBED:
         body = (REPO / rel).read_text(encoding="utf-8")
@@ -132,6 +168,35 @@ def main():
     if args.copy_to:
         shutil.copy(out, Path(args.copy_to) / out.name)
         print(f"copied to {args.copy_to}")
+
+
+def common_cells() -> list[dict]:
+    cells = [code(SETUP)]
+    for rel in EMBED:
+        body = (REPO / rel).read_text(encoding="utf-8")
+        cells.append(code(f"%%writefile {rel}\n" + (body if body.strip() else "# package marker\n")))
+    return cells + [code(DOWNLOAD), code(PREPARE)]
+
+
+def write_experiment(args):
+    if not args.kaggle_user:
+        raise SystemExit("--kaggle-user is needed for the kernel id")
+    seeds = [int(x) for x in args.seeds.split(",")]
+    train = EXPERIMENT_TRAIN.format(name=args.experiment, backbone=args.backbone, size=args.size,
+                                    epochs=args.epochs, seeds=seeds, batch=args.batch)
+    cells = [md(f"# Platewise experiment: {args.experiment}")] + common_cells() + [code(train)]
+    nb = {"nbformat": 4, "nbformat_minor": 5, "cells": cells,
+          "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
+                       "language_info": {"name": "python"}, "accelerator": "GPU"}}
+    out_dir = Path(args.kaggle_dir) / args.experiment
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "experiment.ipynb").write_text(json.dumps(nb, indent=1), encoding="utf-8")
+    meta = {"id": f"{args.kaggle_user}/plate-waste-{args.experiment}", "title": f"Plate Waste {args.experiment}",
+            "code_file": "experiment.ipynb", "language": "python", "kernel_type": "notebook", "is_private": True,
+            "enable_gpu": True, "enable_tpu": False, "enable_internet": True, "dataset_sources": [],
+            "competition_sources": [], "kernel_sources": [], "model_sources": []}
+    (out_dir / "kernel-metadata.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
+    print(f"wrote {out_dir}/experiment.ipynb and kernel-metadata.json")
 
 
 if __name__ == "__main__":
