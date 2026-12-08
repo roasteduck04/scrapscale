@@ -45,6 +45,8 @@ class MenuIn(BaseModel):
 class MenuPatch(BaseModel):
     portion_g: float | None = Field(default=None, gt=0, le=3000)
     inedible_g: float | None = Field(default=None, ge=0, le=1000)
+    # True: fixing a wrong number, not changing what the kitchen serves, so nothing is logged
+    correction: bool = False
 
 
 def create_app(settings: Settings | None = None, vision=None, mass_model=None) -> FastAPI:
@@ -132,7 +134,8 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
         return state["vision"], state["mass_model"]
 
     def menu() -> list[estimators.MenuItem]:
-        return [estimators.MenuItem(**dict(r)) for r in conn.execute("SELECT * FROM menu_items ORDER BY name")]
+        rows = conn.execute("SELECT id, name, stall, portion_g, inedible_g FROM menu_items WHERE archived = 0 ORDER BY name")
+        return [estimators.MenuItem(**dict(r)) for r in rows]
 
     # ------------------------------------------------------------ status
 
@@ -194,14 +197,31 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
             bones = patch.inedible_g if patch.inedible_g is not None else row["inedible_g"]
             if bones >= portion:
                 raise HTTPException(422, "bones and shells must weigh less than the serving")
+            logged = False
             if patch.portion_g is not None and patch.portion_g != row["portion_g"]:
-                conn.execute("INSERT INTO portion_changes (menu_item_id, changed_at, old_g, new_g) VALUES (?, ?, ?, ?)",
-                             (item_id, datetime.now().isoformat(timespec="seconds"), row["portion_g"], patch.portion_g))
+                # Log a portion change (for the dashboard's before/after check) only when it is one: the
+                # dish already has trays at the old serving and this isn't a typo fix. Entering a new
+                # canteen's menu on day one logs nothing.
+                has_trays = conn.execute("SELECT 1 FROM trays WHERE menu_item_id = ? LIMIT 1", (item_id,)).fetchone()
+                if has_trays and not patch.correction:
+                    conn.execute("INSERT INTO portion_changes (menu_item_id, changed_at, old_g, new_g) VALUES (?, ?, ?, ?)",
+                                 (item_id, datetime.now().isoformat(timespec="seconds"), row["portion_g"], patch.portion_g))
+                    logged = True
                 conn.execute("UPDATE menu_items SET portion_g = ? WHERE id = ?", (patch.portion_g, item_id))
             if patch.inedible_g is not None:
                 conn.execute("UPDATE menu_items SET inedible_g = ? WHERE id = ?", (patch.inedible_g, item_id))
             conn.commit()
-        return dict(conn.execute("SELECT * FROM menu_items WHERE id = ?", (item_id,)).fetchone())
+        return {**dict(conn.execute("SELECT * FROM menu_items WHERE id = ?", (item_id,)).fetchone()),
+                "logged_change": logged}
+
+    @app.delete("/api/menu/{item_id}", status_code=204, dependencies=[Depends(require_admin)])
+    def archive_menu_item(item_id: int):
+        """Take a dish off the menu. It is archived, not deleted: its trays and history keep their dish."""
+        with write_lock:
+            cur = conn.execute("UPDATE menu_items SET archived = 1 WHERE id = ?", (item_id,))
+            conn.commit()
+        if cur.rowcount == 0:
+            raise HTTPException(404, "no such dish")
 
     # ------------------------------------------------------------ trays
 
@@ -215,6 +235,9 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
         mostly_left: str | None = Form(None),
         est=Depends(get_estimators),
     ):
+        """Record one returned tray: a photo (estimated) or, without a photo, a hand entry such as a clean
+        plate. Stores the reading, the bones weight at the time, and which model read it; the photo is
+        kept for PLATE_PHOTO_DAYS."""
         if mostly_left is not None and mostly_left not in db.LEFTOVER_KINDS:
             raise HTTPException(422, f"mostly_left must be one of {', '.join(db.LEFTOVER_KINDS)}")
         vision, mass = est
@@ -241,9 +264,9 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
             name = f"{uuid.uuid4().hex}.jpg"
             img.thumbnail((1600, 1600))
             img.save(settings.upload_dir / name, format="JPEG", quality=85)
-        bones = conn.execute("SELECT inedible_g FROM menu_items WHERE id = ?", (result.menu_item_id,)).fetchone()[0]
-
         with write_lock:
+            # read inside the lock, so a concurrent menu edit can't land between this and the insert
+            bones = conn.execute("SELECT inedible_g FROM menu_items WHERE id = ?", (result.menu_item_id,)).fetchone()[0]
             cur = conn.execute(
                 """INSERT INTO trays (created_at, menu_item_id, photo, leftover_g, portion_g, method,
                                       dish_method, llm_leftover_g, notes, mostly_left, inedible_g, model)

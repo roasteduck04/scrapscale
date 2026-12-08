@@ -67,16 +67,17 @@ export default function App() {
         {health && (
           <div className="status-dots" aria-label="Estimators">
             <span className={health.mass_model ? "on" : ""} title={health.mass_model ?? "No trained model loaded"}>
-              Our model
+              Our model<span className="visually-hidden">{health.mass_model ? ": on" : ": off"}</span>
             </span>
-            <span className={health.vision_llm ? "on" : ""}>Vision AI</span>
+            <span className={health.vision_llm ? "on" : ""} title={health.vision_llm ? "On" : "Off (no API key)"}>Vision AI</span>
           </div>
         )}
       </header>
       <main>
         {healthError && (
           <div className="banner error" role="alert">
-            Can't reach the server. Start the backend with <code>uvicorn backend.app.main:app</code>.
+            Can't reach the Platewise server. Check the connection and reload; if it persists, the server needs
+            restarting (see docs/DEPLOY.md).
           </div>
         )}
         {page}

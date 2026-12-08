@@ -57,6 +57,8 @@ def connect(path: Path) -> sqlite3.Connection:
     added = {
         # model: which mass model read the tray, so its error band stays right after a model update
         "trays": [("mostly_left", "TEXT"), ("inedible_g", "REAL"), ("model", "TEXT")],
+        # archived: removed from the menu, kept so its trays and history still have a dish
+        "menu_items": [("archived", "INTEGER NOT NULL DEFAULT 0")],
         "portion_changes": [("kind", "TEXT NOT NULL DEFAULT 'portion'"),
                             ("new_item_id", "INTEGER REFERENCES menu_items(id)")],
     }

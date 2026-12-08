@@ -1,8 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { api, fmt, LEFTOVER_LABEL, METHOD_LABEL, type Health, type LeftoverKind, type MenuItem, type Tray } from "../api";
-
-// Trays per dish per week that the dashboard needs before it gives portion advice (stats.MIN_TRAYS).
-const WEEKLY_QUOTA = 30;
 import { CameraIcon, CheckIcon, InfoIcon } from "../icons";
 
 /** Shrink phone photos before upload: 12 MB in, ~300 KB out, same information for the model. */
@@ -30,11 +27,16 @@ export default function Capture({ health }: { health: Health | null }) {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<Tray | null>(null);
   const [week, setWeek] = useState<Record<number, number>>({});
+  // Trays per dish per week the dashboard needs before it gives advice (from the server: stats.MIN_TRAYS).
+  const [quota, setQuota] = useState(30);
   const input = useRef<HTMLInputElement>(null);
 
   // Real trays only, counted back 7 days from now (simulated demo history doesn't count).
   const loadWeek = () =>
-    api.quota().then((q) => setWeek(Object.fromEntries(Object.entries(q.per_dish).map(([k, v]) => [Number(k), v])))).catch(() => {});
+    api.quota().then((q) => {
+      setWeek(Object.fromEntries(Object.entries(q.per_dish).map(([k, v]) => [Number(k), v])));
+      setQuota(q.needed_per_week);
+    }).catch(() => {});
   useEffect(() => {
     api.menu().then(setMenu).catch((e) => setError(e.message));
     loadWeek();
@@ -99,7 +101,8 @@ export default function Capture({ health }: { health: Health | null }) {
         <Result tray={result} onNext={next} onChange={setResult} />
       ) : (
         <div className="card stack">
-          <label className="dropzone" htmlFor="photo">
+          <label className="dropzone" htmlFor="photo" tabIndex={0} role="button" aria-label={preview ? "Retake or choose another photo" : "Take or choose a photo"}
+            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.current?.click(); } }}>
             {preview ? (
               <img src={preview} alt="Selected tray" />
             ) : (
@@ -111,7 +114,7 @@ export default function Capture({ health }: { health: Health | null }) {
             )}
           </label>
           <input
-            ref={input} id="photo" type="file" accept="image/*" capture="environment" hidden
+            ref={input} id="photo" type="file" accept="image/*" capture="environment" className="visually-hidden" tabIndex={-1}
             onChange={(e) => pick(e.target.files?.[0])}
           />
 
@@ -124,18 +127,21 @@ export default function Capture({ health }: { health: Health | null }) {
                   Detect automatically
                 </button>
               )}
+              {menu.length === 0 && (
+                <span className="fine">No dishes yet: add them on <a href="#/menu">Menu &amp; portions</a> first.</span>
+              )}
               {menu.map((m) => (
                 <button key={m.id} type="button" role="radio" aria-checked={dishId === String(m.id)}
                   className={dishId === String(m.id) ? "chip on" : "chip"} onClick={() => setDishId(String(m.id))}>
                   {m.name}
-                  <span className="quota" title={`Trays of this dish scanned in the last 7 days; ${WEEKLY_QUOTA} a week is enough for portion advice`}>
-                    {(week[m.id] ?? 0) >= WEEKLY_QUOTA ? `${week[m.id]} ✓` : `${week[m.id] ?? 0}/${WEEKLY_QUOTA}`}
+                  <span className="quota" title={`Trays of this dish scanned in the last 7 days; ${quota} a week is enough for portion advice`}>
+                    {(week[m.id] ?? 0) >= quota ? `${week[m.id]} ✓` : `${week[m.id] ?? 0}/${quota}`}
                   </span>
                 </button>
               ))}
             </div>
             <span className="fine">
-              The number is this week's scans of each dish. About {WEEKLY_QUOTA} a week is enough for advice, so
+              The number is this week's scans of each dish. About {quota} a week is enough for advice, so
               skip trays at the lunch peak and scan in quiet moments.
             </span>
           </div>
@@ -171,6 +177,11 @@ export default function Capture({ health }: { health: Health | null }) {
           )}
 
           {error && <div className="banner error" role="alert">{error}</div>}
+          {!ready && !busy && (
+            <p className="fine" style={{ margin: 0 }}>
+              {!file ? "Take a photo" : "Pick the dish"} to analyse{!file && dishId ? ", or tap Clean plate if nothing is left" : ""}.
+            </p>
+          )}
 
           <div className="btn-row">
             <button className="btn primary" disabled={!ready || busy} onClick={() => submit()}>
@@ -240,7 +251,7 @@ function Result({ tray, onNext, onChange }: { tray: Tray; onNext: () => void; on
       {fixError && <div className="banner error" role="alert">{fixError}</div>}
       {tray.uncertainty_g != null && (
         <p style={{ margin: 0, color: "var(--ink-2)", fontSize: 13 }}>
-          ± is the model's typical error at this reading on held-out test plates. Over many trays the random
+          ± is the model's typical error at this reading, measured on weighed plates it wasn't trained on. Over many trays the random
           part averages out; a steady bias doesn't.
           {tray.typical_bias_g != null && Math.abs(tray.typical_bias_g) >= 5 && (
             <>

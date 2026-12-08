@@ -5,12 +5,12 @@ which portions to cut, and checks whether the cut worked. Cutting portions stops
 all, which beats composting it afterwards. Built for Arbiter Hacks V1 (Theme track: Rethinking Waste).
 
 <p>
-<img src="docs/scan-result.png" width="31%" alt="Scan result on the phone: 100 g ± 22 g left, 22% of a 450 g serving">
+<img src="docs/scan-result.png" width="31%" alt="Scan result on the phone: 96 g ± 13 g left, 21% of a 450 g serving">
 <img src="docs/dashboard.png" width="67%" alt="Dashboard: waste by dish, one suggested change per dish, and the before/after check with a 95% range">
 </p>
 
 *Left: a scan, run on a Nutrition5k test photo (weighed 100 g; chosen as the test plate closest to 100 g,
-not for accuracy: the typical error at this reading is ±22 g). Right: the dashboard on labelled simulated
+not for accuracy: it read 96 g, and the typical error at this reading is ±13 g). Right: the dashboard on labelled simulated
 history. The model numbers below are real.*
 
 ## How it works
@@ -37,15 +37,16 @@ Tested on 502 weighed cafeteria plates the model never saw (Nutrition5k's offici
 |---|---|
 | Always guess the typical plate | 115 g |
 | Count food pixels (classic image processing) | 69 g |
-| **Platewise: DINOv2, fine-tuned end to end** | **28 g** |
+| **Platewise: DINOv2, fine-tuned end to end, calibrated on validation** | **27 g** |
 
-- **18 g** on leftover-sized plates (under 150 g).
+- **17 g** on leftover-sized plates (under 150 g).
 - Shown the same plate with more and with less food, it says which has more **97%** of the time.
-- It reads plates under 400 g about **14 g high** on average. That doesn't average out across trays, so the
-  app says so next to each estimate, holds back portion cuts that bias could explain, and each canteen
-  weighs ~20 plates a week to measure its own gap (`scripts/check_scale.py`). On dish averages the simpler
-  frozen-feature model was actually better, on validation as well as test; we report that rather than
-  swap models after the fact (details in MODEL.md).
+- On test it reads plates under 400 g about **10 g high**. A bias doesn't average out across trays, so the
+  advice allows for the model's known over-read and each canteen weighs ~20 plates a week to measure its
+  own gap (`scripts/check_scale.py`).
+- A finding we report rather than hide: per-plate error was the wrong metric to choose a model by. On
+  dish averages the simpler frozen-feature model was better; we kept the model our fixed rule chose,
+  calibrated it on validation, and fixed the rule for the pilot ([MODEL.md](docs/MODEL.md#finding-per-plate-error-was-the-wrong-selection-metric-dec-8)).
 - Every model choice was made on validation data, never on the test plates; validation holds whole
   capture sessions, because Nutrition5k photographed each plate several times as food was added.
 
@@ -75,7 +76,7 @@ The demo dashboard runs on simulated history, labelled as such on every screen w
 
 ## Tests
 ```
-python -m pytest -m "not slow"   # API, portion advice, calibration (67 tests, seconds)
+python -m pytest -m "not slow"   # API, portion advice, calibration (71 fast tests, seconds; 73 in all)
 python -m pytest                 # also runs the shipped model on a photo (downloads DINOv2 once)
 ```
 GitHub Actions runs both, builds the web app, and builds and health-checks the Docker image on every push.

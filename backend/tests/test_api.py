@@ -117,12 +117,36 @@ def test_bad_inputs(make_client):
 
 
 def test_portion_change_is_logged(make_client):
-    c = make_client()
+    c = make_client(mass=FakeMass(80.0))
     cid = chicken_rice_id(c)
-    assert c.patch(f"/api/menu/{cid}", json={"portion_g": 330}).json()["portion_g"] == 330
+    post_tray(c, menu_item_id=cid)  # the dish has been served at 380 g
+    r = c.patch(f"/api/menu/{cid}", json={"portion_g": 330}).json()
+    assert r["portion_g"] == 330 and r["logged_change"] is True
     changes = c.get("/api/stats").json()["portion_changes"]
     assert len(changes) == 1 and changes[0]["old_g"] == 380 and changes[0]["new_g"] == 330
     assert c.post("/api/menu", json={"name": "Chicken rice", "portion_g": 300}).status_code == 409
+
+
+def test_setting_up_the_menu_and_fixing_typos_log_no_portion_change(make_client):
+    c = make_client(mass=FakeMass(80.0))
+    cid = chicken_rice_id(c)
+    assert c.patch(f"/api/menu/{cid}", json={"portion_g": 360}).json()["logged_change"] is False  # no trays yet
+    post_tray(c, menu_item_id=cid)
+    assert c.patch(f"/api/menu/{cid}", json={"portion_g": 350, "correction": True}).json()["logged_change"] is False
+    assert c.get("/api/stats").json()["portion_changes"] == []
+
+
+def test_removed_dish_leaves_the_menu_but_keeps_its_history(make_client):
+    c = make_client(mass=FakeMass(80.0))
+    cid = chicken_rice_id(c)
+    t = post_tray(c, menu_item_id=cid).json()
+    assert c.delete(f"/api/menu/{cid}").status_code == 204
+    assert all(m["id"] != cid for m in c.get("/api/menu").json())
+    assert c.get(f"/api/trays/{t['id']}").json()["name"] == "Chicken rice"
+    assert c.get("/api/stats?days=365").json()["totals"]["trays"] == 1
+    assert c.delete("/api/menu/9999").status_code == 404
+    seed.seed_menu(c.app.state.conn)  # a restart doesn't bring removed starter dishes back
+    assert all(m["id"] != cid for m in c.get("/api/menu").json())
 
 
 def test_bones_can_be_edited_but_not_exceed_the_serving(make_client):

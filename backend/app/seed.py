@@ -78,6 +78,10 @@ def planted_effect(draws: int = 200_000, seed: int = 0) -> float:
 
 
 def seed_menu(conn):
+    """Add the starter menu to an empty menu only: once a canteen has edited or removed dishes, a restart
+    mustn't bring the starter dishes back."""
+    if conn.execute("SELECT COUNT(*) FROM menu_items").fetchone()[0]:
+        return
     for name, stall, portion, inedible in MENU:
         conn.execute("INSERT OR IGNORE INTO menu_items (name, stall, portion_g, inedible_g) VALUES (?, ?, ?, ?)",
                      (name, stall, portion, inedible))
@@ -85,6 +89,13 @@ def seed_menu(conn):
 
 
 def simulate(conn, days: int, seed: int = 7, end: datetime | None = None):
+    """Add `days` days of SIMULATED trays up to `end` (default now), stored with method 'simulated'.
+
+    Per dish: popularity and typical share left (PROFILE), what is mostly left (LEFT_MIX), lunch and
+    dinner peaks, fewer trays at weekends. Built in, so the dashboard's checks have something to find:
+    one portion change (CHANGE_DISH on CHANGE_DAY, whose true effect is planted_effect()) and a
+    canteen-wide drift (DRIFT) that the before/after check must not credit to it. Fixed seed: the same
+    end date gives the same history."""
     rng = random.Random(seed)
     items = {r["name"]: r for r in conn.execute("SELECT * FROM menu_items")}
     names = [n for n in PROFILE if n in items]

@@ -81,22 +81,29 @@ def load_photo(data: bytes) -> Image.Image:
 METRICS = Path(__file__).resolve().parents[2] / "ml" / "results" / "metrics.json"
 
 
-@functools.lru_cache(maxsize=4)
-def _error_buckets(fine_tuned: bool) -> list[tuple[float, float, float, float]]:
-    """(low g, high g, mean abs error g, mean bias g) per bucket of the model's *reading*, for the model
-    the app is running, scored on held-out test plates the way the app predicts (four-turn average).
+def model_kind(model_name: str | None) -> str:
+    """Which error table applies: the fine-tuned network or the frozen-feature head."""
+    return "finetuned" if "fine-tuned" in (model_name or "") else "frozen"
 
-    Bucketed by reading because that's all the app knows about a new plate. Falls back to buckets by
-    true weight for metrics files written before by_predicted_size existed."""
+
+@functools.lru_cache(maxsize=4)
+def _error_buckets(kind: str) -> list[tuple[float, float, float, float]]:
+    """(low g, high g, mean abs error g, mean bias g) per bucket of the model's *reading*, for the model
+    the app is running, scored the way the app predicts (four-turn average).
+
+    From validation residuals (error_tables, written by `python -m ml.compare --split val`), so the
+    test split never shapes what the app shows or advises. Bucketed by reading because that's all the
+    app knows about a new plate. Older metrics files fall back to the test tables."""
     try:
         m = json.loads(METRICS.read_text())
     except (OSError, ValueError):
         return []
-    best = m.get("results", {}).get(m.get("best_on_val", ""), {})
-    src = m.get("finetuned", {}) if fine_tuned else best
-    scored = src.get("test_rotation_average", {})
-    rows = (scored.get("by_predicted_size") or scored.get("by_size")
-            or src.get("single_view", src).get("test_by_size") or [])
+    rows = m.get("error_tables", {}).get(kind, {}).get("by_predicted_size")
+    if not rows:
+        best = m.get("results", {}).get(m.get("best_on_val", ""), {})
+        src = m.get("finetuned", {}) if kind == "finetuned" else best
+        scored = src.get("test_rotation_average", {})
+        rows = scored.get("by_predicted_size") or scored.get("by_size") or []
     out = []
     for r in rows:
         lo, _, hi = r["grams"].partition("-")
@@ -105,7 +112,7 @@ def _error_buckets(fine_tuned: bool) -> list[tuple[float, float, float, float]]:
 
 
 def _bucket(grams: float, model_name: str | None):
-    for b in _error_buckets("fine-tuned" in (model_name or "")):
+    for b in _error_buckets(model_kind(model_name)):
         if b[0] <= grams < b[1]:
             return b
     return None
@@ -228,6 +235,14 @@ def analyze(
     vision: VisionLLM | None = None,
     mass_model=None,
 ) -> Analysis:
+    """Turn one tray photo into a dish and grams left.
+
+    Dish: the one staff picked (menu_item_id), else the vision model's match against the menu.
+    Grams: staff's share of the serving (manual_fraction), else our mass model, else the vision model's
+    share. The vision model is asked when it is needed (no dish picked, or no other estimate) and, as a
+    comparison only, on a sample of trays (settings.vision_sample); a failure of an optional comparison
+    never stops the tray being saved. Raises EstimationError when nothing can estimate the tray.
+    """
     if not menu:
         raise EstimationError("the menu is empty; add dishes first")
     by_id = {m.id: m for m in menu}

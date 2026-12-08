@@ -33,6 +33,8 @@ def ship_half_precision(src: Path, dst: Path):
 
 
 def main():
+    """Unpack the notebook's zip, score its model on val and test as the app runs it, install it only if
+    it beats the frozen-feature model on validation, and merge the metrics."""
     if len(sys.argv) != 2:
         sys.exit(__doc__)
     metrics_path = REPO / "ml" / "results" / "metrics.json"
@@ -69,6 +71,10 @@ def main():
 
     if better:
         ship_half_precision(model_out, REPO / "models" / "mass_finetuned.pt")
+        # a calibration belongs to the model it was fitted on: drop the old one
+        for d in (REPO / "data" / "models", REPO / "models"):
+            (d / "mass_finetuned.calibration.json").unlink(missing_ok=True)
+        print("Removed the old calibration; run `python -m ml.calibrate` for the new model.")
 
     report["finetuned"] = {**finetuned, "val_rotation_average": {k: v[k] for k in v if k not in ("by_size", "small_plates")},
                            "test_rotation_average": t, "installed": better, "selected_by": "val_rotation_average"}

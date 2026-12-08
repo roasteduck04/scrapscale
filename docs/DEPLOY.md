@@ -19,7 +19,7 @@ run `npm run dev` in `frontend/` (proxies `/api` to port 8000) and open port 517
 phone can open the capture page at the machine's IP.
 
 The fine-tuned model ships in `models/` (45 MB) and loads automatically (it falls back to the 8 KB
-frozen-feature head). Models you train yourself (below) go to `data/models/` and take priority. Without a
+frozen-feature head). Models you train yourself ([MODEL.md](MODEL.md#train-the-model)) go to `data/models/` and take priority. Without a
 vision model, staff pick the dish from the menu. Simulated trays are stored with `method = 'simulated'`
 and the dashboard labels them as demo data.
 
@@ -73,15 +73,16 @@ Without the `-v` volume, all trays are lost when the container restarts.
    It shows how far off the model is at this site and, if the bias is clear, the `PLATE_GRAMS_FACTOR` to set.
 
 **You don't need every tray.** Portion decisions rest on per-dish averages, and the error of an average
-shrinks quickly with more trays, as long as the weekly scale check keeps bias in view (see [MODEL.md](MODEL.md)).
+shrinks quickly with more trays, as long as the weekly scale check keeps bias in view (see [MODEL.md](MODEL.md#accuracy-on-held-out-plates)).
 The dashboard gives advice once a dish has 30 trays at its current serving, and the scan page shows each
 dish's count for the week ("12/30"), so one person can scan in quiet moments rather than at the peak. The
 scan page keeps the last dish picked, so a run of plates from one stall is: open camera, shoot, Analyse.
 Savings on the dashboard count scanned trays only, so with sampling the real saving is larger.
 
-**How the advice guards against the model's bias.** The model tends to read plates a little high (see
-*Model accuracy*), which would make diners look as if they ate less and push cuts too deep. So advice is
-computed as if every reading were high by the model's known over-read at that reading, and the new serving
+**How the advice guards against the model's bias.** A model that reads plates high (see
+[MODEL.md](MODEL.md#accuracy-on-held-out-plates)) would make diners look as if they ate less and push cuts
+too deep. So advice is computed as if every reading were high by the model's known over-read at that
+reading (from validation residuals), and the new serving
 is set from the upper end of the 85th percentile's sampling range. A cut that only exists without that
 allowance is listed as "not suggested yet: weigh a few plates first". Each dish gets one card: the option
 that saves most leads, and any other option (a small serving instead of a cut) is folded under it.

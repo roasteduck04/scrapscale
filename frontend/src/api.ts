@@ -151,8 +151,9 @@ export const api = {
   health: () => request<Health>("/api/health"),
   menu: () => request<MenuItem[]>("/api/menu"),
   addMenu: (item: Omit<MenuItem, "id">) => request<MenuItem>("/api/menu", json("POST", item)),
-  updateMenu: (id: number, patch: Partial<Pick<MenuItem, "portion_g" | "inedible_g">>) =>
-    request<MenuItem>(`/api/menu/${id}`, json("PATCH", patch)),
+  updateMenu: (id: number, patch: Partial<Pick<MenuItem, "portion_g" | "inedible_g">> & { correction?: boolean }) =>
+    request<MenuItem & { logged_change?: boolean }>(`/api/menu/${id}`, json("PATCH", patch)),
+  archiveMenu: (id: number) => request<void>(`/api/menu/${id}`, { method: "DELETE" }),
   addSmallOption: async (id: number, portion: number) => {
     const all = await request<MenuItem[]>("/api/menu");
     const base = all.find((m) => m.id === id);

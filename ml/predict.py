@@ -11,6 +11,8 @@ at the training rig's height), then predicted at all four quarter turns and aver
 a plate photographed from above has no "up", so the estimate shouldn't depend on which way the
 phone was held. Last, the result is multiplied by the site's grams_factor (1.0 = none): a
 correction measured on site from photos of weighed plates (scripts/check_scale.py).
+A fine-tuned model may come with a calibration fitted on the validation split (ml/calibrate.py), applied
+to the averaged log grams before that.
 """
 
 from __future__ import annotations
@@ -27,16 +29,24 @@ ROTATIONS = (0, 90, 180, 270)
 FINETUNED = "mass_finetuned.pt"
 LINEAR = "mass_head.npz"
 HEAD = "mass_head.joblib"
+CALIBRATION = "mass_finetuned.calibration.json"  # from ml.calibrate; belongs to the .pt next to it
 
 
 class MassEstimator:
     def __init__(self, model_dir: str | Path, camera_zoom: float = 1.0, rotations=ROTATIONS,
-                 grams_factor: float = 1.0):
+                 grams_factor: float = 1.0, calibrated: bool = True):
         model_dir = Path(model_dir)
         self.crop = "none"
         self.camera_zoom, self.rotations, self.grams_factor = camera_zoom, tuple(rotations), grams_factor
+        self.calibration = (1.0, 0.0)  # log1p(grams) -> a * log1p(grams) + b
         if (model_dir / FINETUNED).exists():
             self._load_finetuned(model_dir / FINETUNED)
+            if calibrated and (model_dir / CALIBRATION).exists():
+                import json
+
+                c = json.loads((model_dir / CALIBRATION).read_text())
+                self.calibration = (float(c["a"]), float(c["b"]))
+                self.name += " (calibrated)"
         elif (model_dir / LINEAR).exists():
             self._load_linear(model_dir / LINEAR)
         else:
@@ -92,4 +102,5 @@ class MassEstimator:
     def grams(self, image: Image.Image) -> float:
         image = prepare(zoom(image.convert("RGB"), self.camera_zoom), self.crop)
         views = [image.rotate(r, expand=True) if r else image for r in self.rotations]
-        return max(0.0, float(np.expm1(np.mean(self._predict_log(views))))) * self.grams_factor
+        a, b = self.calibration
+        return max(0.0, float(np.expm1(a * np.mean(self._predict_log(views)) + b))) * self.grams_factor

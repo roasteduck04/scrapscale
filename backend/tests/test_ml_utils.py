@@ -56,8 +56,36 @@ def test_estimator_applies_the_site_factor():
 
     est = MassEstimator.__new__(MassEstimator)  # no model files: stub the network
     est.crop, est.camera_zoom, est.rotations, est.grams_factor = "none", 1.0, (0, 90, 180, 270), 1.0
+    est.calibration = (1.0, 0.0)
     est._predict_log = lambda ims: np.full(len(ims), np.log1p(100.0))
     im = Image.new("RGB", (64, 48))
     assert abs(est.grams(im) - 100.0) < 1e-6
     est.grams_factor = 0.8
     assert abs(est.grams(im) - 80.0) < 1e-6
+
+
+def test_calibration_removes_a_steady_over_read_on_small_plates():
+    from ml.calibrate import apply, cross_validated, fit
+
+    rng = np.random.default_rng(3)
+    y = rng.uniform(20, 400, 400)
+    p = np.expm1(np.log1p(y) * 0.95 + 0.4) * np.exp(rng.normal(0, 0.1, 400))  # reads small plates high
+    assert fit("none", y, p) == (1.0, 0.0)
+    q = apply(p, fit("loglin", y, p))
+    small = y < 150
+    assert abs((q - y)[small].mean()) < abs((p - y)[small].mean()) / 2
+    assert cross_validated("loglin", y, p)["dish_average_error_g"] < cross_validated("none", y, p)["dish_average_error_g"]
+
+
+def test_estimator_applies_a_saved_calibration():
+    from PIL import Image
+
+    from ml.predict import MassEstimator
+
+    est = MassEstimator.__new__(MassEstimator)
+    est.crop, est.camera_zoom, est.rotations, est.grams_factor = "none", 1.0, (0,), 1.0
+    est._predict_log = lambda ims: np.full(len(ims), np.log1p(100.0))
+    est.calibration = (1.0, 0.0)
+    assert abs(est.grams(Image.new("RGB", (32, 32))) - 100.0) < 1e-6
+    est.calibration = (1.0, float(np.log(0.9)))  # roughly 10% lower
+    assert 89 < est.grams(Image.new("RGB", (32, 32))) < 91

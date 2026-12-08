@@ -19,7 +19,13 @@ export default function Dashboard() {
   }, [days, realOnly]);
   useEffect(load, [load]);
 
-  if (error) return <div className="banner error" role="alert">{error}</div>;
+  if (error)
+    return (
+      <div className="banner error" role="alert">
+        <span>{error}</span>
+        <button className="btn small" onClick={load}>Try again</button>
+      </div>
+    );
   if (!stats) return <p className="sub">Loading…</p>;
 
   const simulated = stats.methods.simulated ?? 0;
@@ -76,7 +82,7 @@ export default function Dashboard() {
                 {fmt.kg(totals.waste_kg)}<span className="unit">kg</span>
               </div>
               <div className="note">bones and shells excluded</div>
-              <div className="note" title="Scanned trays only, scaled to a year. CO2e: 1.6 kg per kg of food wasted, from Qian et al. (2022).">
+              <div className="note" title={`Scanned trays only, scaled to a year. CO2e: ${totals.co2e_per_kg.toFixed(1)} kg per kg of food wasted, from Qian et al. (2022).`}>
                 ≈ {fmt.kg(totals.per_year_kg / 1000)} t a year at this rate · ≈ {fmt.kg((totals.per_year_kg * totals.co2e_per_kg) / 1000)} t CO₂e
               </div>
             </div>

@@ -108,6 +108,25 @@ def report_and_save(y, frozen, ft, frozen_name: str, ft_name: str, draws: int, k
               **paired_bootstrap(y, frozen, ft, draws)}
     report = json.loads(METRICS.read_text()) if METRICS.exists() else {}
     report[key] = result
+    # Keep the shipped model's headline numbers in step with what the app runs (e.g. after ml.calibrate).
+    from ml.train import by_predicted_size, by_size, metrics as score
+
+    ft_block = report.setdefault("finetuned", {})
+    field = "test_rotation_average" if split == "test" else "val_rotation_average"
+    if "calibrated" in ft_name and "uncalibrated" not in ft_block.get(field, {}).get("model", "x")             and f"{field}_uncalibrated" not in ft_block and field in ft_block:
+        ft_block[f"{field}_uncalibrated"] = ft_block[field]
+    ft_block[field] = {"model": ft_name, "what": "four-turn average, as the app runs it", **score(y, ft),
+                       "by_size": by_size(y, ft), "by_predicted_size": by_predicted_size(y, ft),
+                       "small_plates": small_plate_summary(y, ft)}
+    if split == "val":
+        # The app's "± typical error" and the advice's bias allowance come from these validation residuals,
+        # bucketed by what the model read; test plates stay out of the app's behaviour entirely.
+        from ml.train import by_predicted_size
+
+        report["error_tables"] = {
+            "what": "validation residuals by the model's reading, four-turn average, as the app runs it",
+            "finetuned": {"model": ft_name, "by_predicted_size": by_predicted_size(y, ft)},
+            "frozen": {"model": frozen_name, "by_predicted_size": by_predicted_size(y, frozen)}}
     METRICS.write_text(json.dumps(report, indent=2))
 
     lo, hi = result["ci95_g"]
