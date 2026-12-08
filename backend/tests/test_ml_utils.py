@@ -33,3 +33,31 @@ def test_paired_bootstrap_sees_a_clear_gain():
     r = paired_bootstrap(y, worse, better, draws=2000)
     assert r["mae_gain_g"] > 0 and r["ci95_g"][0] > 0
     assert r["share_of_resamples_with_gain"] > 0.99
+
+
+def test_scale_factor_undoes_a_steady_over_read():
+    from ml.scale_check import factor_interval, fit_factor, simulate
+
+    rng = np.random.default_rng(2)
+    y = rng.uniform(20, 400, 500)
+    p = y * 1.25 * np.exp(rng.normal(0, 0.15, 500))  # reads 25% high, with per-plate noise
+    assert abs(fit_factor(y[:20], p[:20]) - 0.8) < 0.08
+    lo, hi = factor_interval(y[:20], p[:20], draws=500)
+    assert hi < 1.0
+    r = simulate(y, p, plates=20, draws=50)
+    assert abs(r["under_150g_bias_g"]["after"]) < abs(r["under_150g_bias_g"]["before"])
+    assert r["mae_g"]["after"] < r["mae_g"]["before"]
+
+
+def test_estimator_applies_the_site_factor():
+    from PIL import Image
+
+    from ml.predict import MassEstimator
+
+    est = MassEstimator.__new__(MassEstimator)  # no model files: stub the network
+    est.crop, est.camera_zoom, est.rotations, est.grams_factor = "none", 1.0, (0, 90, 180, 270), 1.0
+    est._predict_log = lambda ims: np.full(len(ims), np.log1p(100.0))
+    im = Image.new("RGB", (64, 48))
+    assert abs(est.grams(im) - 100.0) < 1e-6
+    est.grams_factor = 0.8
+    assert abs(est.grams(im) - 80.0) < 1e-6

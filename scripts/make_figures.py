@@ -41,8 +41,8 @@ def predictions(model_dir, manifest, out_csv):
     out = []
     for i, r in enumerate(rows):
         g = est.grams(Image.open(r["image"]))
-        out.append({"dish_id": r["dish_id"], "image": r["image"], "true_g": f"{float(r['mass_g']):.0f}",
-                    "predicted_g": f"{g:.0f}"})
+        out.append({"dish_id": r["dish_id"], "image": r["image"], "true_g": f"{float(r['mass_g']):.1f}",
+                    "predicted_g": f"{g:.1f}"})
         if i % 50 == 0:
             print(f"{i}/{len(rows)}", flush=True)
     with open(out_csv, "w", newline="") as f:

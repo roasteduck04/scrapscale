@@ -60,7 +60,8 @@ def post_tray(client, **form):
 
 def test_health_reports_estimators(make_client):
     assert make_client().get("/api/health").json() == {"ok": True, "vision_llm": False, "mass_model": None,
-                                                           "admin_token_required": False, "empty_plate_g": None}
+                                                           "admin_token_required": False, "empty_plate_g": None,
+                                                           "grams_factor": 1.0}
     assert make_client(FakeVision(), FakeMass()).get("/api/health").json()["mass_model"] == "fake"
 
 

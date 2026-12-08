@@ -46,11 +46,21 @@ turns and averages them (so the way the phone is held doesn't matter); that is w
 | Always predict the typical plate (baseline) | 115.0 g | 96.5 g | 18% |
 | Frozen DINOv2-small + ridge, single view | 33.4 g | 21.1 g | 64% |
 | Same, averaged over four turns | 32.2 g | 20.6 g | 65% |
-| **DINOv2-small fine-tuned end to end, four turns (what the app runs)** | **26.3 g** | 17.5 g | 75% |
+| **DINOv2-small fine-tuned end to end, four turns (what the app runs)** | **27.9 g** | 18.7 g | 70% |
 
-The fine-tuned model was trained on a free Kaggle T4 GPU (15 epochs, about 12 minutes) and installed
-because it beat the frozen model on the **validation** split (26.2 g vs 34.7 g), a rule fixed before we
-saw its test score.
+The fine-tuned model was trained on a free Kaggle T4 GPU (15 epochs, about 13 minutes per run). Rules
+fixed before looking at test scores: of three training runs (seeds), keep the one with the lowest
+validation error; install it only if it beats the frozen model on validation, scored the way the app runs
+it. It did (29.4 g vs 34.4 g). On test, the three runs scored 27.0, 27.4 and 28.5 g (single view); the
+rule picked the 28.5 g one, and we kept it rather than choose by test score.
+
+- **Is the gain real?** On the same 502 test plates the fine-tuned model's mean error is **4.3 g lower**
+  (95% interval 1.7 to 7.0 g, paired bootstrap over plates; `python -m ml.compare`). It is closer to the
+  scale on 56% of plates, so it is a modest, consistent gain, not a different class of model.
+- **Validation is grouped by capture session.** Nutrition5k dish ids are timestamps, and plates were
+  built one ingredient at a time, so neighbouring dishes are often the same plate with one more item. A
+  random split put 86% of validation dishes within a minute of a training dish (validation looked
+  easier than it is). Validation now takes whole capture sessions: 0% are that close (test: 3.8%).
 
 ![Model estimate vs weighed grams on 502 test photos, and average error by plate weight](docs/model-accuracy.png)
 
@@ -60,21 +70,29 @@ Leftovers are smaller than full meals, so error by plate size matters more than 
 
 | True weight | Plates | Mean abs. error | Mean bias |
 |---|---|---|---|
-| under 50 g | 58 | 12.8 g | +11.0 g |
-| 50–100 g | 95 | 14.8 g | +9.7 g |
-| 100–200 g | 138 | 21.1 g | +5.8 g |
-| 200–400 g | 158 | 31.2 g | +1.8 g |
-| 400 g and over | 53 | 60.4 g | −47.4 g |
+| under 50 g | 58 | 13.9 g | +13.0 g |
+| 50–100 g | 95 | 17.0 g | +14.0 g |
+| 100–200 g | 138 | 22.3 g | +13.7 g |
+| 200–400 g | 158 | 34.8 g | +15.2 g |
+| 400 g and over | 53 | 56.4 g | −17.5 g |
 
 (Fine-tuned model, as the app runs it. The frozen model's table is in `metrics.json`.)
 
-- **Leftover-sized plates (under 150 g, n = 234):** 16.4 g mean error per plate (frozen model: 18.0 g).
-- **What a portion decision rests on:** the dashboard works on averages per dish. Averaged over 30 such
-  test plates, the error of the mean is about **9 g**. Random errors cancel, but a bias doesn't: the
-  fine-tuned model over-reads small plates by about +9 g (the frozen one by +5 g, giving 6 g). So it is
-  better per plate and slightly worse on averages, and the dashboard over-counts waste a little. The
-  pilot's weekly scale checks measure that bias on local food, and it can then be subtracted. Same-dish
-  trays also share some error, so treat these as best cases.
+- **Leftover-sized plates (under 150 g, n = 234):** 18.1 g mean error per plate, no better than the frozen
+  model (18.3 g). The fine-tuned model's gain is on larger plates.
+- **What a portion decision rests on:** the dashboard works on averages per dish, where random errors
+  cancel and a bias doesn't. On test, the fine-tuned model over-reads plates under 400 g by about
+  **+13 g**; on validation it didn't (+1 g mean, +3% median), so this is a shift between capture
+  sessions, not something we could have tuned away without peeking at test. Averaged over 30
+  leftover-sized plates its error is **13 g**, against **6 g** for the frozen model (bias +5 g). So: better
+  per plate, worse on dish averages for this test set. We kept the rule we set in advance and report both.
+- **The pilot's fix for bias: a weekly scale check.** Weigh about 20 plates, photograph them, and run
+  `python scripts/check_scale.py weighed.csv`. It fits one correction factor (median of weighed ÷
+  predicted) and recommends `PLATE_GRAMS_FACTOR` only when the bias is clear (its 95% interval excludes
+  1.0). Simulated on the test split (`python -m ml.scale_check`: fit on 20 random plates, score the other
+  482, 1,000 times), it cuts the 30-plate average error from 13 g to 10 g (9 g with 40 plates). It can't
+  remove all of it: the over-read on small plates is a near-constant number of grams, not a percentage.
+  Local weighed plates are also the training data for the next model, which is the real fix.
 - **Regression to the mean:** the model over-estimates nearly empty plates and under-estimates very full
   ones. Nutrition5k has no empty plates, so an empty plate still reads as some grams. Two guards: a
   **Clean plate** button (pick the dish, one tap, no photo needed) records exactly zero, and the one-time
@@ -82,7 +100,10 @@ Leftovers are smaller than full meals, so error by plate size matters more than 
   "looks clean, record zero?" prompt.
 
 Full numbers: [`ml/results/metrics.json`](ml/results/metrics.json); every test prediction:
-[`ml/results/test_predictions.csv`](ml/results/test_predictions.csv) (`python scripts/make_figures.py`).
+[`ml/results/test_predictions.csv`](ml/results/test_predictions.csv) (`python scripts/make_figures.py`), and
+both models side by side in [`ml/results/test_predictions_both.csv`](ml/results/test_predictions_both.csv)
+(`python -m ml.compare`). The fine-tune log, all three runs: [`ml/results/finetune_log.txt`](ml/results/finetune_log.txt)
+(its validation numbers are single view; the 29.4 g above is the four-turn score).
 
 ### Robustness: same plate, different photo
 We re-photographed 100 test plates synthetically and measured how much the fine-tuned model's estimate
@@ -91,11 +112,11 @@ get the same grams.
 
 | Change to the photo | Single view | + four-turn average | + one-time camera calibration |
 |---|---|---|---|
-| Phone turned 90° | 6% | **0%** | 1% |
-| Camera further away (plate at 0.6× size) | 52% | 52% | **2%** |
-| Camera 1.5× closer (plate edges cut off) | 71% | 73% | 69% |
-| Photo saved as JPEG (quality 75) | 1% | 1% | 1% |
-| Lighting 20% darker | 2% | 1% | 4% |
+| Phone turned 90° | 7% | **0%** | 1% |
+| Camera further away (plate at 0.6× size) | 56% | 56% | **3%** |
+| Camera 1.5× closer (plate edges cut off) | 83% | 84% | 74% |
+| Photo saved as JPEG (quality 75) | 1% | 1% | 2% |
+| Lighting 20% darker | 2% | 1% | 5% |
 
 (The frozen-feature model, before fine-tuning, moved more with JPEG (6%) and a turned phone (13%), and
 calibration brought its far-camera case to 5%; see the git history of `metrics.json`.)
@@ -110,14 +131,15 @@ calibration brought its far-camera case to 5%; see the git history of `metrics.j
   slightly differently.)
 - **Compression and lighting:** a JPEG upload moves the estimate about 1%, well inside the model's
   typical error. Darker lighting barely moves the model (1–2%), but the plate finder used by calibration
-  sees a darker plate as a slightly different size (4%), so calibrate under the canteen's normal lighting.
+  sees a darker plate as a slightly different size (5%), so calibrate under the canteen's normal lighting.
 - **Camera too close:** this still fails, because part of the plate is outside the photo. The setup guide
   and the calibration script both say to fit the whole plate in frame.
 
 ### An experiment that didn't work
 Cropping every photo to its own plate (`--crop plate`) should remove camera distance. Instead it almost
 doubled the test error (34.5 g to 64.5 g, measured on the earlier single-view model, before turn
-augmentation). Plates and bowls differ in size, so how big the food looks to a
+augmentation). It was just as clearly worse on validation (58.2 g vs 35.8 g), so dropping it didn't rest
+on the test split. Plates and bowls differ in size, so how big the food looks to a
 fixed camera is real information. We kept the fixed camera and calibrate it once per site instead.
 
 ## Run it
@@ -159,9 +181,12 @@ docker build -t platewise . && docker run -p 7860:7860 platewise
 3. **Menu:** enter each dish's standard serving and any inedible weight (bones, shells) on the Menu page.
 4. **Scan:** for each returned plate, pick the dish and tap **Analyse tray**, or **Clean plate** if nothing is
    left (recorded as exactly zero, no photo needed). Optionally tap what's mostly left.
+5. **Weekly scale check:** weigh about 20 returned plates on a kitchen scale (food only), photograph each
+   from the stand, list them in a CSV (`photo,weighed_g`) and run `python scripts/check_scale.py weighed.csv`.
+   It shows how far off the model is at this site and, if the bias is clear, the `PLATE_GRAMS_FACTOR` to set.
 
 **You don't need every tray.** Portion decisions rest on per-dish averages, and the error of an average
-shrinks quickly with more trays (see *Model accuracy*). About 30 trays per dish per week is enough for a
+shrinks quickly with more trays, as long as the weekly scale check keeps bias in view (see *Model accuracy*). About 30 trays per dish per week is enough for a
 decision, so one person can scan in quiet moments rather than at the peak. Savings on the dashboard count
 scanned trays only, so with sampling the real saving is larger.
 
@@ -194,7 +219,7 @@ Singapore dishes will be lower until the model is checked against locally weighe
 
 ## Tests
 ```
-python -m pytest -m "not slow"   # API, portion advice, calibration (50 tests, seconds)
+python -m pytest -m "not slow"   # API, portion advice, calibration (52 tests, seconds)
 python -m pytest                 # also runs the shipped model on a photo (downloads DINOv2 once)
 ```
 GitHub Actions runs both, builds the web app, and builds and health-checks the Docker image on every push.

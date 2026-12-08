@@ -9,7 +9,8 @@ Every model records its preprocessing ("crop"), and the same is applied here.
 At inference the photo is first zoomed by the site's camera calibration (camera_zoom, 1.0 = a camera
 at the training rig's height), then predicted at all four quarter turns and averaged (in log space):
 a plate photographed from above has no "up", so the estimate shouldn't depend on which way the
-phone was held.
+phone was held. Last, the result is multiplied by the site's grams_factor (1.0 = none): a
+correction measured on site from photos of weighed plates (scripts/check_scale.py).
 """
 
 from __future__ import annotations
@@ -29,10 +30,11 @@ HEAD = "mass_head.joblib"
 
 
 class MassEstimator:
-    def __init__(self, model_dir: str | Path, camera_zoom: float = 1.0, rotations=ROTATIONS):
+    def __init__(self, model_dir: str | Path, camera_zoom: float = 1.0, rotations=ROTATIONS,
+                 grams_factor: float = 1.0):
         model_dir = Path(model_dir)
         self.crop = "none"
-        self.camera_zoom, self.rotations = camera_zoom, tuple(rotations)
+        self.camera_zoom, self.rotations, self.grams_factor = camera_zoom, tuple(rotations), grams_factor
         if (model_dir / FINETUNED).exists():
             self._load_finetuned(model_dir / FINETUNED)
         elif (model_dir / LINEAR).exists():
@@ -90,4 +92,4 @@ class MassEstimator:
     def grams(self, image: Image.Image) -> float:
         image = prepare(zoom(image.convert("RGB"), self.camera_zoom), self.crop)
         views = [image.rotate(r, expand=True) if r else image for r in self.rotations]
-        return max(0.0, float(np.expm1(np.mean(self._predict_log(views)))))
+        return max(0.0, float(np.expm1(np.mean(self._predict_log(views))))) * self.grams_factor

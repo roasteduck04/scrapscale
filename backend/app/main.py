@@ -98,6 +98,7 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
             "mass_model": getattr(mass, "name", None) if mass is not None else None,
             "admin_token_required": bool(settings.admin_token),
             "empty_plate_g": settings.empty_plate_g,
+            "grams_factor": settings.grams_factor,
         }
 
     # ------------------------------------------------------------ menu
@@ -218,9 +219,10 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
             mass = state["mass_model"]
             out["uncertainty_g"] = estimators.typical_error_g(out["leftover_g"], getattr(mass, "name", None))
         # The model was trained on plates with food, so an empty plate still reads as some grams. With the
-        # site's empty-plate reading (from calibration) we flag readings that may be a clean plate.
+        # site's empty-plate reading (from calibration, before any scale correction) we flag readings that
+        # may be a clean plate.
         out["looks_clean"] = bool(out["method"] == "model" and settings.empty_plate_g
-                                  and out["leftover_g"] <= settings.empty_plate_g * CLEAN_MARGIN)
+                                  and out["leftover_g"] <= settings.empty_plate_g * settings.grams_factor * CLEAN_MARGIN)
         return out
 
     @app.post("/api/trays/{tray_id}/clean")
