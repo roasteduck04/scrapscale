@@ -63,6 +63,10 @@ def candidates(exp_dir: Path) -> dict[str, dict]:
         frozen.update(read_preds(path, "frozen_g"))
     out["shipped (s224e15 seed 2, Dec 8)"] = {"preds": shipped, "cost": SHIPPED_COST, "shipped": True}
     out["frozen-feature head"] = {"preds": frozen, "cost": 0.5}
+    # amendment (before any experiment result): blend of the shipped model and the frozen head
+    out["blend: shipped + frozen head"] = {
+        "preds": {i: float(np.expm1((np.log1p(shipped[i]) + np.log1p(frozen[i])) / 2)) for i in shipped if i in frozen},
+        "cost": SHIPPED_COST + 0.5}
     return out
 
 

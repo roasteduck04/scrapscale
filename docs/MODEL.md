@@ -117,7 +117,9 @@ the app does (`python scripts/make_gpu_notebook.py --experiment …`):
 | s448e15 | DINOv2-small | 448 px | 15 | 0, 1 |
 
 **Candidates:** every single run; every experiment's seed ensemble (mean of the log predictions); the
-shipped model; the frozen-feature head. **Every candidate is calibrated on validation** exactly as
+shipped model; the frozen-feature head. *Amendment, 14:20, before any experiment result arrived:* also a
+blend of the shipped model and the frozen head (mean of their log predictions), because on validation
+one is better per plate and the other on dish averages. **Every candidate is calibrated on validation** exactly as
 `ml/calibrate.py` does. **Chosen by:** the lowest 2-fold cross-validated error of a 30-plate average of
 validation plates under 150 g (the number a portion decision rests on). **Guards:** its cross-validated
 per-plate error on validation is at most 1 g worse than the shipped model's; it costs at most 4× the
