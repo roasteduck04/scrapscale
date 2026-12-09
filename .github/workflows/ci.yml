@@ -25,7 +25,7 @@ jobs:
           key: model-${{ hashFiles('scripts/fetch_model.py') }}
       - name: Lint
         run: |
-          pip install ruff
+          pip install ruff==0.14.2
           ruff check backend ml scripts
       - name: Fetch the shipped model
         run: python scripts/fetch_model.py
