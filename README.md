@@ -69,14 +69,17 @@ setting, deploying for a real canteen, and setting one up (camera, calibration, 
 One dish per photo, so a tray with plates from two stalls needs two photos. Soups and gravies
 (laksa, yong tau foo soup) can't be weighed from above: the model sees the noodles and toppings, not the
 broth, so a pilot should start with dry dishes or weigh soup bowls separately. Accuracy has been
-measured on Nutrition5k (US cafeteria food, full plates), not yet on Singapore dishes or half-eaten plates.
-A pilot should weigh about 20 plates a week on a kitchen scale to check it.
+measured on Nutrition5k (US cafeteria food, full plates). On public photos of Singapore dishes (not
+weighed) it gives full-plate-sized readings when the photo is framed like the stand, and fails when the
+camera is too close or too far ([MODEL.md](docs/MODEL.md#robustness-same-plate-different-photo)); the app
+doesn't reject badly framed photos, so the fixed stand matters. Accuracy on Singapore leftovers is
+unmeasured until a pilot weighs about 20 plates a week on a kitchen scale.
 
 The demo dashboard runs on simulated history, labelled as such on every screen where it appears.
 
 ## Tests
 ```
-python -m pytest -m "not slow"   # API, portion advice, calibration (73 fast tests, seconds; 76 in all)
+python -m pytest -m "not slow"   # API, portion advice, calibration (74 fast tests, seconds; 77 in all)
 python -m pytest                 # also runs the shipped model on a photo (downloads DINOv2 once)
 ```
 GitHub Actions runs both, builds the web app, and builds and health-checks the Docker image on every push.

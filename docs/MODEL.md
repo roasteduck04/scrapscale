@@ -64,7 +64,8 @@ Leftovers are smaller than full meals, so error by plate size matters more than 
 - **The pilot's check for bias: a weekly scale check.** Weigh about 20 plates, photograph them, and run
   `python scripts/check_scale.py weighed.csv`. It fits one correction factor (median of weighed ÷
   predicted) and recommends `PLATE_GRAMS_FACTOR` only when the bias is clear (its 95% interval excludes
-  1.0). Simulated on the test split (`python -m ml.scale_check`: fit on 20 random plates, score the other
+  1.0). It reports the corrected error leave-one-out (each plate corrected by a factor fitted on the
+  others), since scoring the factor on the plates it was fitted on would flatter it. Simulated on the test split (`python -m ml.scale_check`: fit on 20 random plates, score the other
   482, 1,000 times), the check acts in only 6% of simulated weeks (also 6% with 40 plates) and leaves the
   30-plate average error where it was (6.3 g; 7.7 g in the worst 5% of weeks). One factor can't remove a
   bias that is +7 g on small plates and −34 g on large ones. Read that as a best case: the simulation fits
@@ -124,6 +125,17 @@ its far-camera case to 5%: `robustness_frozen` in `metrics.json`.)
   sees a darker plate as a slightly different size (5%), so calibrate under the canteen's normal lighting.
 - **Camera too close:** this still fails, because part of the plate is outside the photo. The setup guide
   and the calibration script both say to fit the whole plate in frame.
+
+**The same three cases on Singapore food.** We ran the app's model on public photos of full hawker plates
+(Wikimedia Commons; not weighed, so this checks the setup, not accuracy). Framed like the stand
+(overhead, whole plate in frame), an economy-rice plate reads 544 g, on the scale of a full plate. From
+too far, a chicken-rice plate reads 215 g (low, as an uncalibrated high camera does above); from too close,
+with the plate's edges cut off, another reads 726 g, more than the
+loaded economy-rice plate. The app doesn't detect angled or badly framed photos; the fixed stand and the one-time
+calibration are what keep photos in the supported setup. Strongly angled photos (not shown) gave 396 g and
+654 g. Accuracy on Singapore leftovers is still unmeasured until a site's first weighed scale check.
+
+![Three public photos of Singapore dishes: framed like the stand (544 g), camera too far (215 g), camera too close (726 g)](local-photos.png)
 
 ### An experiment that didn't work
 Cropping every photo to its own plate (`--crop plate`) should remove camera distance. Instead it almost

@@ -89,3 +89,22 @@ def test_estimator_applies_a_saved_calibration():
     assert abs(est.grams(Image.new("RGB", (32, 32))) - 100.0) < 1e-6
     est.calibration = (1.0, float(np.log(0.9)))  # roughly 10% lower
     assert 89 < est.grams(Image.new("RGB", (32, 32))) < 91
+
+
+def test_scale_check_leave_one_out_is_not_in_sample():
+    """The weekly check reports the corrected error on plates the factor wasn't fitted on."""
+    import importlib.util
+    from pathlib import Path
+
+    import numpy as np
+
+    spec = importlib.util.spec_from_file_location("check_scale", Path(__file__).resolve().parents[2] / "scripts" / "check_scale.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    rng = np.random.default_rng(0)
+    w = rng.uniform(40, 250, 20)
+    p = w * 1.25 * rng.lognormal(0, 0.2, 20)  # reads ~25% high, noisily
+    q = mod.leave_one_out(w, p)
+    in_sample = np.abs(p * mod.fit_factor(w, p) - w).mean()
+    assert np.abs(q - w).mean() >= in_sample  # held-out error is never flattered
+    assert abs((q - w).mean()) < abs((p - w).mean())  # but the correction still removes most of the bias
