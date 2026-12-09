@@ -18,8 +18,17 @@ jobs:
         run: |
           pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
           pip install -r requirements.txt
-      # The slow test also runs the shipped model end to end (downloads DINOv2-small, ~88 MB).
+      # The shipped model (174 MB release asset), cached between runs; the key changes if its checksum does.
+      - uses: actions/cache@v4
+        with:
+          path: models/base/mass_finetuned.pt
+          key: model-${{ hashFiles('scripts/fetch_model.py') }}
+      - name: Fetch the shipped model
+        run: python scripts/fetch_model.py
+      # The slow tests run the shipped model on a committed test photo and the small fallback end to end.
       - name: Backend and model tests
+        env:
+          PLATE_REQUIRE_BASE: "1"
         run: python -m pytest -q -rs
       - uses: actions/setup-node@v4
         with:
@@ -40,7 +49,12 @@ jobs:
         run: |
           docker run -d -p 7860:7860 --name platewise platewise
           for i in $(seq 1 60); do
-            if curl -fsS localhost:7860/api/health; then exit 0; fi
+            if curl -fsS localhost:7860/api/health > health.json; then
+              cat health.json
+              # the image must run the shipped model, not the fallback
+              grep -q 'dinov2-base' health.json && exit 0
+              echo "the container is not running the shipped DINOv2-base model"; exit 1
+            fi
             sleep 2
           done
           docker logs platewise

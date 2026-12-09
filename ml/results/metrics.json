@@ -1,344 +1,5 @@
 {
-  "backbone": "facebook/dinov2-small",
-  "preprocessing": "crop=none",
-  "best_on_val": "ridge",
-  "selected_by": "val_rotation_average",
-  "augmentation": [
-    "horizontal flip",
-    "quarter turns"
-  ],
-  "results": {
-    "median_baseline": {
-      "val": {
-        "mae_g": 115.17391204833984,
-        "median_ae_g": 94.0,
-        "mape_pct": 89.67333221435547,
-        "within_20pct": 0.19927536231884058,
-        "mean_bias_g": -34.159420013427734,
-        "median_ratio": 1.0554025173187256,
-        "n": 276
-      },
-      "test": {
-        "mae_g": 115.03386688232422,
-        "median_ae_g": 96.5,
-        "mape_pct": 125.23553466796875,
-        "within_20pct": 0.1752988047808765,
-        "mean_bias_g": -19.428287506103516,
-        "median_ratio": 1.1105966567993164,
-        "n": 502
-      }
-    },
-    "ridge_no_turn_augmentation": {
-      "val": {
-        "mae_g": 37.669890200802186,
-        "median_ae_g": 22.538354363536364,
-        "mape_pct": 18.633328530175337,
-        "within_20pct": 0.6268115942028986,
-        "mean_bias_g": -11.785601221970149,
-        "median_ratio": 0.95665875437393,
-        "n": 276
-      },
-      "test": {
-        "mae_g": 34.4969016064578,
-        "median_ae_g": 19.869280976855237,
-        "mape_pct": 22.08457344524501,
-        "within_20pct": 0.6454183266932271,
-        "mean_bias_g": -1.24412668421713,
-        "median_ratio": 1.0087117540181483,
-        "n": 502
-      },
-      "val_rotation_average": {
-        "mae_g": 37.288788176241404,
-        "median_ae_g": 23.046833479511314,
-        "mape_pct": 19.648588013023915,
-        "within_20pct": 0.6268115942028986,
-        "mean_bias_g": -1.6058563334507905,
-        "median_ratio": 1.0147810247609748,
-        "n": 276
-      },
-      "test_rotation_average_mae_g": 36.95130868940687
-    },
-    "mlp_no_turn_augmentation": {
-      "val": {
-        "mae_g": 68.18817138671875,
-        "median_ae_g": 41.656646728515625,
-        "mape_pct": 34.46307373046875,
-        "within_20pct": 0.34057971014492755,
-        "mean_bias_g": -6.508987903594971,
-        "median_ratio": 0.9562940001487732,
-        "n": 276
-      },
-      "test": {
-        "mae_g": 70.89798736572266,
-        "median_ae_g": 42.77516174316406,
-        "mape_pct": 39.75465774536133,
-        "within_20pct": 0.3545816733067729,
-        "mean_bias_g": -0.14073783159255981,
-        "median_ratio": 0.9801286458969116,
-        "n": 502
-      },
-      "val_rotation_average": {
-        "mae_g": 66.1282958984375,
-        "median_ae_g": 47.28284454345703,
-        "mape_pct": 33.6932487487793,
-        "within_20pct": 0.33695652173913043,
-        "mean_bias_g": -10.81661319732666,
-        "median_ratio": 0.9381064176559448,
-        "n": 276
-      },
-      "test_rotation_average_mae_g": 68.57351684570312
-    },
-    "ridge": {
-      "val": {
-        "mae_g": 37.81742768804479,
-        "median_ae_g": 22.465572649453293,
-        "mape_pct": 18.763292657041603,
-        "within_20pct": 0.6159420289855072,
-        "mean_bias_g": -13.136773821675416,
-        "median_ratio": 0.9563610745871028,
-        "n": 276
-      },
-      "test": {
-        "mae_g": 33.39050089032856,
-        "median_ae_g": 21.137399823896423,
-        "mape_pct": 21.70704105841045,
-        "within_20pct": 0.6414342629482072,
-        "mean_bias_g": -2.551242083485791,
-        "median_ratio": 1.0033685516431077,
-        "n": 502
-      },
-      "val_rotation_average": {
-        "mae_g": 34.38916652823929,
-        "median_ae_g": 20.842007377473827,
-        "mape_pct": 17.10634272763332,
-        "within_20pct": 0.6557971014492754,
-        "mean_bias_g": -13.003486122124116,
-        "median_ratio": 0.9697368314612488,
-        "n": 276
-      },
-      "test_rotation_average_mae_g": 32.175328645708994,
-      "test_by_size": [
-        {
-          "grams": "0-50",
-          "mae_g": 14.141434821339775,
-          "median_ae_g": 9.881941069515896,
-          "mape_pct": 50.205645465682004,
-          "within_20pct": 0.3103448275862069,
-          "mean_bias_g": 12.46038761959683,
-          "median_ratio": 1.352733896270561,
-          "n": 58
-        },
-        {
-          "grams": "50-100",
-          "mae_g": 17.284019199324344,
-          "median_ae_g": 10.547964246031157,
-          "mape_pct": 25.160945690036975,
-          "within_20pct": 0.631578947368421,
-          "mean_bias_g": 7.895658636203077,
-          "median_ratio": 1.045562421535474,
-          "n": 95
-        },
-        {
-          "grams": "100-200",
-          "mae_g": 23.778953672900776,
-          "median_ae_g": 19.840537061868652,
-          "mape_pct": 16.891825896306383,
-          "within_20pct": 0.7101449275362319,
-          "mean_bias_g": -1.94723193611044,
-          "median_ratio": 0.9464623636931943,
-          "n": 138
-        },
-        {
-          "grams": "200-400",
-          "mae_g": 44.57019397140586,
-          "median_ae_g": 39.24177083407989,
-          "mape_pct": 16.024138774085507,
-          "within_20pct": 0.6708860759493671,
-          "mean_bias_g": -1.7799455405914402,
-          "median_ratio": 0.9897835590760895,
-          "n": 158
-        },
-        {
-          "grams": "400-",
-          "mae_g": 75.02377639677329,
-          "median_ae_g": 54.43948481145736,
-          "mape_pct": 13.808140259682796,
-          "within_20pct": 0.7547169811320755,
-          "mean_bias_g": -41.57668256017147,
-          "median_ratio": 0.961071958399457,
-          "n": 53
-        }
-      ],
-      "test_small_plates": {
-        "below_g": 150,
-        "mae_g": 18.146162193312044,
-        "median_ae_g": 12.89932623637062,
-        "mape_pct": 28.942194335428894,
-        "within_20pct": 0.5726495726495726,
-        "mean_bias_g": 4.998804844964831,
-        "median_ratio": 1.0508928488119866,
-        "n": 234,
-        "mean_abs_error_of_30_tray_average_g": 5.854636026829334,
-        "group": 30
-      },
-      "test_rotation_average": {
-        "what": "average of the predictions over the four quarter turns, as the app runs it",
-        "mae_g": 32.175328645708994,
-        "median_ae_g": 20.55122042817124,
-        "mape_pct": 21.30616851867951,
-        "within_20pct": 0.647410358565737,
-        "mean_bias_g": -0.23961963595098112,
-        "median_ratio": 1.0081492921949224,
-        "n": 502,
-        "by_size": [
-          {
-            "grams": "0-50",
-            "mae_g": 13.48235258123934,
-            "median_ae_g": 9.807507498996584,
-            "mape_pct": 49.223323865332205,
-            "within_20pct": 0.29310344827586204,
-            "mean_bias_g": 12.15849829396342,
-            "median_ratio": 1.3336696558673058,
-            "n": 58
-          },
-          {
-            "grams": "50-100",
-            "mae_g": 17.001515765034757,
-            "median_ae_g": 11.52593926929994,
-            "mape_pct": 24.48328319405625,
-            "within_20pct": 0.631578947368421,
-            "mean_bias_g": 8.79179854014675,
-            "median_ratio": 1.028642160457594,
-            "n": 95
-          },
-          {
-            "grams": "100-200",
-            "mae_g": 23.7829000977415,
-            "median_ae_g": 19.574806055514358,
-            "mape_pct": 17.095768279706945,
-            "within_20pct": 0.6956521739130435,
-            "mean_bias_g": -1.6113719855877988,
-            "median_ratio": 0.9544058813097435,
-            "n": 138
-          },
-          {
-            "grams": "200-400",
-            "mae_g": 42.513296054642964,
-            "median_ae_g": 34.63793982255291,
-            "mape_pct": 15.437553109954028,
-            "within_20pct": 0.7215189873417721,
-            "mean_bias_g": -2.399151061338364,
-            "median_ratio": 0.9870326970888187,
-            "n": 158
-          },
-          {
-            "grams": "400-",
-            "mae_g": 70.86327438931734,
-            "median_ae_g": 56.66082386024141,
-            "mape_pct": 13.518537637362435,
-            "within_20pct": 0.7169811320754716,
-            "mean_bias_g": -19.98618146997424,
-            "median_ratio": 0.9891468334599481,
-            "n": 53
-          }
-        ],
-        "by_predicted_size": [
-          {
-            "grams": "0-50",
-            "mae_g": 9.24482381925253,
-            "median_ae_g": 6.680347383352043,
-            "mape_pct": 34.21450516228396,
-            "within_20pct": 0.4222222222222222,
-            "mean_bias_g": 2.792650007330518,
-            "median_ratio": 1.1948308796970344,
-            "n": 45
-          },
-          {
-            "grams": "50-100",
-            "mae_g": 15.226022582050426,
-            "median_ae_g": 14.01938489373186,
-            "mape_pct": 24.75603062483184,
-            "within_20pct": 0.5847457627118644,
-            "mean_bias_g": -1.8661380934276703,
-            "median_ratio": 0.9787212661971905,
-            "n": 118
-          },
-          {
-            "grams": "100-200",
-            "mae_g": 26.168213665786734,
-            "median_ae_g": 21.242718215278757,
-            "mape_pct": 18.473094981307252,
-            "within_20pct": 0.6691729323308271,
-            "mean_bias_g": -7.672479657639813,
-            "median_ratio": 0.9626903650192762,
-            "n": 133
-          },
-          {
-            "grams": "200-400",
-            "mae_g": 45.673850856463154,
-            "median_ae_g": 34.5387968716372,
-            "mape_pct": 19.9064626060645,
-            "within_20pct": 0.7161290322580646,
-            "mean_bias_g": 1.9925111148636698,
-            "median_ratio": 1.0226632089001102,
-            "n": 155
-          },
-          {
-            "grams": "400-",
-            "mae_g": 66.26486163325842,
-            "median_ae_g": 53.79896115057886,
-            "mape_pct": 13.576645370398364,
-            "within_20pct": 0.7254901960784313,
-            "mean_bias_g": 13.447971747243638,
-            "median_ratio": 1.0403193524960597,
-            "n": 51
-          }
-        ],
-        "small_plates": {
-          "below_g": 150,
-          "mae_g": 18.324956580866246,
-          "median_ae_g": 13.890900401606551,
-          "mape_pct": 28.805065207824832,
-          "within_20pct": 0.5641025641025641,
-          "mean_bias_g": 5.082513914149421,
-          "median_ratio": 1.0442195055232366,
-          "n": 234,
-          "mean_abs_error_of_30_tray_average_g": 5.866696069150814,
-          "group": 30
-        }
-      }
-    },
-    "mlp": {
-      "val": {
-        "mae_g": 42.517574310302734,
-        "median_ae_g": 27.418163299560547,
-        "mape_pct": 19.733360290527344,
-        "within_20pct": 0.6123188405797102,
-        "mean_bias_g": -19.271760940551758,
-        "median_ratio": 0.9231032133102417,
-        "n": 276
-      },
-      "test": {
-        "mae_g": 41.61212921142578,
-        "median_ae_g": 23.209197998046875,
-        "mape_pct": 23.23543357849121,
-        "within_20pct": 0.5697211155378487,
-        "mean_bias_g": -9.899504661560059,
-        "median_ratio": 0.9668543934822083,
-        "n": 502
-      },
-      "val_rotation_average": {
-        "mae_g": 40.832950592041016,
-        "median_ae_g": 22.83521270751953,
-        "mape_pct": 18.391321182250977,
-        "within_20pct": 0.6159420289855072,
-        "mean_bias_g": -18.0677547454834,
-        "median_ratio": 0.9436419606208801,
-        "n": 276
-      },
-      "test_rotation_average_mae_g": 39.52602005004883
-    }
-  },
+  "about": "Every number in README.md, docs/ and the Devpost text comes from this file. finetuned: the model the app ships (DINOv2-base fine-tuned, models/base via scripts/fetch_model.py). finetuned_small: the Dec 8 model, now the committed fallback in models/. frozen_head: frozen DINOv2-small features + ridge, the first model and the last fallback. experiments_round2: the selection rule's table (docs/MODEL.md).",
   "finetuned": {
     "backbone": "facebook/dinov2-base",
     "epochs": 15,
@@ -694,16 +355,358 @@
       }
     }
   },
-  "experiments": {
-    "per_photo_plate_crop": {
-      "what": "crop every photo to its detected plate before the backbone (ml/plate.py, --crop plate), to remove camera distance",
-      "test_mae_g": 64.50677778601255,
-      "test_within_20pct": 0.40239043824701193,
-      "compared_with_no_crop_test_mae_g": 34.52211777579398,
-      "conclusion": "Rejected: error almost doubled. Plates and bowls differ in size, so how big the food looks in a fixed-height photo carries real information that a per-photo crop throws away. Instead the camera is mounted at a fixed height and calibrated once per site (scripts/calibrate_camera.py).",
-      "val_mae_g": 58.177322864245546,
-      "compared_with_no_crop_val_mae_g": 35.79670105184891,
-      "note": "Run before validation was grouped by capture session: both val numbers use the earlier per-dish random split (same split for both, so the comparison holds); test is the official split."
+  "frozen_head": {
+    "backbone": "facebook/dinov2-small",
+    "preprocessing": "crop=none",
+    "best_on_val": "ridge",
+    "selected_by": "val_rotation_average",
+    "augmentation": [
+      "horizontal flip",
+      "quarter turns"
+    ],
+    "results": {
+      "median_baseline": {
+        "val": {
+          "mae_g": 115.17391204833984,
+          "median_ae_g": 94.0,
+          "mape_pct": 89.67333221435547,
+          "within_20pct": 0.19927536231884058,
+          "mean_bias_g": -34.159420013427734,
+          "median_ratio": 1.0554025173187256,
+          "n": 276
+        },
+        "test": {
+          "mae_g": 115.03386688232422,
+          "median_ae_g": 96.5,
+          "mape_pct": 125.23553466796875,
+          "within_20pct": 0.1752988047808765,
+          "mean_bias_g": -19.428287506103516,
+          "median_ratio": 1.1105966567993164,
+          "n": 502
+        }
+      },
+      "ridge_no_turn_augmentation": {
+        "val": {
+          "mae_g": 37.669890200802186,
+          "median_ae_g": 22.538354363536364,
+          "mape_pct": 18.633328530175337,
+          "within_20pct": 0.6268115942028986,
+          "mean_bias_g": -11.785601221970149,
+          "median_ratio": 0.95665875437393,
+          "n": 276
+        },
+        "test": {
+          "mae_g": 34.4969016064578,
+          "median_ae_g": 19.869280976855237,
+          "mape_pct": 22.08457344524501,
+          "within_20pct": 0.6454183266932271,
+          "mean_bias_g": -1.24412668421713,
+          "median_ratio": 1.0087117540181483,
+          "n": 502
+        },
+        "val_rotation_average": {
+          "mae_g": 37.288788176241404,
+          "median_ae_g": 23.046833479511314,
+          "mape_pct": 19.648588013023915,
+          "within_20pct": 0.6268115942028986,
+          "mean_bias_g": -1.6058563334507905,
+          "median_ratio": 1.0147810247609748,
+          "n": 276
+        },
+        "test_rotation_average_mae_g": 36.95130868940687
+      },
+      "mlp_no_turn_augmentation": {
+        "val": {
+          "mae_g": 68.18817138671875,
+          "median_ae_g": 41.656646728515625,
+          "mape_pct": 34.46307373046875,
+          "within_20pct": 0.34057971014492755,
+          "mean_bias_g": -6.508987903594971,
+          "median_ratio": 0.9562940001487732,
+          "n": 276
+        },
+        "test": {
+          "mae_g": 70.89798736572266,
+          "median_ae_g": 42.77516174316406,
+          "mape_pct": 39.75465774536133,
+          "within_20pct": 0.3545816733067729,
+          "mean_bias_g": -0.14073783159255981,
+          "median_ratio": 0.9801286458969116,
+          "n": 502
+        },
+        "val_rotation_average": {
+          "mae_g": 66.1282958984375,
+          "median_ae_g": 47.28284454345703,
+          "mape_pct": 33.6932487487793,
+          "within_20pct": 0.33695652173913043,
+          "mean_bias_g": -10.81661319732666,
+          "median_ratio": 0.9381064176559448,
+          "n": 276
+        },
+        "test_rotation_average_mae_g": 68.57351684570312
+      },
+      "ridge": {
+        "val": {
+          "mae_g": 37.81742768804479,
+          "median_ae_g": 22.465572649453293,
+          "mape_pct": 18.763292657041603,
+          "within_20pct": 0.6159420289855072,
+          "mean_bias_g": -13.136773821675416,
+          "median_ratio": 0.9563610745871028,
+          "n": 276
+        },
+        "test": {
+          "mae_g": 33.39050089032856,
+          "median_ae_g": 21.137399823896423,
+          "mape_pct": 21.70704105841045,
+          "within_20pct": 0.6414342629482072,
+          "mean_bias_g": -2.551242083485791,
+          "median_ratio": 1.0033685516431077,
+          "n": 502
+        },
+        "val_rotation_average": {
+          "mae_g": 34.38916652823929,
+          "median_ae_g": 20.842007377473827,
+          "mape_pct": 17.10634272763332,
+          "within_20pct": 0.6557971014492754,
+          "mean_bias_g": -13.003486122124116,
+          "median_ratio": 0.9697368314612488,
+          "n": 276
+        },
+        "test_rotation_average_mae_g": 32.175328645708994,
+        "test_by_size": [
+          {
+            "grams": "0-50",
+            "mae_g": 14.141434821339775,
+            "median_ae_g": 9.881941069515896,
+            "mape_pct": 50.205645465682004,
+            "within_20pct": 0.3103448275862069,
+            "mean_bias_g": 12.46038761959683,
+            "median_ratio": 1.352733896270561,
+            "n": 58
+          },
+          {
+            "grams": "50-100",
+            "mae_g": 17.284019199324344,
+            "median_ae_g": 10.547964246031157,
+            "mape_pct": 25.160945690036975,
+            "within_20pct": 0.631578947368421,
+            "mean_bias_g": 7.895658636203077,
+            "median_ratio": 1.045562421535474,
+            "n": 95
+          },
+          {
+            "grams": "100-200",
+            "mae_g": 23.778953672900776,
+            "median_ae_g": 19.840537061868652,
+            "mape_pct": 16.891825896306383,
+            "within_20pct": 0.7101449275362319,
+            "mean_bias_g": -1.94723193611044,
+            "median_ratio": 0.9464623636931943,
+            "n": 138
+          },
+          {
+            "grams": "200-400",
+            "mae_g": 44.57019397140586,
+            "median_ae_g": 39.24177083407989,
+            "mape_pct": 16.024138774085507,
+            "within_20pct": 0.6708860759493671,
+            "mean_bias_g": -1.7799455405914402,
+            "median_ratio": 0.9897835590760895,
+            "n": 158
+          },
+          {
+            "grams": "400-",
+            "mae_g": 75.02377639677329,
+            "median_ae_g": 54.43948481145736,
+            "mape_pct": 13.808140259682796,
+            "within_20pct": 0.7547169811320755,
+            "mean_bias_g": -41.57668256017147,
+            "median_ratio": 0.961071958399457,
+            "n": 53
+          }
+        ],
+        "test_small_plates": {
+          "below_g": 150,
+          "mae_g": 18.146162193312044,
+          "median_ae_g": 12.89932623637062,
+          "mape_pct": 28.942194335428894,
+          "within_20pct": 0.5726495726495726,
+          "mean_bias_g": 4.998804844964831,
+          "median_ratio": 1.0508928488119866,
+          "n": 234,
+          "mean_abs_error_of_30_tray_average_g": 5.854636026829334,
+          "group": 30
+        },
+        "test_rotation_average": {
+          "what": "average of the predictions over the four quarter turns, as the app runs it",
+          "mae_g": 32.175328645708994,
+          "median_ae_g": 20.55122042817124,
+          "mape_pct": 21.30616851867951,
+          "within_20pct": 0.647410358565737,
+          "mean_bias_g": -0.23961963595098112,
+          "median_ratio": 1.0081492921949224,
+          "n": 502,
+          "by_size": [
+            {
+              "grams": "0-50",
+              "mae_g": 13.48235258123934,
+              "median_ae_g": 9.807507498996584,
+              "mape_pct": 49.223323865332205,
+              "within_20pct": 0.29310344827586204,
+              "mean_bias_g": 12.15849829396342,
+              "median_ratio": 1.3336696558673058,
+              "n": 58
+            },
+            {
+              "grams": "50-100",
+              "mae_g": 17.001515765034757,
+              "median_ae_g": 11.52593926929994,
+              "mape_pct": 24.48328319405625,
+              "within_20pct": 0.631578947368421,
+              "mean_bias_g": 8.79179854014675,
+              "median_ratio": 1.028642160457594,
+              "n": 95
+            },
+            {
+              "grams": "100-200",
+              "mae_g": 23.7829000977415,
+              "median_ae_g": 19.574806055514358,
+              "mape_pct": 17.095768279706945,
+              "within_20pct": 0.6956521739130435,
+              "mean_bias_g": -1.6113719855877988,
+              "median_ratio": 0.9544058813097435,
+              "n": 138
+            },
+            {
+              "grams": "200-400",
+              "mae_g": 42.513296054642964,
+              "median_ae_g": 34.63793982255291,
+              "mape_pct": 15.437553109954028,
+              "within_20pct": 0.7215189873417721,
+              "mean_bias_g": -2.399151061338364,
+              "median_ratio": 0.9870326970888187,
+              "n": 158
+            },
+            {
+              "grams": "400-",
+              "mae_g": 70.86327438931734,
+              "median_ae_g": 56.66082386024141,
+              "mape_pct": 13.518537637362435,
+              "within_20pct": 0.7169811320754716,
+              "mean_bias_g": -19.98618146997424,
+              "median_ratio": 0.9891468334599481,
+              "n": 53
+            }
+          ],
+          "by_predicted_size": [
+            {
+              "grams": "0-50",
+              "mae_g": 9.24482381925253,
+              "median_ae_g": 6.680347383352043,
+              "mape_pct": 34.21450516228396,
+              "within_20pct": 0.4222222222222222,
+              "mean_bias_g": 2.792650007330518,
+              "median_ratio": 1.1948308796970344,
+              "n": 45
+            },
+            {
+              "grams": "50-100",
+              "mae_g": 15.226022582050426,
+              "median_ae_g": 14.01938489373186,
+              "mape_pct": 24.75603062483184,
+              "within_20pct": 0.5847457627118644,
+              "mean_bias_g": -1.8661380934276703,
+              "median_ratio": 0.9787212661971905,
+              "n": 118
+            },
+            {
+              "grams": "100-200",
+              "mae_g": 26.168213665786734,
+              "median_ae_g": 21.242718215278757,
+              "mape_pct": 18.473094981307252,
+              "within_20pct": 0.6691729323308271,
+              "mean_bias_g": -7.672479657639813,
+              "median_ratio": 0.9626903650192762,
+              "n": 133
+            },
+            {
+              "grams": "200-400",
+              "mae_g": 45.673850856463154,
+              "median_ae_g": 34.5387968716372,
+              "mape_pct": 19.9064626060645,
+              "within_20pct": 0.7161290322580646,
+              "mean_bias_g": 1.9925111148636698,
+              "median_ratio": 1.0226632089001102,
+              "n": 155
+            },
+            {
+              "grams": "400-",
+              "mae_g": 66.26486163325842,
+              "median_ae_g": 53.79896115057886,
+              "mape_pct": 13.576645370398364,
+              "within_20pct": 0.7254901960784313,
+              "mean_bias_g": 13.447971747243638,
+              "median_ratio": 1.0403193524960597,
+              "n": 51
+            }
+          ],
+          "small_plates": {
+            "below_g": 150,
+            "mae_g": 18.324956580866246,
+            "median_ae_g": 13.890900401606551,
+            "mape_pct": 28.805065207824832,
+            "within_20pct": 0.5641025641025641,
+            "mean_bias_g": 5.082513914149421,
+            "median_ratio": 1.0442195055232366,
+            "n": 234,
+            "mean_abs_error_of_30_tray_average_g": 5.866696069150814,
+            "group": 30
+          }
+        }
+      },
+      "mlp": {
+        "val": {
+          "mae_g": 42.517574310302734,
+          "median_ae_g": 27.418163299560547,
+          "mape_pct": 19.733360290527344,
+          "within_20pct": 0.6123188405797102,
+          "mean_bias_g": -19.271760940551758,
+          "median_ratio": 0.9231032133102417,
+          "n": 276
+        },
+        "test": {
+          "mae_g": 41.61212921142578,
+          "median_ae_g": 23.209197998046875,
+          "mape_pct": 23.23543357849121,
+          "within_20pct": 0.5697211155378487,
+          "mean_bias_g": -9.899504661560059,
+          "median_ratio": 0.9668543934822083,
+          "n": 502
+        },
+        "val_rotation_average": {
+          "mae_g": 40.832950592041016,
+          "median_ae_g": 22.83521270751953,
+          "mape_pct": 18.391321182250977,
+          "within_20pct": 0.6159420289855072,
+          "mean_bias_g": -18.0677547454834,
+          "median_ratio": 0.9436419606208801,
+          "n": 276
+        },
+        "test_rotation_average_mae_g": 39.52602005004883
+      }
+    },
+    "experiments": {
+      "per_photo_plate_crop": {
+        "what": "crop every photo to its detected plate before the backbone (ml/plate.py, --crop plate), to remove camera distance",
+        "test_mae_g": 64.50677778601255,
+        "test_within_20pct": 0.40239043824701193,
+        "compared_with_no_crop_test_mae_g": 34.52211777579398,
+        "conclusion": "Rejected: error almost doubled. Plates and bowls differ in size, so how big the food looks in a fixed-height photo carries real information that a per-photo crop throws away. Instead the camera is mounted at a fixed height and calibrated once per site (scripts/calibrate_camera.py).",
+        "val_mae_g": 58.177322864245546,
+        "compared_with_no_crop_val_mae_g": 35.79670105184891,
+        "note": "Run before validation was grouped by capture session: both val numbers use the earlier per-dish random split (same split for both, so the comparison holds); test is the official split."
+      }
     }
   },
   "robustness": {
@@ -1345,6 +1348,19 @@
     "chosen": "b224e15 seed 1",
     "best_eligible_on_validation": "b224e15 seed 1",
     "replaces_shipped": true,
+    "validation_vs_test_rank_correlation": {
+      "dish_average": {
+        "spearman": 0.3823529411764707,
+        "p": 0.1298634258225738,
+        "n": 17
+      },
+      "per_plate": {
+        "spearman": 0.877450980392157,
+        "p": 3.71678490515902e-06,
+        "n": 17
+      }
+    },
+    "reported_only": [],
     "candidates": {
       "b224e15 seed 0": {
         "cost": 4.0,
@@ -2469,6 +2485,43 @@
         },
         "share_of_draws_better_on_averages": 0.024,
         "share_of_draws_worse_on_averages": 0.037
+      }
+    }
+  },
+  "comparison_paired": {
+    "what": "paired comparisons on the 502 test plates; gains are positive when the app's model is better",
+    "vs_frozen_head": {
+      "dish_average": {
+        "dish_average_gain_g": -0.3384383333333334,
+        "ci95_g": [
+          -1.8996943749999984,
+          1.3262522916666668
+        ],
+        "n_plates": 234,
+        "draws": 1000
+      }
+    },
+    "vs_dec8_model": {
+      "model": "facebook/dinov2-small fine-tuned (calibrated), shipped Dec 8",
+      "per_plate": {
+        "mae_gain_g": 2.3276892430278835,
+        "ci95_g": [
+          0.6264541832669316,
+          4.013944223107572
+        ],
+        "share_of_resamples_with_gain": 0.9966,
+        "share_of_plates_closer": 0.5438247011952191,
+        "n": 502,
+        "draws": 10000
+      },
+      "dish_average": {
+        "dish_average_gain_g": 2.8844499999999993,
+        "ci95_g": [
+          1.5169437499999991,
+          4.2906825
+        ],
+        "n_plates": 234,
+        "draws": 1000
       }
     }
   }

@@ -60,7 +60,8 @@ def main():
     manifest = str(REPO / "data" / "manifest.csv")
     v = evaluate_dir(str(candidate_dir), manifest, "val")
     t = evaluate_dir(str(candidate_dir), manifest, "test")
-    best = report.get("results", {}).get(report.get("best_on_val", ""), {})
+    head = report.get("frozen_head", report)  # older metrics files kept these keys at the top level
+    best = head.get("results", {}).get(head.get("best_on_val", ""), {})
     frozen_val = best.get("val_rotation_average") or best.get("val")
     frozen = best.get("test_rotation_average") or best.get("test")
     # The backend always prefers mass_finetuned.pt, so only install it if it beats the frozen-feature
@@ -95,7 +96,7 @@ def main():
     for r in finetuned.get("seeds", []):
         print(f"  seed {r['seed']}: val {r['val_best_mae_g']:.1f} g | test {r['test_mae_g']:.1f} g (single view)")
     if frozen is not None:
-        print(f"frozen-feature {report['best_on_val']} (same scoring): val MAE {frozen_val['mae_g']:.1f} g | test MAE {frozen['mae_g']:.1f} g")
+        print(f"frozen-feature {head['best_on_val']} (same scoring): val MAE {frozen_val['mae_g']:.1f} g | test MAE {frozen['mae_g']:.1f} g")
     if better:
         print(f"Installed {model_out.relative_to(REPO)}. Restart the backend to use it.")
     else:

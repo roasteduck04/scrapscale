@@ -47,6 +47,60 @@ def paired_bootstrap(y: np.ndarray, a: np.ndarray, b: np.ndarray, draws: int, se
             "share_of_plates_closer": float((eb < ea).mean()), "n": int(len(y)), "draws": draws}
 
 
+def paired_dish_average(y: np.ndarray, a: np.ndarray, b: np.ndarray, draws: int = 1000, below: float = 150,
+                        group: int = 30, inner: int = 400, seed: int = 0) -> dict:
+    """Error of a 30-plate average of plates under 150 g, model a minus model b, with a 95% interval from
+    resampling the plates (paired: both models see the same resampled plates and the same groups).
+    Positive means b is better."""
+    from ml.train import small_plate_summary
+
+    key = f"mean_abs_error_of_{group}_tray_average_g"
+    point = small_plate_summary(y, a, below, group)[key] - small_plate_summary(y, b, below, group)[key]
+    m = y < below
+    ra, rb = (a - y)[m], (b - y)[m]
+    rng = np.random.default_rng(seed)
+    diffs = []
+    for _ in range(draws):
+        s = rng.integers(0, len(ra), len(ra))
+        idx = rng.integers(0, len(ra), (inner, group))
+        diffs.append(np.abs(ra[s][idx].mean(1)).mean() - np.abs(rb[s][idx].mean(1)).mean())
+    lo, hi = np.percentile(diffs, [2.5, 97.5])
+    return {"dish_average_gain_g": float(point), "ci95_g": [float(lo), float(hi)], "n_plates": int(m.sum()),
+            "draws": draws}
+
+
+DEC8 = Path("ml/results/experiments/shipped_dec8/test_predictions_both.csv")
+
+
+def paired_extras(test_csv: Path, draws: int):
+    """The app's model against the Dec 8 model (per plate and on dish averages) and against the frozen
+    head on dish averages, on the same test plates. Writes "comparison_paired" in metrics.json."""
+    with open(test_csv, newline="") as f:
+        now = {r["dish_id"]: r for r in csv.DictReader(f)}
+    ids = sorted(now)
+    y = np.array([float(now[i]["true_g"]) for i in ids])
+    ft = np.array([float(now[i]["finetuned_g"]) for i in ids])
+    frozen = np.array([float(now[i]["frozen_g"]) for i in ids])
+    out = {"what": "paired comparisons on the 502 test plates; gains are positive when the app's model is better",
+           "vs_frozen_head": {"dish_average": paired_dish_average(y, frozen, ft, draws=min(draws, 1000))}}
+    if DEC8.exists():
+        with open(DEC8, newline="") as f:
+            old = {r["dish_id"]: float(r["finetuned_g"]) for r in csv.DictReader(f)}
+        dec8 = np.array([old[i] for i in ids])
+        out["vs_dec8_model"] = {"model": "facebook/dinov2-small fine-tuned (calibrated), shipped Dec 8",
+                                "per_plate": paired_bootstrap(y, dec8, ft, draws),
+                                "dish_average": paired_dish_average(y, dec8, ft, draws=min(draws, 1000))}
+    report = json.loads(METRICS.read_text()) if METRICS.exists() else {}
+    report["comparison_paired"] = out
+    METRICS.write_text(json.dumps(report, indent=2))
+    d = out["vs_frozen_head"]["dish_average"]
+    print(f"vs frozen head, 30-plate average: gain {d['dish_average_gain_g']:+.1f} g (95% CI {d['ci95_g'][0]:+.1f} to {d['ci95_g'][1]:+.1f})")
+    if "vs_dec8_model" in out:
+        pp, da = out["vs_dec8_model"]["per_plate"], out["vs_dec8_model"]["dish_average"]
+        print(f"vs Dec 8 model: per plate gain {pp['mae_gain_g']:+.1f} g (95% CI {pp['ci95_g'][0]:+.1f} to {pp['ci95_g'][1]:+.1f}); "
+              f"30-plate average gain {da['dish_average_gain_g']:+.1f} g (95% CI {da['ci95_g'][0]:+.1f} to {da['ci95_g'][1]:+.1f})")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model-dir", default="data/models")
@@ -66,6 +120,8 @@ def main():
         names = json.loads(METRICS.read_text()).get(key, {}) if METRICS.exists() else {}
         report_and_save(y, frozen, ft, names.get("frozen", {}).get("model", "frozen"),
                         names.get("finetuned", {}).get("model", "fine-tuned"), args.draws, key, args.split)
+        if args.split == "test":
+            paired_extras(out_csv, args.draws)
         return
 
     model_dir = Path(args.model_dir)
@@ -91,6 +147,8 @@ def main():
             w.writerow([r["dish_id"], f"{float(r['mass_g']):.1f}", f"{a:.1f}", f"{b:.1f}"])
 
     report_and_save(y, frozen, ft, frozen_name, ft_name, args.draws, key, args.split)
+    if args.split == "test":
+        paired_extras(out_csv, args.draws)
 
 
 def report_and_save(y, frozen, ft, frozen_name: str, ft_name: str, draws: int, key: str = "comparison",

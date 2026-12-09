@@ -12,13 +12,14 @@ WORKDIR /app
 ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 HF_HOME=/app/.hf PORT=7860 TZ=Asia/Singapore
 # Daily waste totals use local time: set TZ to the canteen's timezone.
 RUN apt-get update && apt-get install -y --no-install-recommends tzdata && rm -rf /var/lib/apt/lists/*
-# CPU-only PyTorch keeps the image small; one photo (four turns) takes about a second. Needs ~1.5 GB of memory.
+# CPU-only PyTorch keeps the image small; one photo (four turns) takes about a second. Needs ~1 GB of memory.
 RUN pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
 COPY requirements.txt ./
 RUN pip install -r requirements.txt
-# Bake the DINOv2 backbones into the image so the first scan isn't slow (base: the shipped model;
-# small: the committed fallback and the frozen-feature head).
-RUN python -c "from transformers import AutoModel, AutoImageProcessor as P; [(AutoModel.from_pretrained(m), P.from_pretrained(m)) for m in ('facebook/dinov2-base', 'facebook/dinov2-small')]"
+# Bake what the models need from Hugging Face into the image, so it runs offline: the fine-tuned models
+# only need their backbone's config (their weights are all in the checkpoint); the frozen-feature head,
+# the last fallback, needs DINOv2-small's pretrained weights (~88 MB).
+RUN python -c "from transformers import AutoConfig, AutoModel, AutoImageProcessor as P; AutoConfig.from_pretrained('facebook/dinov2-base'); AutoModel.from_pretrained('facebook/dinov2-small'); P.from_pretrained('facebook/dinov2-small')"
 COPY backend/ backend/
 COPY ml/ ml/
 COPY models/ models/

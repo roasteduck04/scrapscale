@@ -189,13 +189,13 @@ def main():
                      "crop": crop}, out / "mass_head.joblib")
 
     Path(args.metrics).parent.mkdir(parents=True, exist_ok=True)
-    report = {"backbone": backbone, "preprocessing": f"crop={crop}", "best_on_val": best,
-              "selected_by": "val_rotation_average" if rots else "val",
-              "augmentation": ["horizontal flip"] * (Xf is not None) + ["quarter turns"] * ("no_turn" not in best and bool(rots)),
-              "results": results}
-    old = json.loads(Path(args.metrics).read_text()) if Path(args.metrics).exists() else {}
-    for key, value in old.items():  # keep what other scripts wrote (splits, finetuned, robustness, ...)
-        report.setdefault(key, value)
+    report = json.loads(Path(args.metrics).read_text()) if Path(args.metrics).exists() else {}
+    # keep what other scripts wrote (splits, finetuned, robustness, ...) and the earlier crop experiment
+    report["frozen_head"] = {**report.get("frozen_head", {}), "backbone": backbone, "preprocessing": f"crop={crop}",
+                             "best_on_val": best, "selected_by": "val_rotation_average" if rots else "val",
+                             "augmentation": ["horizontal flip"] * (Xf is not None)
+                             + ["quarter turns"] * ("no_turn" not in best and bool(rots)),
+                             "results": results}
     Path(args.metrics).write_text(json.dumps(report, indent=2))
 
     for name, r in results.items():

@@ -42,8 +42,9 @@ def test_plate_crop_falls_back_to_centre_square():
 
 
 @pytest.mark.slow
-def test_shipped_model_loads_and_predicts():
-    """Loads models/ exactly as the backend does (downloads DINOv2-small on first run)."""
+def test_fallback_model_loads_and_predicts():
+    """Loads the committed fallback model in models/ exactly as the backend does (downloads the
+    DINOv2-small config on first run)."""
     from ml.predict import MassEstimator
 
     model_dir = REPO / "models"
@@ -108,3 +109,40 @@ def test_error_table_follows_the_running_model():
     assert model_kind("facebook/dinov2-small fine-tuned (calibrated)") == "finetuned_small"
     assert model_kind("facebook/dinov2-small + ridge") == "frozen"
     assert model_kind(None) == "frozen"
+
+
+def test_installed_model_name_reads_the_checkpoint(tmp_path):
+    """/api/stats picks the error table before the model loads: from the checkpoint's backbone, not the folder."""
+    import torch
+
+    from backend.app.estimators import installed_model_name, model_kind
+
+    assert installed_model_name(tmp_path) is None
+    torch.save({"backbone": "facebook/dinov2-base", "state_dict": {}}, tmp_path / "mass_finetuned.pt")
+    assert model_kind(installed_model_name(tmp_path)) == "finetuned"
+    small = tmp_path / "small"
+    small.mkdir()
+    torch.save({"backbone": "facebook/dinov2-small", "state_dict": {}}, small / "mass_finetuned.pt")
+    assert model_kind(installed_model_name(small)) == "finetuned_small"
+
+
+FIXTURE = REPO / "backend" / "tests" / "fixtures" / "nutrition5k_dish_1558030289.png"  # weighed 107 g
+
+
+@pytest.mark.slow
+def test_shipped_model_reads_a_test_photo_as_scored():
+    """The shipped model (models/base, from scripts/fetch_model.py) reads a Nutrition5k test photo as the
+    float32 model did when its numbers were computed (106.17 g; weighed 107 g). CI fetches the model and
+    sets PLATE_REQUIRE_BASE=1, so there a missing model fails instead of skipping."""
+    import os
+
+    from ml.predict import MassEstimator
+
+    base = REPO / "models" / "base"
+    if not (base / "mass_finetuned.pt").exists():
+        if os.environ.get("PLATE_REQUIRE_BASE") == "1":
+            pytest.fail("models/base/mass_finetuned.pt is missing (run scripts/fetch_model.py)")
+        pytest.skip("shipped model not fetched (python scripts/fetch_model.py)")
+    est = MassEstimator(base)
+    assert "dinov2-base" in est.name
+    assert abs(est.grams(Image.open(FIXTURE)) - 106.17) <= 0.5

@@ -37,10 +37,12 @@ class MassEstimator:
                  grams_factor: float = 1.0, calibrated: bool = True):
         model_dir = Path(model_dir)
         self.crop = "none"
+        self.path: Path | None = None  # the weights file in use, reported by the app's /api/health
         self.camera_zoom, self.rotations, self.grams_factor = camera_zoom, tuple(rotations), grams_factor
         self.calibration = (1.0, 0.0)  # log1p(grams) -> a * log1p(grams) + b
         if (model_dir / FINETUNED).exists():
-            self._load_finetuned(model_dir / FINETUNED)
+            self.path = model_dir / FINETUNED
+            self._load_finetuned(self.path)
             if calibrated and (model_dir / CALIBRATION).exists():
                 import json
 
@@ -49,9 +51,23 @@ class MassEstimator:
                 if c.get("kind", "loglin") != "none":  # "none" = validation found no correction worth making
                     self.name += " (calibrated)"
         elif (model_dir / LINEAR).exists():
-            self._load_linear(model_dir / LINEAR)
+            self.path = model_dir / LINEAR
+            self._load_linear(self.path)
         else:
-            self._load_head(model_dir / HEAD)
+            self.path = model_dir / HEAD
+            self._load_head(self.path)
+
+    def fingerprint(self) -> str | None:
+        """First 12 hex digits of the weights file's SHA-256 (matches scripts/fetch_model.py's check)."""
+        if self.path is None or not self.path.exists():
+            return None
+        import hashlib
+
+        h = hashlib.sha256()
+        with open(self.path, "rb") as f:
+            for block in iter(lambda: f.read(1 << 20), b""):
+                h.update(block)
+        return h.hexdigest()[:12]
 
     @staticmethod
     def available(model_dir: str | Path) -> bool:
@@ -86,7 +102,7 @@ class MassEstimator:
 
         ckpt = torch.load(path, map_location="cpu", weights_only=True)
         device = pick_device()
-        model = MassRegressor(ckpt["backbone"])
+        model = MassRegressor(ckpt["backbone"], pretrained=False)
         model.load_state_dict(ckpt["state_dict"])
         model.to(device).eval()
         tf = make_transform(train=False, size=int(ckpt.get("size", 224)))

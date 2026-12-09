@@ -26,6 +26,9 @@ SHIPPED_DEC8_CALIBRATION = (1.0333416698399507, -0.20013856110869566)  # loglin 
 MAX_COST = 4.0
 PER_PLATE_SLACK_G = 1.0
 MIN_GAIN_G = 0.3
+# The experiments the rule was written for. Anything run later (e.g. b224e30, Dec 9) is scored and
+# reported, but can't be chosen: the submission ships the round-2 pick.
+ROUND2 = {"s224e15", "s224e30", "b224e15", "s448e15"}
 
 
 def cost_of(experiment: str) -> float:
@@ -97,8 +100,9 @@ def main():
     results = {name: evaluate(c, gt) for name, c in candidates(Path(args.dir)).items()}
     shipped_name = next(n for n in results if n.startswith("shipped"))
     ship = results[shipped_name]["val_cv"]
+    in_round2 = {n for n in results if n.split()[0] in ROUND2 or n.startswith(("shipped", "frozen", "blend"))}
     eligible = {n: r for n, r in results.items()
-                if r["cost"] <= MAX_COST and r["val_cv"]["per_plate_mae_g"] <= ship["per_plate_mae_g"] + PER_PLATE_SLACK_G
+                if n in in_round2 and r["cost"] <= MAX_COST and r["val_cv"]["per_plate_mae_g"] <= ship["per_plate_mae_g"] + PER_PLATE_SLACK_G
                 and r["n_val"] == results[shipped_name]["n_val"]}
     best = min(eligible, key=lambda n: eligible[n]["val_cv"]["dish_average_error_g"])
     replace = ship["dish_average_error_g"] - eligible[best]["val_cv"]["dish_average_error_g"] >= MIN_GAIN_G
@@ -107,14 +111,28 @@ def main():
     print(f"{'candidate':38s} {'cost':>4s} {'cal':>6s} | val CV: dish-avg  per-plate | test: mae  <150g  dish-avg  bias")
     for n, r in sorted(results.items(), key=lambda kv: kv[1]["val_cv"]["dish_average_error_g"]):
         v, t = r["val_cv"], r["test"]
-        flag = " <- chosen" if n == decision else (" (not eligible)" if n not in eligible else "")
+        flag = (" <- chosen" if n == decision else " (reported only: run after the rule)" if n not in in_round2
+                else " (not eligible)" if n not in eligible else "")
         print(f"{n:38s} {r['cost']:4.1f} {r['calibration']:>6s} | {v['dish_average_error_g']:13.1f} {v['per_plate_mae_g']:10.1f}"
               f" | {t['mae_g']:9.1f} {t['under_150g_mae_g']:6.1f} {t['dish_average_error_g']:9.1f} {t['under_150g_bias_g']:+5.1f}{flag}")
     print(f"\nrule: best eligible on validation = {best}; replaces the shipped model: {replace}")
 
+    # How well does validation rank candidates for test? (Round-2 candidates only.)
+    from scipy.stats import spearmanr
+
+    names = sorted(in_round2)
+    rank = {}
+    for label, vkey, tkey in (("dish_average", "dish_average_error_g", "dish_average_error_g"),
+                              ("per_plate", "per_plate_mae_g", "mae_g")):
+        rho, pval = spearmanr([results[n]["val_cv"][vkey] for n in names], [results[n]["test"][tkey] for n in names])
+        rank[label] = {"spearman": float(rho), "p": float(pval), "n": len(names)}
+        print(f"validation vs test rank correlation, {label}: {rho:.2f} (p = {pval:.2f}, n = {len(names)})")
+
     report = json.loads(METRICS.read_text())
     report["experiments_round2"] = {"rule": "docs/MODEL.md, 'Second round of experiments'", "chosen": decision,
                                     "best_eligible_on_validation": best, "replaces_shipped": replace,
+                                    "validation_vs_test_rank_correlation": rank,
+                                    "reported_only": sorted(set(results) - in_round2),
                                     "candidates": results}
     METRICS.write_text(json.dumps(report, indent=2))
 

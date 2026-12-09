@@ -71,11 +71,14 @@ class Plates(Dataset):
 
 
 class MassRegressor(nn.Module):
-    def __init__(self, backbone_name: str):
+    def __init__(self, backbone_name: str, pretrained: bool = True):
+        """pretrained=False builds the architecture from its config only (a few KB), for loading a
+        fine-tuned checkpoint: skips downloading and loading the pretrained weights it would overwrite."""
         super().__init__()
-        from transformers import AutoModel
+        from transformers import AutoConfig, AutoModel
 
-        self.backbone = AutoModel.from_pretrained(backbone_name)
+        self.backbone = (AutoModel.from_pretrained(backbone_name) if pretrained
+                         else AutoModel.from_config(AutoConfig.from_pretrained(backbone_name)))
         d = self.backbone.config.hidden_size
         self.head = nn.Sequential(nn.LayerNorm(2 * d), nn.Linear(2 * d, 256), nn.GELU(), nn.Dropout(0.1), nn.Linear(256, 1))
 

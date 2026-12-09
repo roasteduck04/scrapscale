@@ -105,7 +105,8 @@ def _error_buckets(kind: str) -> list[tuple[float, float, float, float]]:
     tables = m.get("error_tables", {})
     rows = (tables.get(kind) or tables.get("finetuned" if kind == "finetuned_small" else kind) or {}).get("by_predicted_size")
     if not rows:
-        best = m.get("results", {}).get(m.get("best_on_val", ""), {})
+        head = m.get("frozen_head", m)  # older metrics files kept these keys at the top level
+        best = head.get("results", {}).get(head.get("best_on_val", ""), {})
         src = m.get("finetuned", {}) if kind.startswith("finetuned") else best
         scored = src.get("test_rotation_average", {})
         rows = scored.get("by_predicted_size") or scored.get("by_size") or []
@@ -147,9 +148,33 @@ class MassModel:
             if not MassEstimator.available(settings.model_dir):
                 return None
             log.info("loading mass model from %s", settings.model_dir)
-            cls._instance = MassEstimator(settings.model_dir, camera_zoom=settings.camera_zoom,
-                                          grams_factor=settings.grams_factor)
+            est = MassEstimator(settings.model_dir, camera_zoom=settings.camera_zoom,
+                                grams_factor=settings.grams_factor)
+            est.sha256_prefix = est.fingerprint()
+            log.info("mass model: %s, %s (sha256 %s...)", est.name, est.path, est.sha256_prefix)
+            cls._instance = est
         return cls._instance
+
+
+@functools.lru_cache(maxsize=8)
+def _checkpoint_name(path: str, mtime: float) -> str | None:
+    import torch
+
+    try:  # memory-mapped: reads the backbone name without loading the weights
+        ckpt = torch.load(path, map_location="cpu", weights_only=True, mmap=True)
+    except Exception:  # noqa: BLE001 - an unreadable file just means "unknown"
+        return None
+    return f"{ckpt.get('backbone', 'unknown')} fine-tuned"
+
+
+def installed_model_name(model_dir: Path) -> str | None:
+    """The name the model in model_dir will have once loaded (it picks the error table), without loading it."""
+    pt = model_dir / "mass_finetuned.pt"
+    if pt.exists():
+        return _checkpoint_name(str(pt), pt.stat().st_mtime) or "fine-tuned"
+    if any((model_dir / f).exists() for f in ("mass_head.npz", "mass_head.joblib")):
+        return "frozen"
+    return None
 
 
 # ---------------------------------------------------------------- vision LLM

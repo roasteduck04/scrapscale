@@ -24,6 +24,16 @@ from . import db, estimators, stats
 from .config import REPO, Settings
 
 log = logging.getLogger(__name__)
+
+
+def _repo_relative(path) -> str | None:
+    """A model file's path as /api/health shows it: relative to the repo when inside it."""
+    if path is None:
+        return None
+    try:
+        return Path(path).resolve().relative_to(REPO.resolve()).as_posix()
+    except ValueError:
+        return str(path)
 MAX_PHOTO_BYTES = 12 * 1024 * 1024
 # A model reading up to this multiple of the site's empty-plate reading may be a clean plate.
 CLEAN_MARGIN = 1.25
@@ -150,6 +160,8 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
             "ok": True,
             "vision_llm": vision is not None,
             "mass_model": getattr(mass, "name", None) if mass is not None else None,
+            "mass_model_file": _repo_relative(getattr(mass, "path", None)),
+            "mass_model_sha256": getattr(mass, "sha256_prefix", None),
             "admin_token_required": bool(settings.admin_token),
             "empty_plate_g": settings.empty_plate_g,
             "grams_factor": settings.grams_factor,
@@ -359,16 +371,7 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
     def get_stats(days: int = 28, real_only: bool = False):
         # Which model's error table applies, without loading the model: the fine-tuned one wins when present.
         mass = state["mass_model"]
-        if mass is not None:
-            name = getattr(mass, "name", None)
-        elif (settings.model_dir / "mass_finetuned.pt").exists():
-            # models/ itself holds only the small fallback; models/base and data/models hold the base model
-            small = settings.model_dir.resolve() == (REPO / "models").resolve()
-            name = "dinov2-small fine-tuned" if small else "fine-tuned"
-        elif any((settings.model_dir / f).exists() for f in ("mass_head.npz", "mass_head.joblib")):
-            name = "frozen"
-        else:
-            name = None
+        name = getattr(mass, "name", None) if mass is not None else estimators.installed_model_name(settings.model_dir)
         bias_at = (lambda g: estimators.typical_bias_g(g, name)) if name else None
         return stats.summary(conn, max(1, min(days, 365)), bias_at=bias_at, real_only=real_only,
                              cost_per_kg=settings.food_cost_per_kg)
