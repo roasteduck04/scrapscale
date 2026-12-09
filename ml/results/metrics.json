@@ -1360,7 +1360,11 @@
         "n": 17
       }
     },
-    "reported_only": [],
+    "reported_only": [
+      "b224e30 ensemble of 2",
+      "b224e30 seed 0",
+      "b224e30 seed 1"
+    ],
     "candidates": {
       "b224e15 seed 0": {
         "cost": 4.0,
@@ -1411,6 +1415,57 @@
           "under_150g_mae_g": 14.626162649334113,
           "under_150g_bias_g": 5.703047661096972,
           "dish_average_error_g": 5.985165190682769
+        }
+      },
+      "b224e30 seed 0": {
+        "cost": 4.0,
+        "calibration": "none",
+        "n_val": 276,
+        "n_test": 502,
+        "val_cv": {
+          "dish_average_error_g": 2.3633494166666686,
+          "small_plate_bias_g": -0.4651415797317412,
+          "per_plate_mae_g": 24.61532608695652
+        },
+        "test": {
+          "mae_g": 23.72575697211155,
+          "under_150g_mae_g": 14.865384615384611,
+          "under_150g_bias_g": 6.642820512820511,
+          "dish_average_error_g": 6.848678666666666
+        }
+      },
+      "b224e30 seed 1": {
+        "cost": 4.0,
+        "calibration": "none",
+        "n_val": 276,
+        "n_test": 502,
+        "val_cv": {
+          "dish_average_error_g": 2.363790000000001,
+          "small_plate_bias_g": -0.5564336810730295,
+          "per_plate_mae_g": 26.703405797101446
+        },
+        "test": {
+          "mae_g": 23.912908366533866,
+          "under_150g_mae_g": 13.492179487179492,
+          "under_150g_bias_g": 4.514829059829063,
+          "dish_average_error_g": 5.004527666666669
+        }
+      },
+      "b224e30 ensemble of 2": {
+        "cost": 8.0,
+        "calibration": "none",
+        "n_val": 276,
+        "n_test": 502,
+        "val_cv": {
+          "dish_average_error_g": 2.292666223035247,
+          "small_plate_bias_g": -0.5705358525461954,
+          "per_plate_mae_g": 25.234273639699175
+        },
+        "test": {
+          "mae_g": 23.343528601656075,
+          "under_150g_mae_g": 13.986329508189042,
+          "under_150g_bias_g": 5.515198926349131,
+          "dish_average_error_g": 5.825379231803539
         }
       },
       "s224e15 seed 0": {

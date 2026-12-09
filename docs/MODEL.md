@@ -201,6 +201,13 @@ for it, and choosing after seeing its result would be exactly the forking-paths 
 decided on Dec 9 before its result arrived: **it is reported only; the submission ships b224e15 seed 1.**
 `python -m ml.experiments` scores it but marks it "reported only".
 
+**Its result (Dec 9, afternoon), reported only.** Longer training helped DINOv2-base too. On validation
+both seeds reach a cross-validated dish-average error of 2.4 g (shipped model: 2.6 g); on test they score
+23.7 and 23.9 g per plate (shipped: 24.6 g), and 6.8 and 5.0 g on dish averages (shipped: 6.2 g). The pair
+as an ensemble (cost 8, over the limit) reaches 23.3 g per plate. The dish-average numbers again move
+more between seeds than between recipes. Adopting it would take a new rule written before a new
+result (for example, a third seed scored once); after the hackathon, not before. The shipped model stays.
+
 ## Train the model
 ```
 python scripts/download_nutrition5k.py --out data/nutrition5k   # ~1.45 GB, resumable
