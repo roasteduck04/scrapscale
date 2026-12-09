@@ -10,14 +10,17 @@ const RANGES = [7, 14, 28] as const;
 export default function Dashboard() {
   const [days, setDays] = useState<number>(28);
   const [realOnly, setRealOnly] = useState(false);
+  const [stall, setStall] = useState("");
+  const [stalls, setStalls] = useState<string[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(() => {
     setError(null);
-    api.stats(days, realOnly).then(setStats).catch((e) => setError(String(e.message ?? e)));
-  }, [days, realOnly]);
+    api.stats(days, realOnly, stall).then(setStats).catch((e) => setError(String(e.message ?? e)));
+  }, [days, realOnly, stall]);
   useEffect(load, [load]);
+  useEffect(() => { api.stalls().then(setStalls).catch(() => {}); }, []);
 
   if (error)
     return (
@@ -42,6 +45,12 @@ export default function Dashboard() {
           </p>
         </div>
         <div className="spacer" />
+        {stalls.length > 1 && (
+          <select className="select" aria-label="Stall" value={stall} onChange={(e) => setStall(e.target.value)}>
+            <option value="">All stalls</option>
+            {stalls.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+        )}
         <div className="seg" role="group" aria-label="Time range">
           {RANGES.map((d) => (
             <button key={d} aria-pressed={days === d} onClick={() => setDays(d)}>
@@ -64,7 +73,7 @@ export default function Dashboard() {
       {realOnly && (
         <div className="banner" role="note">
           <InfoIcon />
-          <span>Showing the {fmt.int(totals.trays)} real trays only; {fmt.int(simulated)} simulated demo trays are hidden.</span>
+          <span>Showing the {fmt.int(totals.trays)} real tray{totals.trays === 1 ? "" : "s"} only; {fmt.int(simulated)} simulated demo trays are hidden.</span>
           <button className="btn small" onClick={() => setRealOnly(false)}>Show all</button>
         </div>
       )}
@@ -82,9 +91,13 @@ export default function Dashboard() {
                 {fmt.kg(totals.waste_kg)}<span className="unit">kg</span>
               </div>
               <div className="note">bones and shells excluded</div>
-              <div className="note" title={`Scanned trays only, scaled to a year. CO2e: ${totals.co2e_per_kg.toFixed(1)} kg per kg of food wasted, from Qian et al. (2022).`}>
-                ≈ {fmt.kg(totals.per_year_kg / 1000)} t a year at this rate · ≈ {fmt.kg((totals.per_year_kg * totals.co2e_per_kg) / 1000)} t CO₂e
-              </div>
+              {totals.per_year_kg != null ? (
+                <div className="note" title={`Scanned trays only, scaled to a year. CO2e: ${totals.co2e_per_kg.toFixed(1)} kg per kg of food wasted, from Qian et al. (2022).`}>
+                  ≈ {fmt.kg(totals.per_year_kg / 1000)} t a year at this rate · ≈ {fmt.kg((totals.per_year_kg * totals.co2e_per_kg) / 1000)} t CO₂e
+                </div>
+              ) : (
+                <div className="note">A yearly estimate appears after a week of scans.</div>
+              )}
             </div>
             <Tile label="Trays scanned" value={fmt.int(totals.trays)} />
             <Tile label="Waste per tray" value={fmt.g(totals.avg_waste_g)} unit="g" />
@@ -100,7 +113,8 @@ export default function Dashboard() {
               </WithTable>
             </div>
             <div className="stack">
-              <Suggestions items={stats.suggestions} held={stats.held_back ?? []} onApplied={load} totals={totals} />
+              <Suggestions items={stats.suggestions} held={stats.held_back ?? []} onApplied={load} totals={totals}
+                dishes={stats.by_dish} minTrays={stats.min_trays ?? 30} />
               <Impact stats={stats} />
             </div>
           </section>
@@ -171,7 +185,7 @@ function DishChart({ rows }: { rows: DishStat[] }) {
       <ResponsiveContainer>
         <BarChart data={data} layout="vertical" margin={{ top: 0, right: 48, bottom: 0, left: 0 }} barCategoryGap={8}>
           <CartesianGrid horizontal={false} stroke="var(--grid)" />
-          <XAxis type="number" tickLine={false} axisLine={{ stroke: "var(--axis)" }} allowDecimals={false} />
+          <XAxis type="number" tickLine={false} axisLine={{ stroke: "var(--axis)" }} />
           <YAxis type="category" dataKey="name" width={130} tickLine={false} axisLine={{ stroke: "var(--axis)" }} interval={0}
             tickFormatter={(n: string) => n.replace(/\s*\((?!small\)).*\)$/, "")} />
           <Tooltip
@@ -272,9 +286,12 @@ function DayTable({ rows }: { rows: DayStat[] }) {
 
 // ------------------------------------------------------------------ actions
 
-function Suggestions({ items, held, onApplied, totals }: {
-  items: Suggestion[]; held: HeldBack[]; onApplied: () => void; totals: Stats["totals"];
+function Suggestions({ items, held, onApplied, totals, dishes, minTrays }: {
+  items: Suggestion[]; held: HeldBack[]; onApplied: () => void; totals: Stats["totals"]; dishes: DishStat[]; minTrays: number;
 }) {
+  // Dishes that don't have enough trays at today's serving for advice yet: say so, or an empty card
+  // looks like a broken feature in a new canteen's first weeks.
+  const waiting = dishes.filter((d) => !d.archived && (d.current_trays ?? d.trays) < minTrays);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const keyOf = (s: Suggestion) => `${s.menu_item_id}-${s.kind}`;
@@ -320,7 +337,15 @@ function Suggestions({ items, held, onApplied, totals }: {
       {error && <div className="banner error">{error}</div>}
       {items.length === 0 ? (
         <div className="row" style={{ color: "var(--ink-2)", fontSize: 14 }}>
-          <InfoIcon /> Nothing to change right now.
+          <InfoIcon />
+          <span>
+            Nothing to change right now.
+            {waiting.length > 0 && (
+              <> Advice needs {minTrays} trays of a dish at its current serving:{" "}
+                {waiting.slice(0, 6).map((d) => `${d.name} ${d.current_trays ?? d.trays}/${minTrays}`).join(", ")}
+                {waiting.length > 6 ? ", …" : ""}.</>
+            )}
+          </span>
         </div>
       ) : (
         items.map((s) => (
@@ -358,11 +383,15 @@ function Suggestions({ items, held, onApplied, totals }: {
           {held.map((h, i) => (
             <span key={h.menu_item_id}>
               {i > 0 && "; "}
-              {h.name} (the readings point to a {fmt.g(h.cut_g)} g cut, but the model tends to read about{" "}
-              {fmt.g(h.bias_allowance_g)} g high here, which could explain it)
+              {h.reason === "small" ? (
+                <>{h.name} (only a {fmt.g(h.cut_g)} g cut: too small to be worth changing the serving)</>
+              ) : (
+                <>{h.name} (the readings point to a {fmt.g(h.cut_g)} g cut, but the model tends to read about{" "}
+                  {fmt.g(h.bias_allowance_g)} g high here, which could explain it)</>
+              )}
             </span>
           ))}
-          . Weigh a few of these plates to confirm first.
+          .{held.some((h) => h.reason !== "small") && " Weigh a few of these plates to confirm first."}
         </p>
       )}
     </div>

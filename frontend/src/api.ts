@@ -1,4 +1,21 @@
-export type Health = { ok: boolean; vision_llm: boolean; mass_model: string | null; admin_token_required?: boolean; empty_plate_g?: number | null };
+export type Health = {
+  ok: boolean; vision_llm: boolean; mass_model: string | null; admin_token_required?: boolean; empty_plate_g?: number | null;
+  framing_check?: boolean; loading?: boolean;
+};
+
+/** The scan was refused because the photo looks badly framed (server: ml.framing). */
+export type FramingProblem = {
+  message: string;
+  reading_g: number;
+  framing: { ok: boolean; problem: "too_close" | "too_far" | "tilted" | "off_centre"; zoom: number; tilt_deg: number; shift: number; advice: string };
+};
+
+/** An error from the API, with the parsed response body when there is one. */
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number, readonly body: unknown) {
+    super(message);
+  }
+}
 
 export type MenuItem = { id: number; name: string; stall: string; portion_g: number; inedible_g: number };
 
@@ -19,6 +36,7 @@ export type Tray = {
   notes: string;
   uncertainty_g?: number | null;
   typical_bias_g?: number | null;
+  waste_range_g?: [number, number] | null;
   mostly_left?: LeftoverKind | null;
   looks_clean?: boolean;
 };
@@ -29,6 +47,8 @@ export type DishStat = {
   stall: string;
   portion_g: number;
   trays: number;
+  current_trays?: number;
+  archived?: boolean;
   waste_g: number;
   avg_waste_g: number;
   waste_share: number;
@@ -79,13 +99,13 @@ export type PortionChange = {
   net_change_interval?: [number, number] | null;
 };
 
-export type HeldBack = { menu_item_id: number; name: string; cut_g: number; bias_allowance_g: number };
+export type HeldBack = { menu_item_id: number; name: string; cut_g: number; bias_allowance_g: number; reason?: "small" | "bias" };
 
 export type Stats = {
-  window: { days: number; since: string; until: string };
+  window: { days: number; since: string; until: string; days_with_data?: number };
   totals: {
     trays: number; waste_kg: number; waste_share: number; avg_waste_g: number;
-    per_year_kg: number; suggested_saving_kg_per_year: number; co2e_per_kg: number; food_cost_per_kg?: number | null;
+    per_year_kg: number | null; suggested_saving_kg_per_year: number; co2e_per_kg: number; food_cost_per_kg?: number | null;
   };
   by_dish: DishStat[];
   daily: DayStat[];
@@ -94,6 +114,8 @@ export type Stats = {
   portion_changes: PortionChange[];
   methods: Record<string, number>;
   real_only?: boolean;
+  stall?: string | null;
+  min_trays?: number;
 };
 
 const TOKEN_KEY = "platewise-admin-token";
@@ -108,13 +130,17 @@ const SCAN_KEY = "platewise-scan-key";
   }
 }
 
-async function request<T>(path: string, init?: RequestInit, retried = false): Promise<T> {
+function authedFetch(path: string, init?: RequestInit): Promise<Response> {
   const headers = new Headers(init?.headers);
   const token = localStorage.getItem(TOKEN_KEY);
   if (token) headers.set("X-Admin-Token", token);
   const scanKey = localStorage.getItem(SCAN_KEY);
   if (scanKey) headers.set("X-Scan-Token", scanKey);
-  const res = await fetch(path, { ...init, headers });
+  return fetch(path, { ...init, headers });
+}
+
+async function request<T>(path: string, init?: RequestInit, retried = false): Promise<T> {
+  const res = await authedFetch(path, init);
   const scanRefused = res.status === 401 && (await res.clone().json().catch(() => ({}))).detail === "scan key required";
   if (res.status === 401 && !retried) {
     // The server can protect scanning (scan key) and editing (admin token): ask once, remember it.
@@ -129,14 +155,17 @@ async function request<T>(path: string, init?: RequestInit, retried = false): Pr
   if (res.status === 401) localStorage.removeItem(scanRefused ? SCAN_KEY : TOKEN_KEY);
   if (!res.ok) {
     let detail = `${res.status} ${res.statusText}`;
+    let body: { detail?: unknown } | null = null;
     try {
-      const body = await res.json();
-      if (typeof body.detail === "string") detail = body.detail;
-      else if (Array.isArray(body.detail)) detail = body.detail.map((d: { msg: string }) => d.msg).join("; ");
+      body = await res.json();
+      const d = body?.detail;
+      if (typeof d === "string") detail = d;
+      else if (Array.isArray(d)) detail = d.map((x: { msg: string }) => x.msg).join("; ");
+      else if (d && typeof d === "object" && "message" in d) detail = String((d as { message: unknown }).message);
     } catch {
       /* not JSON */
     }
-    throw new Error(detail);
+    throw new ApiError(detail, res.status, body?.detail ?? null);
   }
   return res.status === 204 ? (undefined as T) : res.json();
 }
@@ -162,18 +191,38 @@ export const api = {
       name: `${base.name} (small)`, stall: base.stall, portion_g: portion, inedible_g: base.inedible_g, small_of: id,
     }));
   },
-  stats: (days: number, realOnly = false) => request<Stats>(`/api/stats?days=${days}&real_only=${realOnly}`),
+  stats: (days: number, realOnly = false, stall = "") =>
+    request<Stats>(`/api/stats?days=${days}&real_only=${realOnly}${stall ? `&stall=${encodeURIComponent(stall)}` : ""}`),
+  stalls: () => request<string[]>("/api/stalls"),
+  /** Download every real tray as CSV (sends the admin token, so it can't be a plain link). */
+  exportCsv: async () => {
+    const res = await authedFetch("/api/export/trays.csv");
+    if (!res.ok) throw new Error(res.status === 401 ? "the admin token is needed to export" : `${res.status} ${res.statusText}`);
+    const url = URL.createObjectURL(await res.blob());
+    const a = Object.assign(document.createElement("a"), {
+      href: url, download: /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? "platewise-trays.csv",
+    });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  },
   quota: () => request<{ per_dish: Record<string, number>; needed_per_week: number }>("/api/quota"),
   trays: (limit = 50) => request<Tray[]>(`/api/trays?limit=${limit}`),
   deleteTray: (id: number) => request<void>(`/api/trays/${id}`, { method: "DELETE" }),
   markClean: (id: number) => request<Tray>(`/api/trays/${id}/clean`, { method: "POST" }),
-  addTray: (photo: Blob | null, opts: { menuItemId?: number; leftoverFraction?: number; mostlyLeft?: LeftoverKind }) => {
+  undoTray: (id: number) => request<void>(`/api/trays/${id}/recent`, { method: "DELETE" }),
+  addTray: (photo: Blob | null, opts: { menuItemId?: number; leftoverFraction?: number; mostlyLeft?: LeftoverKind; ignoreFraming?: boolean }) => {
     const form = new FormData();
     if (photo) form.append("photo", photo, "tray.jpg");
     if (opts.menuItemId != null) form.append("menu_item_id", String(opts.menuItemId));
     if (opts.leftoverFraction != null) form.append("leftover_fraction", String(opts.leftoverFraction));
     if (opts.mostlyLeft != null) form.append("mostly_left", opts.mostlyLeft);
-    return request<Tray>("/api/trays", { method: "POST", body: form });
+    if (opts.ignoreFraming) form.append("ignore_framing", "true");
+    // Weak canteen Wi-Fi: give up after 45 s with a clear message instead of "Analysing…" forever.
+    return request<Tray>("/api/trays", { method: "POST", body: form, signal: AbortSignal.timeout(45000) })
+      .catch((e: Error) => {
+        if (e.name === "TimeoutError") throw new Error("No answer from the server in 45 s. Check the Wi-Fi and tap Analyse again.");
+        throw e;
+      });
   },
 };
 

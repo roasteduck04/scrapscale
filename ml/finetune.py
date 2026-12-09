@@ -82,9 +82,13 @@ class MassRegressor(nn.Module):
         d = self.backbone.config.hidden_size
         self.head = nn.Sequential(nn.LayerNorm(2 * d), nn.Linear(2 * d, 256), nn.GELU(), nn.Dropout(0.1), nn.Linear(256, 1))
 
-    def forward(self, pixel_values):
+    def features(self, pixel_values):
+        """The embedding the head reads: CLS token and mean patch token (also used by ml.framing)."""
         h = self.backbone(pixel_values=pixel_values).last_hidden_state
-        return self.head(torch.cat([h[:, 0], h[:, 1:].mean(1)], 1)).squeeze(1)
+        return torch.cat([h[:, 0], h[:, 1:].mean(1)], 1)
+
+    def forward(self, pixel_values):
+        return self.head(self.features(pixel_values)).squeeze(1)
 
 
 @torch.inference_mode()

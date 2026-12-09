@@ -1,9 +1,11 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { api, type Health } from "./api";
-import Dashboard from "./pages/Dashboard";
 import Capture from "./pages/Capture";
 import Trays from "./pages/Trays";
 import Menu from "./pages/Menu";
+
+// The dashboard pulls in the charting library; a phone at the tray return only needs the scan page.
+const Dashboard = lazy(() => import("./pages/Dashboard"));
 
 const PAGES = [
   { hash: "#/", label: "Dashboard" },
@@ -38,7 +40,14 @@ export default function App() {
   const [healthError, setHealthError] = useState(false);
 
   useEffect(() => {
-    api.health().then(setHealth).catch(() => setHealthError(true));
+    // While the model is still loading after a restart, ask again until it's ready.
+    let timer: number | undefined;
+    const poll = () => api.health().then((h) => {
+      setHealth(h);
+      if (h.loading) timer = window.setTimeout(poll, 3000);
+    }).catch(() => setHealthError(true));
+    poll();
+    return () => window.clearTimeout(timer);
   }, []);
 
   useEffect(() => {
@@ -49,7 +58,7 @@ export default function App() {
     hash === "#/capture" ? <Capture health={health} /> :
     hash === "#/trays" ? <Trays /> :
     hash === "#/menu" ? <Menu /> :
-    <Dashboard />;
+    <Suspense fallback={<p className="sub">Loading…</p>}><Dashboard /></Suspense>;
 
   return (
     <div className="app">
@@ -66,8 +75,8 @@ export default function App() {
         </nav>
         {health && (
           <div className="status-dots" aria-label="Estimators">
-            <span className={health.mass_model ? "on" : ""} title={health.mass_model ?? "No trained model loaded"}>
-              Our model<span className="visually-hidden">{health.mass_model ? ": on" : ": off"}</span>
+            <span className={health.mass_model ? "on" : ""} title={health.loading ? "Loading the model…" : health.mass_model ?? "No trained model loaded"}>
+              {health.loading ? "Model loading…" : "Our model"}<span className="visually-hidden">{health.mass_model ? ": on" : ": off"}</span>
             </span>
             <span className={health.vision_llm ? "on" : ""} title={health.vision_llm ? "On" : "Off (no API key)"}>Vision AI</span>
           </div>

@@ -21,9 +21,16 @@ export default function Trays() {
 
   return (
     <div className="stack">
-      <div>
-        <h1>Tray log</h1>
-        <p className="sub">Scanned trays, newest first. Simulated demo trays aren't listed.</p>
+      <div className="row">
+        <div>
+          <h1>Tray log</h1>
+          <p className="sub" style={{ margin: 0 }}>Scanned trays, newest first. Simulated demo trays aren't listed.</p>
+        </div>
+        <div className="spacer" />
+        <button className="btn small" onClick={() => api.exportCsv().catch((e) => setError((e as Error).message))}
+          title="Every real tray as a spreadsheet: for reports, and as a backup of the measurements">
+          Download CSV
+        </button>
       </div>
       {error && <div className="banner error" role="alert">{error}</div>}
       <div className="card">
@@ -34,7 +41,11 @@ export default function Trays() {
         ) : (
           trays.map((t) => (
             <div className="tray-row" key={t.id}>
-              {t.photo_url ? <img className="thumb" src={t.photo_url} alt="" loading="lazy" /> : <div className="thumb" />}
+              {t.photo_url ? (
+                <a href={t.photo_url} target="_blank" rel="noreferrer" aria-label={`Open the photo of tray ${t.id} full size`}>
+                  <img className="thumb" src={t.photo_url} alt="" loading="lazy" />
+                </a>
+              ) : <div className="thumb" />}
               <div>
                 <div style={{ fontWeight: 600 }}>{t.name}</div>
                 <div style={{ color: "var(--ink-2)", fontSize: 13 }}>

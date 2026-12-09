@@ -145,4 +145,11 @@ def test_shipped_model_reads_a_test_photo_as_scored():
         pytest.skip("shipped model not fetched (python scripts/fetch_model.py)")
     est = MassEstimator(base)
     assert "dinov2-base" in est.name
-    assert abs(est.grams(Image.open(FIXTURE)) - 106.17) <= 0.5
+    grams, framing = est.read(Image.open(FIXTURE))
+    assert abs(grams - 106.17) <= 0.5
+    # the committed framing check (ml.framing) belongs to this model, and passes a well-framed test photo
+    assert framing is not None and framing["ok"]
+    # ... and flags the same plate photographed 1.6x closer
+    from ml.framing import reframe
+
+    assert est.read(reframe(Image.open(FIXTURE).convert("RGB"), z=1.6))[1]["problem"] == "too_close"

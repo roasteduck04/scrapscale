@@ -1,15 +1,21 @@
 import { useEffect, useRef, useState } from "react";
-import { api, fmt, LEFTOVER_LABEL, METHOD_LABEL, type Health, type LeftoverKind, type MenuItem, type Tray } from "../api";
+import { api, ApiError, fmt, LEFTOVER_LABEL, METHOD_LABEL, type FramingProblem, type Health, type LeftoverKind, type MenuItem, type Tray } from "../api";
 import { CameraIcon, CheckIcon, InfoIcon } from "../icons";
 
 /** Shrink phone photos before upload: 12 MB in, ~300 KB out, same information for the model. */
 async function downscale(file: File, max = 1600): Promise<Blob> {
-  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+  } catch {
+    throw new Error("This photo's format can't be read here (e.g. HEIC on a computer). Take it with the camera, or use a JPEG.");
+  }
   const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(bitmap.width * scale);
   canvas.height = Math.round(bitmap.height * scale);
   canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close(); // a 12 MP bitmap is ~48 MB: free it now, not at the next garbage collection
   return new Promise((resolve, reject) =>
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("could not encode photo"))), "image/jpeg", 0.88),
   );
@@ -26,6 +32,7 @@ export default function Capture({ health }: { health: Health | null }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<Tray | null>(null);
+  const [framing, setFraming] = useState<FramingProblem | null>(null);
   const [week, setWeek] = useState<Record<number, number>>({});
   // Trays per dish per week the dashboard needs before it gives advice (from the server: stats.MIN_TRAYS).
   const [quota, setQuota] = useState(30);
@@ -42,9 +49,11 @@ export default function Capture({ health }: { health: Health | null }) {
     loadWeek();
   }, []);
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+  useWakeLock();
 
   const canDetectDish = !!health?.vision_llm;
-  const canEstimate = !!(health?.mass_model || health?.vision_llm);
+  // While the model loads after a restart (~15 s) a scan simply waits for it, so it still counts.
+  const canEstimate = !!(health?.mass_model || health?.vision_llm || health?.loading);
   const amountByHand = manual || (health != null && !canEstimate);
 
   function pick(f: File | undefined) {
@@ -53,13 +62,15 @@ export default function Capture({ health }: { health: Health | null }) {
     setPreview(URL.createObjectURL(f));
     setResult(null);
     setError(null);
+    setFraming(null);
   }
 
-  async function submit(clean = false) {
+  async function submit(clean = false, ignoreFraming = false) {
     // A clean plate needs no photo once the dish is picked: there's nothing to estimate.
     if (!file && !(clean && dishId)) return;
     setBusy(true);
     setError(null);
+    setFraming(null);
     try {
       const photo = file ? await downscale(file) : null;
       const tray = await api.addTray(photo, {
@@ -68,11 +79,17 @@ export default function Capture({ health }: { health: Health | null }) {
         // (sauce, crumbs, the plate pattern), which would otherwise add false waste.
         leftoverFraction: clean ? 0 : amountByHand ? fraction : undefined,
         mostlyLeft: clean ? undefined : mostlyLeft ?? undefined,
+        ignoreFraming,
       });
       setResult(tray);
       loadWeek();
     } catch (e) {
-      setError((e as Error).message);
+      // 409: the photo looks badly framed; nothing was saved. Offer a retake (or saving it anyway).
+      if (e instanceof ApiError && e.status === 409 && e.body && typeof e.body === "object" && "framing" in e.body) {
+        setFraming(e.body as FramingProblem);
+      } else {
+        setError((e as Error).message);
+      }
     } finally {
       setBusy(false);
     }
@@ -83,6 +100,7 @@ export default function Capture({ health }: { health: Health | null }) {
     setFile(null);
     setPreview(null);
     setResult(null);
+    setFraming(null);
     setManual(false);
     setMostlyLeft(null);
     input.current?.click();
@@ -98,7 +116,12 @@ export default function Capture({ health }: { health: Health | null }) {
       </div>
 
       {result ? (
-        <Result tray={result} onNext={next} onChange={setResult} />
+        <Result tray={result} preview={preview} onNext={next} onChange={setResult} onUndone={() => {
+          // back to the form with the dish kept, ready for a retake
+          setResult(null);
+          loadWeek();
+          input.current?.click();
+        }} />
       ) : (
         <div className="card stack">
           <label className="dropzone" htmlFor="photo" tabIndex={0} role="button" aria-label={preview ? "Retake or choose another photo" : "Take or choose a photo"}
@@ -177,6 +200,18 @@ export default function Capture({ health }: { health: Health | null }) {
           )}
 
           {error && <div className="banner error" role="alert">{error}</div>}
+          {framing && (
+            <div className="banner warn framing" role="alert">
+              <div className="stack" style={{ gap: 8 }}>
+                <strong>Retake this photo?</strong>
+                <span>{framing.message} Not saved yet: a photo like this can be read far off (it read {fmt.g(framing.reading_g)} g).</span>
+                <div className="btn-row">
+                  <button className="btn primary small" onClick={() => input.current?.click()}>Retake photo</button>
+                  <button className="btn small" disabled={busy} onClick={() => submit(false, true)}>Save anyway</button>
+                </div>
+              </div>
+            </div>
+          )}
           {!ready && !busy && (
             <p className="fine" style={{ margin: 0 }}>
               {!file ? "Take a photo" : "Pick the dish"} to analyse{!file && dishId ? ", or tap Clean plate if nothing is left" : ""}.
@@ -198,10 +233,40 @@ export default function Capture({ health }: { health: Health | null }) {
   );
 }
 
-function Result({ tray, onNext, onChange }: { tray: Tray; onNext: () => void; onChange: (t: Tray) => void }) {
+/** Keep a mounted phone's screen on while the scan page is open (where the browser allows it). */
+function useWakeLock() {
+  useEffect(() => {
+    let lock: WakeLockSentinel | null = null;
+    const take = () => {
+      if (document.visibilityState === "visible" && "wakeLock" in navigator)
+        navigator.wakeLock.request("screen").then((l) => { lock = l; }).catch(() => {});
+    };
+    take();
+    document.addEventListener("visibilitychange", take);
+    return () => {
+      document.removeEventListener("visibilitychange", take);
+      lock?.release().catch(() => {});
+    };
+  }, []);
+}
+
+function Result({ tray, preview, onNext, onChange, onUndone }: {
+  tray: Tray; preview: string | null; onNext: () => void; onChange: (t: Tray) => void; onUndone: () => void;
+}) {
   const share = Math.min(1, tray.waste_share);
   const [fixing, setFixing] = useState(false);
   const [fixError, setFixError] = useState<string | null>(null);
+  async function undo() {
+    setFixing(true);
+    try {
+      await api.undoTray(tray.id);
+      onUndone();
+    } catch (e) {
+      setFixError((e as Error).message);
+    } finally {
+      setFixing(false);
+    }
+  }
   async function markClean() {
     setFixing(true);
     try {
@@ -214,8 +279,9 @@ function Result({ tray, onNext, onChange }: { tray: Tray; onNext: () => void; on
   }
   return (
     <div className="card stack result">
-      {tray.photo_url && (
-        <img src={tray.photo_url} alt="Analysed tray" style={{ borderRadius: 12, maxHeight: 320, objectFit: "cover" }} />
+      {(tray.photo_url || preview) && (
+        // the stored photo, or (when the site keeps no photos, as in the demo) the one just taken
+        <img src={tray.photo_url ?? preview!} alt="Analysed tray" style={{ borderRadius: 12, maxHeight: 320, objectFit: "contain", background: "#111" }} />
       )}
       <div className="row" style={{ color: "var(--good)" }}>
         <CheckIcon /> <span>Saved</span>
@@ -224,11 +290,13 @@ function Result({ tray, onNext, onChange }: { tray: Tray; onNext: () => void; on
       <div>
         <div style={{ fontSize: 30, fontWeight: 650 }}>
           {fmt.g(tray.waste_g)} g{" "}
-          {tray.uncertainty_g != null && (
-            <span style={{ fontSize: 18, color: "var(--ink-2)", fontWeight: 500 }}>± {fmt.g(tray.uncertainty_g)} g </span>
-          )}
           <span style={{ fontSize: 16, color: "var(--ink-2)", fontWeight: 500 }}>left uneaten</span>
         </div>
+        {tray.waste_range_g && (
+          <div style={{ color: "var(--ink-2)", fontSize: 15 }}>
+            likely {fmt.g(tray.waste_range_g[0])}–{fmt.g(tray.waste_range_g[1])} g <span className="fine">(80% range)</span>
+          </div>
+        )}
         <div className="meter" aria-hidden="true"><div style={{ width: `${share * 100}%` }} /></div>
         <div style={{ color: "var(--ink-2)", fontSize: 14 }}>
           {fmt.pct(tray.waste_share)} of a {fmt.g(tray.portion_g)} g serving
@@ -249,20 +317,23 @@ function Result({ tray, onNext, onChange }: { tray: Tray; onNext: () => void; on
         </div>
       )}
       {fixError && <div className="banner error" role="alert">{fixError}</div>}
-      {tray.uncertainty_g != null && (
+      {tray.waste_range_g && (
         <p style={{ margin: 0, color: "var(--ink-2)", fontSize: 13 }}>
-          ± is the model's typical error at this reading, measured on weighed plates it wasn't trained on. Over many trays the random
-          part averages out; a steady bias doesn't.
-          {tray.typical_bias_g != null && Math.abs(tray.typical_bias_g) >= 5 && (
-            <>
-              {" "}At this reading it tended to read about {fmt.g(Math.abs(tray.typical_bias_g))} g{" "}
-              {tray.typical_bias_g > 0 ? "high" : "low"}, so the weekly scale check measures that for this canteen.
-            </>
-          )}
+          On weighed plates the model hadn't seen, the true amount fell inside this range 4 times in 5. One plate
+          is rough; the dashboard's dish averages over many trays are much closer, and the weekly scale check
+          measures any steady bias at this canteen.
         </p>
       )}
       {tray.notes && <p style={{ margin: 0, color: "var(--ink-2)" }}>{tray.notes}</p>}
-      <button className="btn primary" onClick={onNext}>Scan the next tray</button>
+      <div className="btn-row">
+        <button className="btn primary" onClick={onNext}>Scan the next tray</button>
+        {tray.method !== "simulated" && (
+          <button className="btn" disabled={fixing} onClick={undo}
+            title="Wrong dish or a bad photo? Deletes this scan so you can take it again">
+            Undo scan
+          </button>
+        )}
+      </div>
     </div>
   );
 }

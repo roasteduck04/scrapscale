@@ -15,7 +15,8 @@ python -m backend.app.seed --simulate     # demo: Singapore menu + labelled simu
 # python -m backend.app.seed              # a real canteen: the menu only (then edit it on the Menu page)
 uvicorn backend.app.main:app --port 8000  # open http://localhost:8000
 ```
-The first scan (or `/api/health`) loads the model, which takes a few seconds. For frontend development,
+The server loads the model in the background when it starts (about 15 s); meanwhile `/api/health`
+answers at once with `"loading": true`, and the header shows "Model loading…". For frontend development,
 run `npm run dev` in `frontend/` (proxies `/api` to port 8000) and open port 5173; on the same Wi-Fi a
 phone can open the capture page at the machine's IP.
 
@@ -23,7 +24,12 @@ The shipped model is a fine-tuned DINOv2-base (174 MB at float16), too large to 
 `scripts/fetch_model.py` downloads it from the
 [GitHub release](https://github.com/roasteduck04/platewise/releases/tag/model-dinov2-base-v1) into
 `models/base/` and checks its SHA-256; the Docker image does this at build time. It reads one photo
-(four turns) in about 0.9 s on a laptop CPU, loads in about 15 s and uses about 1 GB of memory. If it isn't fetched, the
+(four turns) in about 1 s on a laptop CPU, loads in about 15–20 s and uses about 1 GB of memory. Scans queue for the
+model one at a time (`PLATE_MODEL_CONCURRENCY`), since each run already uses every core; run **one server
+process** (one uvicorn worker): each extra worker would load its own 1 GB copy. A small framing check
+(`models/base/framing_head.npz`, trained by `python -m ml.framing`) rides on the same forward pass and
+refuses to save a photo that looks too close, too far, tilted or off centre unless staff tap "Save
+anyway". If it isn't fetched, the
 app runs the committed fine-tuned DINOv2-small in `models/` (45 MB; 0.3 s a photo, about 0.6 GB; a few
 grams less accurate, see [MODEL.md](MODEL.md#accuracy-on-held-out-plates)),
 and without either it falls back to the 8 KB frozen-feature head. Models you train yourself
@@ -44,7 +50,9 @@ and the dashboard labels them as demo data.
 | `PLATE_EMPTY_G` | unset | What the model reads for this site's empty plate (also from the calibration); readings near it offer "record as clean". |
 | `PLATE_GRAMS_FACTOR` | 1.0 | Site scale correction, from `scripts/check_scale.py`. |
 | `PLATE_FOOD_COST_PER_KG` | unset | Average ingredient cost per kg of cooked food; savings are then also shown in dollars. |
-| `PLATE_DEMO` | 1 (Docker only) | `1`: on every start, reset to the menu plus simulated history, photos off. `0`: a real canteen, data kept. |
+| `PLATE_DEMO` | 1 (Docker only) | `1`: on every start, reset to the menu plus simulated history, photos off. `0`: a real canteen, data kept. The reset refuses to run if the database holds real trays, so a canteen that forgets `0` gets a container that won't start, not an empty database. |
+| `PLATE_MODEL_CONCURRENCY` | 1 | Scans the model reads at the same time; the rest wait their turn. |
+| `TZ` | Asia/Singapore in Docker | Timestamps are local time; set it when running without Docker on a server in another zone. |
 | `ANTHROPIC_API_KEY` | unset | Turns on the vision model (dish detection and a comparison estimate). Or `ant auth login` with `PLATE_VISION_LLM=on`. |
 | `PLATE_VISION_LLM` | auto | `on` / `off` / `auto` (on when an API key is set). |
 | `PLATE_VISION_SAMPLE` | 0.1 | When the dish is picked by hand, the share of trays also sent to the vision model for comparison (it takes seconds). |
@@ -53,6 +61,8 @@ and the dashboard labels them as demo data.
 
 Photo links carry a per-photo signature when an admin token is set, so they work in the tray log without
 exposing the token. Photos show plates, not people: mount the camera so diners' faces are out of frame.
+The dashboard's figures (`/api/stats`, the menu) are readable without a token, so anyone with the address
+can see a canteen's waste numbers; keep the address internal if that matters.
 
 ## Deploy
 The `Dockerfile` builds the web app and serves everything from one container on `$PORT` (default 7860),
@@ -70,6 +80,14 @@ docker run -p 7860:7860 -e PLATE_DEMO=0 -e PLATE_ADMIN_TOKEN=<long random> -e PL
 ```
 Without the `-v` volume, all trays are lost when the container restarts.
 
+**Backups.** The Tray log's **Download CSV** (admin token) exports every real tray: dish, stall, grams,
+method, model and notes, for reports and as a plain-text copy of the measurements. For a full copy of the
+database (menu and portion history too), run a daily:
+```
+docker exec <container> python -c "import sqlite3; sqlite3.connect('data/app.db').backup(sqlite3.connect('data/backup.db'))"
+```
+and copy `data/backup.db` off the machine.
+
 ## Setting up at a canteen
 1. **Camera:** an old phone or tablet on a stand above the tray return, pointing straight down, high enough
    that a whole plate fits with a small border. Open the capture page in its browser.
@@ -81,8 +99,12 @@ Without the `-v` volume, all trays are lost when the container restarts.
 4. **Scan:** for each returned plate, pick the dish and tap **Analyse tray**, or **Clean plate** if nothing is
    left (recorded as exactly zero, no photo needed). Optionally tap what's mostly left.
 5. **Weekly scale check:** weigh about 20 returned plates on a kitchen scale (food only), photograph each
-   from the stand, list them in a CSV (`photo,weighed_g`) and run `python scripts/check_scale.py weighed.csv`.
-   It shows how far off the model is at this site and, if the bias is clear, the `PLATE_GRAMS_FACTOR` to set.
+   from the stand, list them in a CSV per week (`photo,weighed_g`) and run
+   `python scripts/check_scale.py week1.csv week2.csv …` with every week so far. It shows how far off the
+   model is at this site, how well that is known yet (20 plates: about ±7 g; 100 plates: about ±3 g), and,
+   once the bias is clear, the `PLATE_GRAMS_FACTOR` to set.
+6. **Mistakes at the tray return:** a wrong dish or a bad photo can be undone from the scan result for 15
+   minutes with the scan key; older trays are deleted from the Tray log (admin token).
 
 **You don't need every tray.** Portion decisions rest on per-dish averages, and the error of an average
 shrinks quickly with more trays, as long as the weekly scale check keeps bias in view (see [MODEL.md](MODEL.md#accuracy-on-held-out-plates)).
@@ -91,10 +113,14 @@ dish's count for the week ("12/30"), so one person can scan in quiet moments rat
 scan page keeps the last dish picked, so a run of plates from one stall is: open camera, shoot, Analyse.
 Savings on the dashboard count scanned trays only, so with sampling the real saving is larger.
 
-**How the advice guards against the model's bias.** A model that reads plates high (see
+**How the advice guards against the model's error.** A model that reads plates high (see
 [MODEL.md](MODEL.md#accuracy-on-held-out-plates)) would make diners look as if they ate less and push cuts
-too deep. So advice is computed as if every reading were high by the model's known over-read at that
-reading (from validation residuals), and the new serving
-is set from the upper end of the 85th percentile's sampling range. A cut that only exists without that
-allowance is listed as "not suggested yet: weigh a few plates first". Each dish gets one card: the option
-that saves most leads, and any other option (a small serving instead of a cut) is folded under it.
+too deep. So the new serving is set from the upper end of the 85th percentile's sampling range (a margin
+for the error of a few dozen trays), and where validation shows a clear over-read at the dish's typical
+reading (at least two standard errors, resampling capture sessions) the advice also allows for it; a cut
+that only exists without that allowance is listed as "not suggested yet: weigh a few plates first". Cuts
+smaller than 20 g or 5% of the serving aren't suggested: too small to be worth retraining staff for. Each
+dish gets one card: the option that saves most leads, and any other option (a small serving instead of a
+cut) is folded under it. Until a dish has 30 trays at its current serving, the card says how many it has.
+Dishes taken off the menu keep their history but get no advice; adding a dish back under the same name
+restores it.

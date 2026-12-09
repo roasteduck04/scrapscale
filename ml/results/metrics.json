@@ -1182,110 +1182,150 @@
       "by_predicted_size": [
         {
           "grams": "0-50",
-          "mae_g": 7.309833526611328,
-          "median_ae_g": 3.8989715576171875,
-          "mape_pct": 27.262262900440344,
+          "mae_g": 7.310588235294118,
+          "median_ae_g": 3.8999999999999986,
+          "mape_pct": 27.264306502044743,
           "within_20pct": 0.6470588235294118,
-          "mean_bias_g": 3.393512052648208,
-          "median_ratio": 1.0185800552368165,
-          "n": 17
+          "mean_bias_g": 3.392941176470589,
+          "median_ratio": 1.0185,
+          "n": 17,
+          "bias_se_g": 2.710192125990856,
+          "bias_se_what": "session bootstrap"
         },
         {
           "grams": "50-100",
-          "mae_g": 12.871549790905368,
-          "median_ae_g": 9.855859756469727,
-          "mape_pct": 14.54837643365934,
+          "mae_g": 12.871935483870967,
+          "median_ae_g": 9.855,
+          "mape_pct": 14.548815445749943,
           "within_20pct": 0.7096774193548387,
-          "mean_bias_g": -5.3606562460622476,
-          "median_ratio": 0.9910385277632301,
-          "n": 62
+          "mean_bias_g": -5.361612903225808,
+          "median_ratio": 0.9910014513788099,
+          "n": 62,
+          "bias_se_g": 2.7811789967132103,
+          "bias_se_what": "session bootstrap"
         },
         {
           "grams": "100-200",
-          "mae_g": 18.563560176540065,
-          "median_ae_g": 15.024543762207031,
-          "mape_pct": 12.244121805847668,
+          "mae_g": 18.56351351351351,
+          "median_ae_g": 15.024999999999991,
+          "mape_pct": 12.244001400826434,
           "within_20pct": 0.8243243243243243,
-          "mean_bias_g": -4.01248076155379,
-          "median_ratio": 0.9967293463675904,
-          "n": 74
+          "mean_bias_g": -4.012702702702701,
+          "median_ratio": 0.9967406964894403,
+          "n": 74,
+          "bias_se_g": 3.5628632926386943,
+          "bias_se_what": "session bootstrap"
         },
         {
           "grams": "200-400",
-          "mae_g": 38.434329475324176,
-          "median_ae_g": 27.829132080078125,
-          "mape_pct": 12.55854591007549,
+          "mae_g": 38.434329896907215,
+          "median_ae_g": 27.829999999999984,
+          "mape_pct": 12.558554835164898,
           "within_20pct": 0.8041237113402062,
-          "mean_bias_g": -15.684185696631364,
-          "median_ratio": 0.9621735961556085,
-          "n": 97
+          "mean_bias_g": -15.6840206185567,
+          "median_ratio": 0.9621700879765397,
+          "n": 97,
+          "bias_se_g": 6.501630602419221,
+          "bias_se_what": "session bootstrap"
         },
         {
           "grams": "400-",
-          "mae_g": 55.92822500375601,
-          "median_ae_g": 41.76702880859375,
-          "mape_pct": 11.11097405844768,
+          "mae_g": 55.92846153846155,
+          "median_ae_g": 41.765000000000015,
+          "mape_pct": 11.11101635024351,
           "within_20pct": 0.8461538461538461,
-          "mean_bias_g": -1.6062387319711537,
-          "median_ratio": 0.9905097577985628,
-          "n": 26
+          "mean_bias_g": -1.6061538461538503,
+          "median_ratio": 0.9905130960663218,
+          "n": 26,
+          "bias_se_g": 15.762951833259923,
+          "bias_se_what": "session bootstrap"
         }
-      ]
+      ],
+      "range_80": {
+        "below_150": {
+          "q_log": 0.23312988511962374,
+          "n": 122
+        },
+        "from_150": {
+          "q_log": 0.17792180111068934,
+          "n": 154
+        }
+      }
     },
     "frozen": {
       "model": "facebook/dinov2-small + ridge",
       "by_predicted_size": [
         {
           "grams": "0-50",
-          "mae_g": 7.776411615294988,
-          "median_ae_g": 5.920252897247387,
-          "mape_pct": 33.034358457294374,
+          "mae_g": 7.766666666666667,
+          "median_ae_g": 5.899999999999999,
+          "mape_pct": 33.01347912664463,
           "within_20pct": 0.5333333333333333,
-          "mean_bias_g": 5.9013620658346895,
-          "median_ratio": 1.164451469367983,
-          "n": 15
+          "mean_bias_g": 5.9,
+          "median_ratio": 1.1638888888888888,
+          "n": 15,
+          "bias_se_g": 2.41724728956129,
+          "bias_se_what": "session bootstrap"
         },
         {
           "grams": "50-100",
-          "mae_g": 17.344370908855854,
-          "median_ae_g": 12.789854689163903,
-          "mape_pct": 18.73475372095773,
+          "mae_g": 17.34179104477612,
+          "median_ae_g": 12.799999999999997,
+          "mape_pct": 18.731120311303286,
           "within_20pct": 0.5522388059701493,
-          "mean_bias_g": -8.878993903166569,
-          "median_ratio": 0.9699281826540458,
-          "n": 67
+          "mean_bias_g": -8.876119402985076,
+          "median_ratio": 0.9703296703296703,
+          "n": 67,
+          "bias_se_g": 3.2412187760456153,
+          "bias_se_what": "session bootstrap"
         },
         {
           "grams": "100-200",
-          "mae_g": 24.760522604292174,
-          "median_ae_g": 15.129105780336971,
-          "mape_pct": 14.508051736779867,
+          "mae_g": 24.763013698630136,
+          "median_ae_g": 15.099999999999994,
+          "mape_pct": 14.509863662888412,
           "within_20pct": 0.726027397260274,
-          "mean_bias_g": -12.190092568149993,
-          "median_ratio": 0.9514842568003338,
-          "n": 73
+          "mean_bias_g": -12.193150684931506,
+          "median_ratio": 0.9514285714285715,
+          "n": 73,
+          "bias_se_g": 5.402765870857178,
+          "bias_se_what": "session bootstrap"
         },
         {
           "grams": "200-400",
-          "mae_g": 50.91282570491666,
-          "median_ae_g": 35.74655977339671,
-          "mape_pct": 16.82327699029823,
+          "mae_g": 50.91473684210527,
+          "median_ae_g": 35.69999999999999,
+          "mape_pct": 16.82351699492688,
           "within_20pct": 0.6526315789473685,
-          "mean_bias_g": -19.407729277429098,
-          "median_ratio": 0.9439780131451748,
-          "n": 95
+          "mean_bias_g": -19.413684210526313,
+          "median_ratio": 0.9439252336448598,
+          "n": 95,
+          "bias_se_g": 7.692540520027298,
+          "bias_se_what": "session bootstrap"
         },
         {
           "grams": "400-",
-          "mae_g": 60.32517051639703,
-          "median_ae_g": 48.97295245150241,
-          "mape_pct": 12.050294497570341,
+          "mae_g": 60.32307692307692,
+          "median_ae_g": 48.95000000000002,
+          "mape_pct": 12.049843355705638,
           "within_20pct": 0.8076923076923077,
-          "mean_bias_g": -13.422264813041055,
-          "median_ratio": 1.0026421991856755,
-          "n": 26
+          "mean_bias_g": -13.430769230769231,
+          "median_ratio": 1.0026245658518549,
+          "n": 26,
+          "bias_se_g": 16.42078584188141,
+          "bias_se_what": "session bootstrap"
         }
-      ]
+      ],
+      "range_80": {
+        "below_150": {
+          "q_log": 0.3127807503815072,
+          "n": 123
+        },
+        "from_150": {
+          "q_log": 0.2754272716658521,
+          "n": 153
+        }
+      }
     },
     "finetuned_small": {
       "model": "facebook/dinov2-small fine-tuned (calibrated)",
@@ -1298,7 +1338,9 @@
           "within_20pct": 0.7692307692307693,
           "mean_bias_g": 2.376923076923077,
           "median_ratio": 1.0595744680851062,
-          "n": 13
+          "n": 13,
+          "bias_se_g": 2.5901478603751493,
+          "bias_se_what": "session bootstrap"
         },
         {
           "grams": "50-100",
@@ -1308,7 +1350,9 @@
           "within_20pct": 0.7049180327868853,
           "mean_bias_g": -1.3934426229508199,
           "median_ratio": 1.005,
-          "n": 61
+          "n": 61,
+          "bias_se_g": 3.6230032962112033,
+          "bias_se_what": "session bootstrap"
         },
         {
           "grams": "100-200",
@@ -1318,7 +1362,9 @@
           "within_20pct": 0.7901234567901234,
           "mean_bias_g": -5.744444444444444,
           "median_ratio": 0.9901960784313726,
-          "n": 81
+          "n": 81,
+          "bias_se_g": 3.498315146818119,
+          "bias_se_what": "session bootstrap"
         },
         {
           "grams": "200-400",
@@ -1328,7 +1374,9 @@
           "within_20pct": 0.7,
           "mean_bias_g": -6.311111111111108,
           "median_ratio": 0.9945048309178743,
-          "n": 90
+          "n": 90,
+          "bias_se_g": 7.92002716682804,
+          "bias_se_what": "session bootstrap"
         },
         {
           "grams": "400-",
@@ -1338,9 +1386,21 @@
           "within_20pct": 0.7419354838709677,
           "mean_bias_g": 19.051612903225802,
           "median_ratio": 1.0412265758091994,
-          "n": 31
+          "n": 31,
+          "bias_se_g": 14.616858321841336,
+          "bias_se_what": "session bootstrap"
         }
-      ]
+      ],
+      "range_80": {
+        "below_150": {
+          "q_log": 0.2634174504521498,
+          "n": 121
+        },
+        "from_150": {
+          "q_log": 0.22698800377952466,
+          "n": 155
+        }
+      }
     }
   },
   "experiments_round2": {
@@ -2577,6 +2637,537 @@
         ],
         "n_plates": 234,
         "draws": 1000
+      }
+    }
+  },
+  "analysis": {
+    "what": "error analysis of the shipped model (b224e15 seed 1, four-turn average) from saved predictions; test plates are only scored here, never used to choose anything",
+    "session_intervals": {
+      "what": "95% intervals resampling whole capture sessions (one plate photographed as ingredients were added), not single plates",
+      "test_sessions": 136,
+      "val_sessions": 47,
+      "test_mae_g": {
+        "value": 24.62,
+        "ci95": [
+          21.14,
+          28.43
+        ]
+      },
+      "gain_vs_frozen_head_g": {
+        "value": 7.56,
+        "ci95": [
+          4.47,
+          10.72
+        ]
+      },
+      "gain_vs_dec8_model_g": {
+        "value": 2.33,
+        "ci95": [
+          0.29,
+          4.34
+        ]
+      },
+      "test_bias_below_150g": {
+        "value": 5.98,
+        "ci95": [
+          1.66,
+          11.94
+        ]
+      },
+      "val_bias_below_150g": {
+        "value": 0.4,
+        "ci95": [
+          -4.02,
+          5.36
+        ]
+      }
+    },
+    "label_issues": {
+      "what": "found by looking at the largest test errors; a sensitivity check, the headline keeps all 502 plates",
+      "plates": [
+        {
+          "dish_id": "dish_1566501575",
+          "labelled_g": "54",
+          "labelled_as": "brownies only",
+          "what_the_photo_shows": "a large steel bowl of rice salad (rice",
+          "found_by": " carrot",
+          "null": [
+            " tomato) with brownie pieces; earlier photos of the same bowl in this session are labelled 330-371 g",
+            "largest test errors (read 354 g)"
+          ]
+        },
+        {
+          "dish_id": "dish_1566501594",
+          "labelled_g": "109",
+          "labelled_as": "brownies only",
+          "what_the_photo_shows": "the same bowl of rice salad with more brownie pieces",
+          "found_by": "largest test errors (read 373 g)"
+        }
+      ],
+      "all_test_plates": {
+        "plates": 502,
+        "mae_g": 24.6,
+        "mae_below_150g": 14.6,
+        "bias_below_150g": 6.0,
+        "avg_error_30_plates_below_150g": 6.2,
+        "frozen_avg_error_30_plates_below_150g": 6.0
+      },
+      "without_them": {
+        "plates": 500,
+        "mae_g": 23.6,
+        "mae_below_150g": 12.3,
+        "bias_below_150g": 3.6,
+        "avg_error_30_plates_below_150g": 3.9,
+        "frozen_avg_error_30_plates_below_150g": 4.0
+      }
+    },
+    "published_baselines": {
+      "source": "Thames et al. 2021 (Nutrition5k, CVPR), Table 3, overhead test dishes",
+      "predict_the_mean_g": 124.6,
+      "rgb_direct_g": 40.4,
+      "rgb_plus_depth_channel_g": 40.7,
+      "depth_volume_g": 29.4,
+      "note": "their training recipe and filtering differ; our 502 test plates omit 5 under 10 g"
+    },
+    "range_80": {
+      "what": "split-conformal 80% range on log grams, fitted on validation, two groups by reading (< / >= 150 g); coverage measured once on test",
+      "fit": {
+        "below_150": {
+          "q_log": 0.23312988511962374,
+          "n": 122
+        },
+        "from_150": {
+          "q_log": 0.17792180111068934,
+          "n": 154
+        }
+      },
+      "test_coverage": 0.805,
+      "test_coverage_true_below_150g": 0.782,
+      "example_50g": [
+        39,
+        63
+      ],
+      "old_plus_minus_coverage": 0.62
+    },
+    "where_it_fails": {
+      "bias_by_main_food_below_150g": [
+        {
+          "main_food": "arugula",
+          "plates": 10,
+          "mean_true_g": 65,
+          "bias_g": -6.2,
+          "bias_se_g": 5.6
+        },
+        {
+          "main_food": "almonds",
+          "plates": 16,
+          "mean_true_g": 76,
+          "bias_g": -5.9,
+          "bias_se_g": 2.6
+        },
+        {
+          "main_food": "spinach (raw)",
+          "plates": 10,
+          "mean_true_g": 40,
+          "bias_g": -0.0,
+          "bias_se_g": 4.5
+        },
+        {
+          "main_food": "cheese pizza",
+          "plates": 11,
+          "mean_true_g": 94,
+          "bias_g": 1.8,
+          "bias_se_g": 3.4
+        },
+        {
+          "main_food": "grapes",
+          "plates": 8,
+          "mean_true_g": 87,
+          "bias_g": 2.4,
+          "bias_se_g": 2.9
+        },
+        {
+          "main_food": "cauliflower",
+          "plates": 11,
+          "mean_true_g": 95,
+          "bias_g": 7.5,
+          "bias_se_g": 5.8
+        },
+        {
+          "main_food": "caesar salad",
+          "plates": 9,
+          "mean_true_g": 89,
+          "bias_g": 7.7,
+          "bias_se_g": 5.9
+        },
+        {
+          "main_food": "mixed greens",
+          "plates": 10,
+          "mean_true_g": 44,
+          "bias_g": 8.4,
+          "bias_se_g": 5.7
+        },
+        {
+          "main_food": "cantaloupe",
+          "plates": 8,
+          "mean_true_g": 78,
+          "bias_g": 11.2,
+          "bias_se_g": 3.2
+        },
+        {
+          "main_food": "berries",
+          "plates": 13,
+          "mean_true_g": 100,
+          "bias_g": 11.9,
+          "bias_se_g": 3.9
+        }
+      ],
+      "avg_error_30_plates_same_food_g": {
+        "mean": 6.5,
+        "min": 1.9,
+        "max": 11.8
+      },
+      "by_ingredient_count": [
+        {
+          "ingredients": "1",
+          "plates": 156,
+          "mae_g": 15.7,
+          "mape_pct": 24
+        },
+        {
+          "ingredients": "2-3",
+          "plates": 83,
+          "mae_g": 22.8,
+          "mape_pct": 12
+        },
+        {
+          "ingredients": "4-7",
+          "plates": 73,
+          "mae_g": 38.1,
+          "mape_pct": 14
+        },
+        {
+          "ingredients": "8+",
+          "plates": 190,
+          "mae_g": 27.5,
+          "mape_pct": 13
+        }
+      ],
+      "largest_errors": [
+        {
+          "dish_id": "dish_1566501575",
+          "true_g": 54.0,
+          "read_g": 353.6,
+          "label_issue": true,
+          "main_foods": [
+            "brownies"
+          ]
+        },
+        {
+          "dish_id": "dish_1566501594",
+          "true_g": 109.0,
+          "read_g": 373.3,
+          "label_issue": true,
+          "main_foods": [
+            "brownies"
+          ]
+        },
+        {
+          "dish_id": "dish_1563478751",
+          "true_g": 545.0,
+          "read_g": 317.4,
+          "label_issue": false,
+          "main_foods": [
+            "beef",
+            "pasta",
+            "mushroom"
+          ]
+        },
+        {
+          "dish_id": "dish_1566316757",
+          "true_g": 819.0,
+          "read_g": 635.3,
+          "label_issue": false,
+          "main_foods": [
+            "egg whites",
+            "salsa",
+            "sweet potato"
+          ]
+        },
+        {
+          "dish_id": "dish_1566414412",
+          "true_g": 658.0,
+          "read_g": 513.1,
+          "label_issue": false,
+          "main_foods": [
+            "chicken",
+            "roasted potatoes",
+            "quinoa"
+          ]
+        },
+        {
+          "dish_id": "dish_1562703447",
+          "true_g": 259.0,
+          "read_g": 140.3,
+          "label_issue": false,
+          "main_foods": [
+            "berries",
+            "pizza",
+            "beef"
+          ]
+        },
+        {
+          "dish_id": "dish_1562786103",
+          "true_g": 57.0,
+          "read_g": 171.0,
+          "label_issue": false,
+          "main_foods": [
+            "frozen yogurt"
+          ]
+        },
+        {
+          "dish_id": "dish_1568401261",
+          "true_g": 443.0,
+          "read_g": 335.1,
+          "label_issue": false,
+          "main_foods": [
+            "tuna salad",
+            "squash",
+            "carrot"
+          ]
+        },
+        {
+          "dish_id": "dish_1566316726",
+          "true_g": 685.0,
+          "read_g": 579.8,
+          "label_issue": false,
+          "main_foods": [
+            "egg whites",
+            "sweet potato",
+            "olive oil"
+          ]
+        },
+        {
+          "dish_id": "dish_1563984296",
+          "true_g": 871.0,
+          "read_g": 766.9,
+          "label_issue": false,
+          "main_foods": [
+            "egg whites",
+            "cantaloupe",
+            "salsa"
+          ]
+        },
+        {
+          "dish_id": "dish_1565035830",
+          "true_g": 414.0,
+          "read_g": 515.8,
+          "label_issue": false,
+          "main_foods": [
+            "chicken breast",
+            "cauliflower",
+            "cherry tomatoes"
+          ]
+        },
+        {
+          "dish_id": "dish_1566850031",
+          "true_g": 662.0,
+          "read_g": 564.2,
+          "label_issue": false,
+          "main_foods": [
+            "chicken",
+            "caesar dressing",
+            "cherry tomatoes"
+          ]
+        }
+      ],
+      "same_plate_pairs_by_change": [
+        {
+          "true_change_g": "5-20",
+          "pairs": 21,
+          "right_direction": 0.905,
+          "frozen_right_direction": 0.857
+        },
+        {
+          "true_change_g": "20-50",
+          "pairs": 86,
+          "right_direction": 0.953,
+          "frozen_right_direction": 0.953
+        },
+        {
+          "true_change_g": "50-100",
+          "pairs": 129,
+          "right_direction": 0.992,
+          "frozen_right_direction": 0.946
+        },
+        {
+          "true_change_g": "100+",
+          "pairs": 115,
+          "right_direction": 1.0,
+          "frozen_right_direction": 0.983
+        }
+      ],
+      "near_a_training_photo": {
+        "within_60s": 19,
+        "mae_without_them_g": 24.9
+      }
+    },
+    "scale_check_plates": {
+      "what": "95% half-width of a site's measured bias from n weighed leftover-sized plates (bootstrap of test residuals under 150 g)",
+      "20": 7.1,
+      "60": 4.1,
+      "100": 3.3,
+      "200": 2.3
+    },
+    "near_empty_plates": {
+      "what": "plates of 1-9 g, left out of training and scoring: one empty plate (1 g, 'plate only'), the rest a few grams of food",
+      "plates": [
+        {
+          "dish_id": "dish_1557861216",
+          "true_g": 1.0,
+          "read_g": 19.4
+        },
+        {
+          "dish_id": "dish_1558461431",
+          "true_g": 5.0,
+          "read_g": 11.0
+        },
+        {
+          "dish_id": "dish_1559841571",
+          "true_g": 5.0,
+          "read_g": 20.8
+        },
+        {
+          "dish_id": "dish_1560802562",
+          "true_g": 5.0,
+          "read_g": 18.0
+        },
+        {
+          "dish_id": "dish_1560370804",
+          "true_g": 6.0,
+          "read_g": 79.9
+        },
+        {
+          "dish_id": "dish_1558110335",
+          "true_g": 7.0,
+          "read_g": 19.7
+        },
+        {
+          "dish_id": "dish_1560787696",
+          "true_g": 7.0,
+          "read_g": 17.3
+        },
+        {
+          "dish_id": "dish_1558460205",
+          "true_g": 8.0,
+          "read_g": 11.6
+        },
+        {
+          "dish_id": "dish_1558636868",
+          "true_g": 8.0,
+          "read_g": 32.0
+        },
+        {
+          "dish_id": "dish_1558641200",
+          "true_g": 8.0,
+          "read_g": 45.9
+        },
+        {
+          "dish_id": "dish_1558641211",
+          "true_g": 8.0,
+          "read_g": 46.3
+        },
+        {
+          "dish_id": "dish_1559838214",
+          "true_g": 8.0,
+          "read_g": 14.8
+        },
+        {
+          "dish_id": "dish_1565020755",
+          "true_g": 8.0,
+          "read_g": 17.7
+        },
+        {
+          "dish_id": "dish_1558459602",
+          "true_g": 9.0,
+          "read_g": 14.2
+        },
+        {
+          "dish_id": "dish_1558635962",
+          "true_g": 9.0,
+          "read_g": 34.7
+        },
+        {
+          "dish_id": "dish_1565727738",
+          "true_g": 9.0,
+          "read_g": 87.8
+        }
+      ],
+      "empty_plate_read_g": 19.4,
+      "median_read_g": 19.5,
+      "range_g": [
+        11.0,
+        87.8
+      ]
+    }
+  },
+  "framing_check": {
+    "model_sha256_prefix": "30b02efbc2a0",
+    "train": {
+      "plates": 800,
+      "reframed_photos": 2400,
+      "augs_per_plate": 3
+    },
+    "limits": {
+      "max_zoom_factor": 1.209,
+      "max_tilt_deg": 11.0,
+      "max_shift": 0.1
+    },
+    "false_warning_budget_on_validation": 0.05,
+    "validation": {
+      "untouched": {
+        "n": 276,
+        "warned": 0.043
+      },
+      "closer_1.5x": {
+        "n": 276,
+        "warned": 0.982
+      },
+      "further_0.6x": {
+        "n": 276,
+        "warned": 1.0
+      },
+      "tilted_35deg": {
+        "n": 276,
+        "warned": 0.993
+      },
+      "off_centre_25pct": {
+        "n": 276,
+        "warned": 0.953
+      }
+    },
+    "test": {
+      "untouched": {
+        "n": 502,
+        "warned": 0.074,
+        "mae_g_warned": 36.1,
+        "mae_g_not_warned": 23.9
+      },
+      "closer_1.5x": {
+        "n": 502,
+        "warned": 0.982
+      },
+      "further_0.6x": {
+        "n": 502,
+        "warned": 1.0
+      },
+      "tilted_35deg": {
+        "n": 502,
+        "warned": 0.97
+      },
+      "off_centre_25pct": {
+        "n": 502,
+        "warned": 0.94
       }
     }
   }

@@ -5,20 +5,25 @@ Run from the repo root:  uvicorn backend.app.main:app --reload
 
 from __future__ import annotations
 
+import csv
 import hashlib
 import hmac
+import io
 import logging
 import re
 import threading
 import uuid
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Annotated
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from . import db, estimators, stats
 from .config import REPO, Settings
@@ -34,6 +39,8 @@ def _repo_relative(path) -> str | None:
         return Path(path).resolve().relative_to(REPO.resolve()).as_posix()
     except ValueError:
         return str(path)
+
+
 MAX_PHOTO_BYTES = 12 * 1024 * 1024
 # A model reading up to this multiple of the site's empty-plate reading may be a clean plate.
 CLEAN_MARGIN = 1.25
@@ -42,9 +49,14 @@ CLEAN_WINDOW_MIN = 15
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=72)]
+
+
 class MenuIn(BaseModel):
-    name: str = Field(min_length=1, max_length=80)
-    stall: str = Field(default="", max_length=80)
+    model_config = ConfigDict(allow_inf_nan=False)  # NaN/Infinity: a clean 422, not a 500
+
+    name: Name  # 72, so "<name> (small)" still fits in 80
+    stall: Annotated[str, StringConstraints(strip_whitespace=True, max_length=80)] = ""
     portion_g: float = Field(gt=0, le=3000)
     inedible_g: float = Field(default=0, ge=0, le=1000)
     # set when this dish is a small serving of an existing one: the dashboard then tracks whether
@@ -53,6 +65,8 @@ class MenuIn(BaseModel):
 
 
 class MenuPatch(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
     portion_g: float | None = Field(default=None, gt=0, le=3000)
     inedible_g: float | None = Field(default=None, ge=0, le=1000)
     # True: fixing a wrong number, not changing what the kitchen serves, so nothing is logged
@@ -65,8 +79,25 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
     settings.upload_dir.mkdir(parents=True, exist_ok=True)
     conn = db.connect(settings.db_path)
 
-    app = FastAPI(title="Platewise")
+    state = {"vision": vision, "mass_model": mass_model, "built": vision is not None or mass_model is not None}
+    build_lock = threading.Lock()
+
+    @asynccontextmanager
+    async def lifespan(_app):
+        # Load the model in the background when the server starts, so the first scan doesn't wait
+        # ~15 s and /api/health answers at once ("loading") for a platform's health check.
+        if not state["built"]:
+            threading.Thread(target=get_estimators, daemon=True).start()
+        yield
+
+    app = FastAPI(title="Platewise", lifespan=lifespan)
     app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["*"], allow_headers=["*"])
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(_request, exc: RequestValidationError):
+        # FastAPI's default echoes the rejected input, which fails to serialise for NaN/Infinity (a 500).
+        return JSONResponse({"detail": [{"loc": list(e.get("loc", ())), "msg": e.get("msg", ""), "type": e.get("type", "")}
+                                        for e in exc.errors()]}, status_code=422)
 
     @app.middleware("http")
     async def limit_upload_size(request, call_next):
@@ -126,9 +157,6 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
             raise HTTPException(404, "no such photo")
         return FileResponse(path, media_type="image/jpeg")
 
-    state = {"vision": vision, "mass_model": mass_model, "built": vision is not None or mass_model is not None}
-    build_lock = threading.Lock()
-
     def get_estimators():
         # Endpoints run in a thread pool: concurrent first requests must wait for the (slow) model
         # load rather than see a half-built state with no model.
@@ -155,6 +183,11 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
 
     @app.get("/api/health")
     def health():
+        if not state["built"] and build_lock.locked():
+            # still loading in the background: answer at once rather than block a health check
+            return {"ok": True, "loading": True, "vision_llm": settings.vision_llm_enabled, "mass_model": None,
+                    "admin_token_required": bool(settings.admin_token), "empty_plate_g": settings.empty_plate_g,
+                    "grams_factor": settings.grams_factor, "framing_check": False}
         vision, mass = get_estimators()
         return {
             "ok": True,
@@ -165,6 +198,7 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
             "admin_token_required": bool(settings.admin_token),
             "empty_plate_g": settings.empty_plate_g,
             "grams_factor": settings.grams_factor,
+            "framing_check": getattr(mass, "framing", None) is not None,
         }
 
     # ------------------------------------------------------------ menu
@@ -180,14 +214,23 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
                 parent = None
                 if item.inedible_g >= item.portion_g:
                     raise HTTPException(422, "bones and shells must weigh less than the serving")
+                same = conn.execute("SELECT * FROM menu_items WHERE name = ? COLLATE NOCASE", (item.name,)).fetchone()
+                if same is not None and not same["archived"]:
+                    raise HTTPException(409, f"{same['name']} is already on the menu")
+                if same is not None and item.small_of is None:
+                    # adding back a dish that was taken off: restore it (its history stays attached)
+                    conn.execute("UPDATE menu_items SET archived = 0, stall = ?, portion_g = ?, inedible_g = ? WHERE id = ?",
+                                 (item.stall, item.portion_g, item.inedible_g, same["id"]))
+                    conn.commit()
+                    return dict(conn.execute("SELECT * FROM menu_items WHERE id = ?", (same["id"],)).fetchone())
                 if item.small_of is not None:
-                    parent = conn.execute("SELECT * FROM menu_items WHERE id = ?", (item.small_of,)).fetchone()
+                    parent = conn.execute("SELECT * FROM menu_items WHERE id = ? AND archived = 0", (item.small_of,)).fetchone()
                     if parent is None:
                         raise HTTPException(404, "no such dish to add a small serving to")
                     if item.portion_g >= parent["portion_g"]:
                         raise HTTPException(422, "a small serving must be smaller than the standard one")
                 cur = conn.execute("INSERT INTO menu_items (name, stall, portion_g, inedible_g) VALUES (?, ?, ?, ?)",
-                                   (item.name.strip(), item.stall.strip(), item.portion_g, item.inedible_g))
+                                   (item.name, item.stall, item.portion_g, item.inedible_g))
                 if parent is not None:
                     conn.execute(
                         "INSERT INTO portion_changes (menu_item_id, changed_at, old_g, new_g, kind, new_item_id) "
@@ -196,6 +239,7 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
                          item.portion_g, cur.lastrowid))
                 conn.commit()
         except db.sqlite3.IntegrityError:
+            conn.rollback()
             raise HTTPException(409, "a dish with that name already exists")
         return dict(conn.execute("SELECT * FROM menu_items WHERE id = ?", (cur.lastrowid,)).fetchone())
 
@@ -205,6 +249,8 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
             row = conn.execute("SELECT * FROM menu_items WHERE id = ?", (item_id,)).fetchone()
             if row is None:
                 raise HTTPException(404, "no such dish")
+            if row["archived"]:
+                raise HTTPException(409, "this dish is off the menu; add it again to change it")
             portion = patch.portion_g if patch.portion_g is not None else row["portion_g"]
             bones = patch.inedible_g if patch.inedible_g is not None else row["inedible_g"]
             if bones >= portion:
@@ -245,6 +291,7 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
         menu_item_id: int | None = Form(None),
         leftover_fraction: float | None = Form(None),
         mostly_left: str | None = Form(None),
+        ignore_framing: bool = Form(False),
         est=Depends(get_estimators),
     ):
         """Record one returned tray: a photo (estimated) or, without a photo, a hand entry such as a clean
@@ -270,12 +317,30 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
                                         vision if img is not None else None, mass if img is not None else None)
         except estimators.EstimationError as e:
             raise HTTPException(422, str(e))
+        framing = result.framing
+        if result.method == "model" and framing and not framing["ok"]:
+            # A badly framed photo changes the reading a lot (too close: +85% on test plates), so it
+            # isn't saved unless staff choose to keep it; the note marks it for the tray log.
+            if not ignore_framing:
+                raise HTTPException(409, {"message": framing["advice"], "framing": framing,
+                                          "reading_g": round(result.leftover_g, 1)})
+            result.notes = (result.notes + f" saved despite framing warning ({framing['problem'].replace('_', ' ')})").strip()
 
         name = None
         if img is not None and settings.photo_days > 0:
             name = f"{uuid.uuid4().hex}.jpg"
             img.thumbnail((1600, 1600))
             img.save(settings.upload_dir / name, format="JPEG", quality=85)
+        try:
+            tray_id = save_tray(result, name, mostly_left, mass)
+        except Exception:
+            if name:  # don't leave an orphan photo behind
+                (settings.upload_dir / name).unlink(missing_ok=True)
+            raise
+        purge_old_photos()
+        return tray(tray_id)
+
+    def save_tray(result, name, mostly_left, mass) -> int:
         with write_lock:
             # read inside the lock, so a concurrent menu edit can't land between this and the insert
             bones = conn.execute("SELECT inedible_g FROM menu_items WHERE id = ?", (result.menu_item_id,)).fetchone()[0]
@@ -288,8 +353,7 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
                  None if result.leftover_g - bones <= 0 else mostly_left, bones,
                  getattr(mass, "name", None) if result.method == "model" else None))
             conn.commit()
-        purge_old_photos()
-        return tray(cur.lastrowid)
+        return cur.lastrowid
 
     def tray(tray_id: int) -> dict:
         row = conn.execute(
@@ -304,11 +368,14 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
         out["photo_url"] = None
         if out["photo"]:
             out["photo_url"] = f"/uploads/{out['photo']}" + (f"?sig={photo_sig(out['photo'])}" if settings.admin_token else "")
-        out["uncertainty_g"] = out["typical_bias_g"] = None
+        out["uncertainty_g"] = out["typical_bias_g"] = out["waste_range_g"] = None
         if out["method"] == "model":
             # the model that read this tray (older rows: whichever is loaded now)
             name = out.get("model") or getattr(state["mass_model"], "name", None)
             out["uncertainty_g"] = estimators.typical_error_g(out["leftover_g"], name)
+            rng = estimators.range_g(out["leftover_g"], name)
+            if rng:  # the same range for the avoidable waste: bones/shells are a fixed deduction
+                out["waste_range_g"] = [round(max(0.0, v - out["inedible_g"]), 1) for v in rng]
             if settings.grams_factor == 1.0:  # a site correction replaces the test-set bias
                 out["typical_bias_g"] = estimators.typical_bias_g(out["leftover_g"], name)
         # The model was trained on plates with food, so an empty plate still reads as some grams. With the
@@ -337,6 +404,44 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
                          "notes = TRIM(notes || ' marked clean after scan') WHERE id = ?", (tray_id,))
             conn.commit()
         return tray(tray_id)
+
+    @app.delete("/api/trays/{tray_id}/recent", status_code=204, dependencies=[Depends(require_scan)])
+    def undo_recent_tray(tray_id: int):
+        """Staff at the tray return undo a scan they just made (wrong dish, bad photo): same window as
+        marking clean, so the scan key can't delete history."""
+        with write_lock:
+            row = conn.execute("SELECT created_at, photo FROM trays WHERE id = ? AND method != 'simulated'",
+                               (tray_id,)).fetchone()
+            if row is None:
+                raise HTTPException(404, "no such tray")
+            if datetime.now() - datetime.fromisoformat(row["created_at"]) > timedelta(minutes=CLEAN_WINDOW_MIN):
+                raise HTTPException(409, f"only a tray scanned in the last {CLEAN_WINDOW_MIN} minutes can be "
+                                         "undone here; delete it from the Tray log instead")
+            conn.execute("DELETE FROM trays WHERE id = ?", (tray_id,))
+            conn.commit()
+        if row["photo"]:
+            (settings.upload_dir / row["photo"]).unlink(missing_ok=True)
+
+    @app.get("/api/export/trays.csv", dependencies=[Depends(require_admin)])
+    def export_trays(include_simulated: bool = False):
+        """Every tray as CSV: for reporting upward, and a plain-text backup of the measurements."""
+        where = "" if include_simulated else "WHERE t.method != 'simulated'"
+        rows = conn.execute(
+            f"""SELECT t.id, t.created_at, m.name AS dish, m.stall, t.leftover_g,
+                      COALESCE(t.inedible_g, m.inedible_g) AS inedible_g, t.portion_g, t.method, t.model,
+                      t.mostly_left, t.notes
+               FROM trays t JOIN menu_items m ON m.id = t.menu_item_id {where} ORDER BY t.created_at""").fetchall()
+        buf = io.StringIO()
+        w = csv.writer(buf)
+        w.writerow(["id", "created_at", "dish", "stall", "leftover_g", "inedible_g", "waste_g", "portion_g",
+                    "method", "model", "mostly_left", "notes"])
+        for r in rows:
+            w.writerow([r["id"], r["created_at"], r["dish"], r["stall"], r["leftover_g"], r["inedible_g"],
+                        round(max(0.0, r["leftover_g"] - r["inedible_g"]), 1), r["portion_g"], r["method"],
+                        r["model"] or "", r["mostly_left"] or "", r["notes"]])
+        stamp = datetime.now().strftime("%Y-%m-%d")
+        return Response(buf.getvalue(), media_type="text/csv",
+                        headers={"Content-Disposition": f'attachment; filename="platewise-trays-{stamp}.csv"'})
 
     @app.get("/api/trays", dependencies=[Depends(require_admin)])
     def list_trays(limit: int = 50, include_simulated: bool = False):
@@ -367,14 +472,18 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
         """Real trays per dish over the last 7 days, and how many a week advice needs."""
         return {"per_dish": stats.weekly_quota(conn), "needed_per_week": stats.MIN_TRAYS}
 
+    @app.get("/api/stalls")
+    def list_stalls():
+        return stats.stalls(conn)
+
     @app.get("/api/stats")
-    def get_stats(days: int = 28, real_only: bool = False):
+    def get_stats(days: int = 28, real_only: bool = False, stall: str | None = None):
         # Which model's error table applies, without loading the model: the fine-tuned one wins when present.
         mass = state["mass_model"]
         name = getattr(mass, "name", None) if mass is not None else estimators.installed_model_name(settings.model_dir)
         bias_at = (lambda g: estimators.typical_bias_g(g, name)) if name else None
         return stats.summary(conn, max(1, min(days, 365)), bias_at=bias_at, real_only=real_only,
-                             cost_per_kg=settings.food_cost_per_kg)
+                             cost_per_kg=settings.food_cost_per_kg, stall=stall or None)
 
     # ------------------------------------------------------------ built frontend (production)
 

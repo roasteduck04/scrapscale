@@ -33,6 +33,8 @@ CALIBRATION = "mass_finetuned.calibration.json"  # from ml.calibrate; belongs to
 
 
 class MassEstimator:
+    framing = None  # ml.framing.FramingHead when the fine-tuned model has one
+
     def __init__(self, model_dir: str | Path, camera_zoom: float = 1.0, rotations=ROTATIONS,
                  grams_factor: float = 1.0, calibrated: bool = True):
         model_dir = Path(model_dir)
@@ -40,9 +42,13 @@ class MassEstimator:
         self.path: Path | None = None  # the weights file in use, reported by the app's /api/health
         self.camera_zoom, self.rotations, self.grams_factor = camera_zoom, tuple(rotations), grams_factor
         self.calibration = (1.0, 0.0)  # log1p(grams) -> a * log1p(grams) + b
+        self._sha: str | None = None
         if (model_dir / FINETUNED).exists():
             self.path = model_dir / FINETUNED
             self._load_finetuned(self.path)
+            from ml.framing import HEAD_FILE, FramingHead
+
+            self.framing = FramingHead.load(model_dir / HEAD_FILE, lambda im: self._predict([im])[1])
             if calibrated and (model_dir / CALIBRATION).exists():
                 import json
 
@@ -59,6 +65,8 @@ class MassEstimator:
 
     def fingerprint(self) -> str | None:
         """First 12 hex digits of the weights file's SHA-256 (matches scripts/fetch_model.py's check)."""
+        if self._sha is not None:
+            return self._sha
         if self.path is None or not self.path.exists():
             return None
         import hashlib
@@ -67,7 +75,8 @@ class MassEstimator:
         with open(self.path, "rb") as f:
             for block in iter(lambda: f.read(1 << 20), b""):
                 h.update(block)
-        return h.hexdigest()[:12]
+        self._sha = h.hexdigest()[:12]
+        return self._sha
 
     @staticmethod
     def available(model_dir: str | Path) -> bool:
@@ -81,7 +90,7 @@ class MassEstimator:
         backbone = Backbone(str(d["backbone"]))
         self.crop = str(d["crop"])
         self.name = f"{backbone.name} + ridge"
-        self._predict_log = lambda ims: backbone.embed(ims) @ w + b
+        self._predict = lambda ims: (backbone.embed(ims) @ w + b, None)
 
     def _load_head(self, path: Path):
         import joblib
@@ -92,7 +101,7 @@ class MassEstimator:
         head, backbone = bundle["model"], Backbone(bundle["backbone"])
         self.crop = bundle.get("crop", "none")
         self.name = f"{bundle['backbone']} + {bundle.get('name', 'head')}"
-        self._predict_log = lambda ims: head.predict(backbone.embed(ims))
+        self._predict = lambda ims: (head.predict(backbone.embed(ims)), None)
 
     def _load_finetuned(self, path: Path):
         import torch
@@ -112,12 +121,23 @@ class MassEstimator:
         def predict_log(ims: list[Image.Image]) -> np.ndarray:
             with torch.inference_mode():
                 x = torch.stack([tf(im.convert("RGB")) for im in ims]).to(device)
-                return model(x).float().cpu().numpy()
+                feats = model.features(x)
+                # also the embedding of the first (unturned) view, for the framing check
+                return model.head(feats).squeeze(1).float().cpu().numpy(), feats[0].float().cpu().numpy()
 
-        self._predict_log = predict_log
+        self._predict = predict_log
 
     def grams(self, image: Image.Image) -> float:
+        return self.read(image)[0]
+
+    def read(self, image: Image.Image) -> tuple[float, dict | None]:
+        """Grams, and the framing check (ml.framing) when this model has one: None otherwise."""
         image = prepare(zoom(image.convert("RGB"), self.camera_zoom), self.crop)
         views = [image.rotate(r, expand=True) if r else image for r in self.rotations]
         a, b = self.calibration
-        return max(0.0, float(np.expm1(a * np.mean(self._predict_log(views)) + b))) * self.grams_factor
+        logs, feat = self._predict(views)
+        grams = max(0.0, float(np.expm1(a * np.mean(logs) + b))) * self.grams_factor
+        framing = None
+        if self.framing is not None and feat is not None:
+            framing = self.framing.check(feat).as_dict()
+        return grams, framing

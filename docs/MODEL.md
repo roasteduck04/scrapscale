@@ -19,21 +19,30 @@ matter); that is what's scored here.
 | Same, with a calibration fitted on validation (shipped Dec 8; now the committed fallback) | 26.9 g | 17.7 g | 74% |
 | **DINOv2-base fine-tuned end to end, four turns (what the app runs)** | **24.6 g** | 16.2 g | 80% |
 
+**Against the dataset authors' own models.** The Nutrition5k paper scores its overhead models on the
+same 507 test dishes (Thames et al., CVPR 2021, Table 3): **40.7 g** for RGB plus a depth channel and
+**29.4 g** for a volume estimate from the depth camera. Ours reads plain RGB, no depth camera, and scores
+24.6 g (24.5 g on all 507, including the 5 tiny plates). Their training recipe differs and their models
+predate DINOv2, so read this as "a phone camera and a modern backbone now beat a depth camera from
+2021", not as a like-for-like contest.
+
 The app's model was chosen on validation by a rule written down before any result
 ([How the model was chosen](#how-the-model-was-chosen)); the test split was then scored once. What it
-does and doesn't win, on the same 502 test plates (paired bootstrap over plates, `python -m ml.compare`):
+does and doesn't win, on the same 502 test plates. Intervals are 95% and **resample whole capture
+sessions** (Nutrition5k photographed each plate several times as food was added, so plates in a session
+aren't independent; 136 sessions; `python -m ml.analysis`):
 
-- **Against the frozen head:** **7.6 g lower error per plate** (95% interval 5.1 to 10.1 g; closer to
-  the scale on 61% of plates), 14.6 g vs 18.3 g on leftover-sized plates, and 98% vs 95% on the
-  same-plate test below. **On dish averages it ties:** the error of a 30-plate average of plates under
-  150 g is 6.2 g vs 5.9 g (difference −0.3 g, 95% interval −1.9 to +1.3 g). Both read small plates high
-  (+6.0 g vs +5.1 g), and averaging doesn't remove a bias.
-- **Against the Dec 8 model:** 2.3 g lower per plate (0.6 to 4.0 g) and 2.9 g lower on dish averages
-  (1.5 to 4.3 g).
+- **Against the frozen head:** **7.6 g lower error per plate** (4.5 to 10.7 g; closer to the scale on
+  61% of plates), 14.6 g vs 18.3 g on leftover-sized plates, and 98% vs 95% on the same-plate test
+  below. **On dish averages it ties:** the error of a 30-plate average of plates under 150 g is 6.2 g vs
+  5.9 g. Both read small plates high (+6.0 g vs +5.1 g), and averaging doesn't remove a bias.
+- **Against the Dec 8 model:** 2.3 g lower per plate (0.3 to 4.3 g).
+- Test error itself: 24.6 g (21.1 to 28.4 g).
 
 It is 174 MB, so it is a GitHub release asset fetched by `scripts/fetch_model.py` (checksum-checked); it
-reads a photo in about 0.9 s on a laptop CPU. It was trained on a free Kaggle T4 GPU: 15 epochs, about
-40 minutes per run.
+reads a photo in about 1 s on a laptop CPU (four turns, framing check included), after a one-off load of
+about 15–20 s. It was trained on a free
+Kaggle T4 GPU: 15 epochs, about 40 minutes per run.
 
 ![Model estimate vs weighed grams on 502 test photos, and average error by plate weight](model-accuracy.png)
 
@@ -56,36 +65,101 @@ Leftovers are smaller than full meals, so error by plate size matters more than 
   photos are often the same plate with more on it. On 352 such pairs the model got the direction of the
   change right **98%** of the time (frozen: 95%; Dec 8 model: 97%), and the change in grams correlates
   0.95 with the weighed change (error on the change 20 g; median change 74 g). Food was added here, not
-  eaten, so it's the same question run backwards (`python -m ml.pairs`).
-- **Bias on test.** It reads plates under 150 g about **+6 g** high on test (+3 g across all plates under
-  400 g), while on validation it is close to unbiased (+0.4 g). Test and validation come from different
-  capture sessions, and a canteen will differ more again, so a correction fitted elsewhere is no
-  substitute for measuring on site ([what round 2 taught us](#what-round-2-taught-us-validation-cant-choose-for-bias)).
-- **The pilot's check for bias: a weekly scale check.** Weigh about 20 plates, photograph them, and run
-  `python scripts/check_scale.py weighed.csv`. It fits one correction factor (median of weighed ÷
-  predicted) and recommends `PLATE_GRAMS_FACTOR` only when the bias is clear (its 95% interval excludes
-  1.0). It reports the corrected error leave-one-out (each plate corrected by a factor fitted on the
-  others), since scoring the factor on the plates it was fitted on would flatter it. Simulated on the test split (`python -m ml.scale_check`: fit on 20 random plates, score the other
-  482, 1,000 times), the check acts in only 6% of simulated weeks (also 6% with 40 plates) and leaves the
-  30-plate average error where it was (6.3 g; 7.7 g in the worst 5% of weeks). One factor can't remove a
-  bias that is +7 g on small plates and −34 g on large ones. Read that as a best case: the simulation fits
-  and scores on the same kind of plates, which a real canteen won't match. Its main value is measuring the
-  local gap; the weighed plates are then training data for a local model, which is the real fix.
-- **What the app shows:** each estimate carries the model's typical error *at that reading* ("42 g ± 7 g"),
-  and a note where the model tended to read high or low by 5 g or more. Both come from validation
-  residuals (`error_tables` in `metrics.json`, from `python -m ml.compare --split val`), never from test
-  plates, and so do the bias allowances in the portion advice. Each model has its own table, so the small
-  fallback model shows its own errors. Once a site sets `PLATE_GRAMS_FACTOR`, the note is replaced by the
-  site's own correction.
-- **Regression to the mean:** the model over-estimates nearly empty plates and under-estimates very full
-  ones. Nutrition5k has no empty plates, so an empty plate still reads as some grams. Two guards: a
+  eaten, so it's the same question run backwards (`python -m ml.pairs`). Leftover-sized changes are
+  harder, and it still gets most right:
+
+  | Weighed change | Pairs | Right direction | Frozen head |
+  |---|---|---|---|
+  | 5–20 g | 21 | 90% | 86% |
+  | 20–50 g | 86 | 95% | 95% |
+  | 50–100 g | 129 | 99% | 95% |
+  | 100 g and more | 115 | 100% | 98% |
+- **Bias.** It reads plates under 150 g about **+6 g** high on test (session interval +1.7 to +11.9 g;
+  +3 g across all plates under 400 g). On validation it is +0.4 g (−4.0 to +5.4 g). Those intervals
+  overlap: validation's 116 leftover-sized plates (from 47 capture sessions in all) measure bias only to about ±5 g, so they
+  can't tell a 0 g bias from a 5 g one. Part of the test figure is two mislabelled plates (next point).
+- **Two test labels are wrong.** The two largest errors are plates labelled "brownies only" (54 g and
+  109 g) whose photos show a large bowl of rice salad; the same bowl, photographed minutes earlier in the
+  same session, is labelled 330–371 g. The model reads 354 g and 373 g. We found them by looking at the
+  largest errors, so we keep them in every headline number above and report the difference as a
+  sensitivity check only (`ml/results/label_issues.csv`): without them, the error is 23.6 g per plate,
+  12.3 g on plates under 150 g, the small-plate bias **+3.6 g**, and a 30-plate dish average is off by
+  3.9 g (frozen head: 4.0 g, still a tie).
+- **The pilot's check for bias: a scale check that adds up.** One reading of a leftover-sized plate is
+  off by about 17 g at random, so 20 weighed plates measure a steady bias only to **±7 g**; 60 plates to
+  ±4 g, 100 to ±3 g (bootstrap of the test residuals, `scale_check_plates` in `metrics.json`). So the
+  check is cumulative: weigh about 20 plates a week, photograph them, and run
+  `python scripts/check_scale.py week1.csv week2.csv …` on every week so far. It fits one correction factor
+  (median of weighed ÷ predicted) on the leftover-sized plates (under 150 g; the bias depends on size, so
+  one factor can't fit +7 g on small plates and −34 g on large ones), reports how well the bias is known
+  and how many more plates would pin it to ±3 g, and recommends `PLATE_GRAMS_FACTOR` only when the bias is
+  clear (its 95% interval excludes 1.0). The corrected error is reported leave-one-out (each plate corrected
+  by a factor fitted on the others), since scoring the factor on its own plates would flatter it. After
+  about five weeks a site knows its bias to a few grams, and the weighed plates are training data for a
+  local model, which is the real fix. (A single 20-plate week, simulated on the test split with
+  `python -m ml.scale_check`, acts in only 6% of weeks: too few plates to see a few-gram bias.)
+- **What the app shows: an 80% range.** Each estimate carries the range the true amount falls in 4 times
+  in 5 ("86 g, likely 68–108 g"). It is a split-conformal interval: the 80th percentile of the
+  validation errors in log grams, one width for readings under 150 g (×/÷1.26) and one above (×/÷1.20).
+  On test it held for **80.5%** of plates (78% of plates under 150 g). The app first showed "± the
+  typical error", which held for only 62%, and a note where validation said the model read 5 g or more
+  high or low at that reading; test didn't confirm those notes, so the app no longer shows them. Each model
+  has its own table (`error_tables` in `metrics.json`, from validation only), so the small fallback shows
+  its own range. The portion advice sets the new serving from the upper end of a bootstrap range of what
+  diners ate, a margin for this error.
+- **Regression to the mean:** the model over-estimates very light plates and under-estimates very full
+  ones. Nutrition5k has one empty plate ("plate only", 1 g, left out of training): the model reads it as
+  19 g. Plates of 2–9 g of food read 11–88 g (a 9 g plate of salad leaves reads 88 g). Two guards: a
   **Clean plate** button (pick the dish, one tap, no photo needed) records exactly zero, and the one-time
   calibration records what the model reads for the site's empty plate. Readings close to it get a
   "looks clean, record zero?" prompt.
 - **Validation is grouped by capture session.** Nutrition5k dish ids are timestamps, and plates were
   built one ingredient at a time, so neighbouring dishes are often the same plate with one more item. A
   random split put 86% of validation dishes within a minute of a training dish (validation looked
-  easier than it is). Validation takes whole capture sessions: 0% are that close (test: 3.8%).
+  easier than it is). Validation takes whole capture sessions: 0% are that close. The official test
+  split has 19 plates (3.8%) within a minute of a training photo; without them the test error is
+  24.9 g instead of 24.6 g, so the split doesn't flatter the model.
+
+### Where it fails
+We looked at the largest errors and at error by kind of food (`python -m ml.analysis`,
+`python scripts/make_failure_figure.py`).
+
+![Six photos where the model goes wrong: a mislabelled plate, heaped dense food read low, a large plate read low, food in a bowl read high, a corn cob read as all food, and salad leaves read high](model-failures.png)
+
+- **Dense, heaped food reads low and airy food reads high.** On plates under 150 g, by main food:
+  berries +12 g, cantaloupe +11 g, mixed greens +8 g, caesar salad +8 g, cauliflower +7.5 g; almonds
+  −6 g, arugula −6 g (8 to 16 plates each). How much food a photo shows depends on how dense it is, and
+  one photo can't see density.
+- **Food in a deep bowl reads high** (frozen yoghurt 57 g reads 171 g): a bowl looks fuller from above.
+  Singapore noodles and soups come in bowls, so this matters for a pilot.
+- **Inedible parts count as food** (a corn cob: 19 g of corn reads 46 g). The menu's "bones and shells"
+  setting subtracts a fixed amount per dish for exactly this.
+- **More ingredients, more grams of error, but a smaller share:** one ingredient 15.7 g (24% of the
+  weight), 4–7 ingredients 38.1 g (14%).
+- **A dish average hides per-dish bias.** The 30-plate figure above mixes foods; if all 30 plates are the
+  same food (which a real dish is), the error ranges from 1.9 g to 11.8 g by food (mean 6.5 g). The
+  weekly scale check, done per dish, is what finds the dishes at the high end.
+
+### What mattered
+One place for every comparison we ran. Mean absolute error per plate, four-turn average unless noted;
+validation numbers are those the selection rule saw (2-fold cross-validated), seed runs averaged.
+
+| Change | Validation | Test |
+|---|---|---|
+| Count food pixels → frozen DINOv2-small features (single view) | – | 69.1 → 33.4 g |
+| Crop each photo to its plate (frozen, single view; dropped) | 35.8 → 58.2 g | 34.5 → 64.5 g |
+| Average the four quarter turns at prediction (frozen) | – | 33.4 → 32.2 g |
+| Average four turns *and* their mirror images (8 views; not adopted) | 27.10 → 27.04 g | not run |
+| Fine-tune DINOv2-small end to end, 15 epochs (3 seeds) | 34.4 → 31.3 g | 32.2 → 27.9 g |
+| … train 30 epochs instead of 15 (3 seeds) | 31.3 → 27.8 g | 27.9 → 25.0 g |
+| … 448 px input instead of 224 (2 seeds) | 31.3 → 27.4 g | 27.9 → 24.8 g |
+| … DINOv2-base instead of small (2 seeds; **the shipped model is seed 1**) | 31.3 → 27.4 g | 27.9 → 25.2 g |
+| DINOv2-base, 30 epochs (2 seeds; reported only, after the rule) | 27.4 → 25.7 g | 25.2 → 23.8 g |
+
+Three changes (longer training, larger input, larger backbone) each buy about 3 g on validation; the
+first round of fine-tuning bought about as much again. Mirrored views add nothing (0.06 g, 95% interval
+−0.14 to +0.27 g, validation only), so the app doesn't pay double the compute for them. Cropping to the
+plate hurt because plate size is information.
 
 Full numbers: [`ml/results/metrics.json`](../ml/results/metrics.json) (`about` says what each part is);
 every test prediction: [`ml/results/test_predictions.csv`](../ml/results/test_predictions.csv)
@@ -123,19 +197,44 @@ its far-camera case to 5%: `robustness_frozen` in `metrics.json`.)
 - **Compression and lighting:** a JPEG upload moves the estimate about 1%, well inside the model's
   typical error. Darker lighting barely moves the model (1%), but the plate finder used by calibration
   sees a darker plate as a slightly different size (5%), so calibrate under the canteen's normal lighting.
-- **Camera too close:** this still fails, because part of the plate is outside the photo. The setup guide
-  and the calibration script both say to fit the whole plate in frame.
+- **Camera too close:** calibration can't fix this, because part of the plate is outside the photo.
+  The framing check below catches it at scan time.
 
 **The same three cases on Singapore food.** We ran the app's model on public photos of full hawker plates
 (Wikimedia Commons; not weighed, so this checks the setup, not accuracy). Framed like the stand
 (overhead, whole plate in frame), an economy-rice plate reads 544 g, on the scale of a full plate. From
 too far, a chicken-rice plate reads 215 g (low, as an uncalibrated high camera does above); from too close,
 with the plate's edges cut off, another reads 726 g, more than the
-loaded economy-rice plate. The app doesn't detect angled or badly framed photos; the fixed stand and the one-time
-calibration are what keep photos in the supported setup. Strongly angled photos (not shown) gave 396 g and
-654 g. Accuracy on Singapore leftovers is still unmeasured until a site's first weighed scale check.
+loaded economy-rice plate. Strongly angled photos (not shown) gave 396 g and 654 g. Accuracy on Singapore
+leftovers is still unmeasured until a site's first weighed scale check.
 
 ![Three public photos of Singapore dishes: framed like the stand (544 g), camera too far (215 g), camera too close (726 g)](local-photos.png)
+
+### The framing check: catch a bad photo before it's saved
+A wrong framing moves the reading far more than the model's own error, so the app checks every photo
+first (`ml/framing.py`). It is a second small model, trained without any new labels: we took 800 training
+photos, re-framed each one synthetically with known settings (zoom 0.45× to 2.2×, camera tilt 10–50°,
+plate shifted off centre, and three kinds of background where the camera now sees past the original
+photo), and fitted a ridge regression from the shipped model's own image embedding to those settings.
+It reuses the embedding the reading already computes, so it costs nothing extra per photo. The warning
+limits were picked on validation so that at most 5% of untouched photos get a warning; test was scored once:
+
+| Photo | Validation: warned | Test: warned |
+|---|---|---|
+| Untouched (false warnings) | 4.3% | 7.4% |
+| Camera 1.5× closer | 98% | 98% |
+| Camera further (plate at 0.6×) | 100% | 100% |
+| Tilted 35° | 99% | 97% |
+| Plate 25% off centre | 95% | 94% |
+
+(Limits: zoom beyond ×/÷1.21, tilt over 11°, shift over 10% of the frame. `framing_check` in `metrics.json`.)
+The untouched test photos it warns on really are harder for the model: their error is 36 g against 24 g
+for the rest. **On the eight public Singapore photos** (real cameras, not synthetic, and not food it was
+trained on), it passes the one framed like the stand and flags all seven others: too close (2), too
+far (1), tilted (3), off centre (1). A flagged photo isn't saved: the scan page says what's wrong ("The
+camera looks too close…") and offers **Retake photo** or **Save anyway** (saved with a note, so the
+tray log shows it). The head stores the model's embedding of a fixed test pattern and is only used with
+the model that produced it (`python -m ml.framing` retrains it for a new model, about an hour on a CPU).
 
 ### An experiment that didn't work
 Cropping every photo to its own plate (`--crop plate`) should remove camera distance. Instead it almost
@@ -145,7 +244,9 @@ on the test split. Plates and bowls differ in size, so how big the food looks to
 fixed camera is real information. We kept the fixed camera and calibrate it once per site instead.
 
 ## How the model was chosen
-Every choice below was made on the validation split, by a rule fixed before the results it judged.
+Every model choice below was made on the validation split, by a rule fixed before the results it judged.
+(The test split was reported after each round, so round 2's list of experiments was drawn up knowing
+round 1's test numbers; the choice within it was not.)
 
 ### Round 1: per-plate error was the wrong selection metric
 Portion advice rests on dish averages, where a steady over-read doesn't cancel and random scatter
@@ -200,11 +301,14 @@ more than the 0.3 g margin, and re-running the Dec 8 recipe with the same seed g
 3.3 g. So the winner is partly the luckier seed; the DINOv2-base pair as an ensemble (2.7 g) is the less
 selection-biased estimate for that setup.
 
-The reason is that dish-average error is mostly bias, and bias moves between capture sessions: the chosen
-model is +0.4 g on validation plates under 150 g and +6.0 g on test. Per-plate accuracy carries over to
-new plates; bias has to be measured where the model is used. That is the case for the pilot's weekly
-scale check, and why locally weighed plates are worth more than another round of public-data
-experiments.
+The reason is that dish-average error is mostly bias, and a few-gram bias is too small for a validation
+set this size to measure: the chosen model is +0.4 g on validation plates under 150 g (session interval
+−4.0 to +5.4 g) and +6.0 g on test (+1.7 to +11.9 g; +3.6 g without the two mislabelled plates). The
+candidates differ by less than that uncertainty, so the rule was partly choosing on noise. Per-plate
+accuracy carries over to new plates; bias has to be measured where the model is used, on enough plates.
+That is the case for the pilot's cumulative scale check, and why locally weighed plates are worth more
+than another round of public-data experiments. (Next time: choose by per-plate error, which validation
+does rank well, and measure bias on site.)
 
 ### After the rule: a 30-epoch DINOv2-base run (reported only)
 Training longer helped the small model about as much as the bigger backbone did, so a 30-epoch
@@ -236,6 +340,9 @@ python -m ml.finetune     # optional, GPU: fine-tune the backbone end to end
 python -m ml.calibrate    # after a new fine-tuned model: fit its calibration on validation
 python -m ml.compare --split val   # validation comparison + the app's error tables
 python -m ml.experiments  # apply the round-2 selection rule to ml/results/experiments/
+python -m ml.analysis --near-empty   # session intervals, label issues, the app's 80% range, failures
+python -m ml.framing      # train the framing check on the shipped model (~1 h on a CPU)
+python scripts/make_failure_figure.py
 ```
 
 **No GPU?** `notebooks/finetune_gpu.ipynb` runs the fine-tune on a free Kaggle or Colab GPU. It carries its
@@ -244,7 +351,8 @@ Run all, then:
 ```
 python scripts/import_finetune_results.py finetune_results.zip
 ```
-The import installs the fine-tuned model only if it beats the current one on the validation split (the
-test split is only reported, never used to choose).
+The import installs the fine-tuned model only if it beats the frozen-feature head on the validation split
+(the test split is only reported, never used to choose); a DINOv2-base model goes to `models/base/` and
+then needs publishing as a release asset.
 It removes any old calibration; run `python -m ml.calibrate` and `python -m ml.compare --split val` next.
 After changing anything in `ml/`, rebuild the notebook with `python scripts/make_gpu_notebook.py`.

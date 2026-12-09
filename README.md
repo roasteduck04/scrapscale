@@ -5,21 +5,23 @@ which portions to cut, and checks whether the cut worked. Cutting portions stops
 all, which beats composting it afterwards. Built for Arbiter Hacks V1 (Theme track: Rethinking Waste).
 
 <p>
-<img src="docs/scan-result.png" width="31%" alt="Scan result on the phone: 85 g ± 13 g left, 19% of a 450 g serving">
+<img src="docs/scan-result.png" width="31%" alt="Scan result on the phone: 86 g left, likely 68–108 g, 19% of a 450 g serving">
 <img src="docs/dashboard.png" width="67%" alt="Dashboard: waste by dish, one suggested change per dish, and the before/after check with a 95% range">
 </p>
 
 *Left: a scan, run on a Nutrition5k test photo (weighed 100 g; chosen as the test plate closest to 100 g,
-not for accuracy: it read 85 g, and the typical error at this reading is ±13 g). Right: the dashboard on labelled simulated
+not for accuracy: it read 86 g; the 80% range shown is 68–108 g). Right: the dashboard on labelled simulated
 history. The model numbers below are real.*
 
 ## How it works
 1. **Photo in.** A phone at the tray-return point photographs the plate from above.
 2. **Which dish.** Staff pick the dish (one tap). Optionally a vision model (Claude) matches the plate to
    the menu; that path is tested against a mock server only, as it needs an API key.
-3. **How much is left.** Our model predicts the grams of food still on the plate, shown with its typical
-   error. It's a DINOv2 backbone with a regression head, trained on Nutrition5k's weighed plates.
-   Bones and shells are subtracted, so only avoidable waste counts.
+3. **How much is left.** Our model predicts the grams of food still on the plate, with the range the true
+   amount falls in 4 times in 5 (it held for 80.5% of test plates). It's a DINOv2 backbone with a
+   regression head, trained on Nutrition5k's weighed plates. A second small model, trained on the same
+   backbone's features, checks the framing first: a photo taken too close, too far or at an angle gets
+   "retake?" instead of a wrong reading. Bones and shells are subtracted, so only avoidable waste counts.
 4. **What to change.** The dashboard ranks dishes by waste. Where at least 15% of the serving routinely
    comes back, it suggests a serving that still covers 85% of diners (the rest get a free top-up). It
    counts as saved only food that would actually have been binned. Where many diners eat much less, it
@@ -37,19 +39,22 @@ Tested on 502 weighed cafeteria plates the model never saw (Nutrition5k's offici
 |---|---|
 | Always guess the typical plate | 115 g |
 | Count food pixels (classic image processing) | 69 g |
-| **Platewise: DINOv2-base, fine-tuned end to end** | **25 g** |
+| The dataset authors' depth-camera model (Thames et al. 2021, same test dishes) | 29 g |
+| **Platewise: DINOv2-base, fine-tuned end to end, from an ordinary photo** | **25 g** |
 
 - **15 g** on leftover-sized plates (under 150 g).
 - Shown the same plate with more and with less food, it says which has more **98%** of the time.
-- On test it reads leftover-sized plates about **6 g high**. A bias doesn't average out across trays, so the
-  advice allows for the model's known over-read and each canteen weighs ~20 plates a week to measure its
-  own gap (`scripts/check_scale.py`).
+- On test it reads leftover-sized plates about **6 g high** (3.6 g without two plates whose dataset label
+  is plainly wrong). A bias doesn't average out across trays, so each canteen weighs ~20 plates a week and
+  the scale check adds them up: about 100 plates pin a site's bias to ±3 g (`scripts/check_scale.py`).
 - The model was picked from 17 candidates by a rule written before any result, on validation data
-  only. It beats a simpler frozen-feature model per plate (by 7.6 g, 95% interval 5.1–10.1 g) and ties
-  it on dish averages, where bias dominates; validation can't predict bias, so each site measures it
+  only. It beats a simpler frozen-feature model per plate (by 7.6 g, 95% interval 4.5–10.7 g, resampling
+  whole capture sessions) and ties it on dish averages, where bias dominates
   ([how the model was chosen](docs/MODEL.md#how-the-model-was-chosen)).
+- Where it fails, with photos: dense heaped food reads low, food in deep bowls and leafy food read high
+  ([docs/MODEL.md](docs/MODEL.md#where-it-fails)).
 
-Full evaluation, error by plate size, the bias analysis, robustness tests and a failed experiment:
+Full evaluation, error by plate size, the bias analysis, robustness tests, what mattered and what didn't:
 **[docs/MODEL.md](docs/MODEL.md)**.
 
 ## Quick start
@@ -71,18 +76,19 @@ One dish per photo, so a tray with plates from two stalls needs two photos. Soup
 broth, so a pilot should start with dry dishes or weigh soup bowls separately. Accuracy has been
 measured on Nutrition5k (US cafeteria food, full plates). On public photos of Singapore dishes (not
 weighed) it gives full-plate-sized readings when the photo is framed like the stand, and fails when the
-camera is too close or too far ([MODEL.md](docs/MODEL.md#robustness-same-plate-different-photo)); the app
-doesn't reject badly framed photos, so the fixed stand matters. Accuracy on Singapore leftovers is
+camera is too close or too far ([MODEL.md](docs/MODEL.md#robustness-same-plate-different-photo)). The
+framing check flagged all seven badly framed ones and passed the well-framed one, but it can't fix a
+stand that's set up wrong. Deep bowls (noodles, soups) read high. Accuracy on Singapore leftovers is
 unmeasured until a pilot weighs about 20 plates a week on a kitchen scale.
 
 The demo dashboard runs on simulated history, labelled as such on every screen where it appears.
 
 ## Tests
 ```
-python -m pytest -m "not slow"   # API, portion advice, calibration (74 fast tests, seconds; 77 in all)
+python -m pytest -m "not slow"   # API, portion advice, calibration, framing (87 fast tests, about a minute; 90 in all)
 python -m pytest                 # also runs the shipped model on a photo (downloads DINOv2 once)
 ```
-GitHub Actions runs both, builds the web app, and builds and health-checks the Docker image on every push.
+GitHub Actions runs both, lints the Python (ruff), builds the web app, and builds and health-checks the Docker image on every push.
 
 ## Data credit
 This project uses the **Nutrition5k** dataset by Google Research, released under the
@@ -93,9 +99,9 @@ Source: https://github.com/google-research-datasets/Nutrition5k
 > Nutrition5k: Towards Automatic Nutritional Understanding of Generic Food. In Proceedings of the
 > IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR), pp. 8903–8911.
 
-We use the overhead RGB images and per-dish total mass (grams). Apart from the eight example photos in
-`docs/model-examples.png`, the one in `docs/scan-result.png` and the per-dish test predictions in `ml/results/test_predictions.csv`, no
-dataset files are redistributed here.
+We use the overhead RGB images and per-dish total mass (grams). Apart from the example photos in
+`docs/model-examples.png` and `docs/model-failures.png`, the one in `docs/scan-result.png`, one test photo in
+`backend/tests/fixtures/` and the per-dish predictions in `ml/results/`, no dataset files are redistributed here.
 
 ## Repository layout
 - `ml/` – model training and evaluation (food mass estimation from a top-down photo)

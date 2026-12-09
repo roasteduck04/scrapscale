@@ -153,15 +153,24 @@ def simulate(conn, days: int, seed: int = 7, end: datetime | None = None):
     return len(rows)
 
 
+def real_trays(conn) -> int:
+    return conn.execute("SELECT COUNT(*) FROM trays WHERE method != 'simulated'").fetchone()[0]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--simulate", action="store_true", help="add simulated tray history (labelled as such)")
     ap.add_argument("--days", type=int, default=28)
     ap.add_argument("--reset", action="store_true", help="delete ALL trays, portion changes and menu first")
+    ap.add_argument("--force", action="store_true", help="allow --reset to delete real (not simulated) trays")
     args = ap.parse_args()
 
     conn = db.connect(Settings().db_path)
     if args.reset:
+        if not args.force and real_trays(conn):
+            # The demo image resets on every start; a canteen that forgot PLATE_DEMO=0 must not lose its data.
+            raise SystemExit(f"refusing --reset: the database holds {real_trays(conn)} real trays "
+                             "(set PLATE_DEMO=0 for a real canteen, or add --force)")
         conn.executescript("DELETE FROM trays; DELETE FROM portion_changes; DELETE FROM menu_items;")
     seed_menu(conn)
     print(f"menu: {conn.execute('SELECT COUNT(*) FROM menu_items').fetchone()[0]} dishes")

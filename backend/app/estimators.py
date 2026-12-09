@@ -12,12 +12,14 @@ from __future__ import annotations
 import base64
 import functools
 import io
-import random
 import json
 import logging
+import math
+import os
+import random
+import threading
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
 
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field, ValidationError
@@ -45,6 +47,11 @@ class Analysis:
     dish_method: str   # vision_llm | manual
     llm_leftover_g: float | None = None
     notes: str = ""
+    framing: dict | None = None  # ml.framing check of the photo, when the model has one
+
+
+# Concurrent scans queue for the model instead of each running a 1 GB model pass at once.
+MODEL_SLOTS = threading.Semaphore(max(1, int(os.environ.get("PLATE_MODEL_CONCURRENCY", "1"))))
 
 
 class EstimationError(ValueError):
@@ -91,9 +98,18 @@ def model_kind(model_name: str | None) -> str:
 
 
 @functools.lru_cache(maxsize=4)
-def _error_buckets(kind: str) -> list[tuple[float, float, float, float]]:
-    """(low g, high g, mean abs error g, mean bias g) per bucket of the model's *reading*, for the model
-    the app is running, scored the way the app predicts (four-turn average).
+def _tables(kind: str) -> dict:
+    try:
+        tables = json.loads(METRICS.read_text()).get("error_tables", {})
+    except (OSError, ValueError):
+        return {}
+    return tables.get(kind) or tables.get("finetuned" if kind == "finetuned_small" else kind) or {}
+
+
+@functools.lru_cache(maxsize=4)
+def _error_buckets(kind: str) -> list[tuple[float, float, float, float, float | None]]:
+    """(low g, high g, mean abs error g, mean bias g, bias standard error g) per bucket of the model's
+    *reading*, for the model the app is running, scored the way the app predicts (four-turn average).
 
     From validation residuals (error_tables, written by `python -m ml.compare --split val`), so the
     test split never shapes what the app shows or advises. Bucketed by reading because that's all the
@@ -113,7 +129,8 @@ def _error_buckets(kind: str) -> list[tuple[float, float, float, float]]:
     out = []
     for r in rows:
         lo, _, hi = r["grams"].partition("-")
-        out.append((float(lo), float(hi) if hi else float("inf"), float(r["mae_g"]), float(r.get("mean_bias_g", 0.0))))
+        out.append((float(lo), float(hi) if hi else float("inf"), float(r["mae_g"]), float(r.get("mean_bias_g", 0.0)),
+                    r.get("bias_se_g")))
     return out
 
 
@@ -125,15 +142,33 @@ def _bucket(grams: float, model_name: str | None):
 
 
 def typical_error_g(grams: float, model_name: str | None) -> float | None:
-    """The model's mean absolute error on held-out test plates where it read about this many grams."""
+    """The model's mean absolute error on held-out validation plates where it read about this many grams."""
     b = _bucket(grams, model_name)
     return b[2] if b else None
 
 
 def typical_bias_g(grams: float, model_name: str | None) -> float | None:
-    """How far, on average, the model read high (+) or low (-) on test plates with this reading."""
+    """How far, on average, the model read high (+) or low (-) on validation plates with this reading,
+    only when that is clearly more than chance (at least two standard errors); otherwise None. A bias
+    estimated from a few dozen plates is mostly noise, and the test split doesn't confirm such notes."""
     b = _bucket(grams, model_name)
-    return b[3] if b else None
+    if not b:
+        return None
+    se = b[4]
+    if se is None:  # older metrics files: no standard error, keep the old behaviour
+        return b[3]
+    return b[3] if abs(b[3]) >= 2 * se else None
+
+
+def range_g(grams: float, model_name: str | None) -> tuple[float, float] | None:
+    """80% range for a reading: split-conformal on validation residuals in log grams (ml.analysis),
+    one width for readings under 150 g and one above. On test plates it held 80.5% of the time."""
+    fit = _tables(model_kind(model_name)).get("range_80")
+    if not fit:
+        return None
+    q = fit["below_150" if grams < 150 else "from_150"]["q_log"]
+    lg = math.log1p(max(0.0, grams))
+    return max(0.0, math.expm1(lg - q)), math.expm1(lg + q)
 
 
 class MassModel:
@@ -279,6 +314,7 @@ def analyze(
     by_name = {m.name.lower(): m for m in menu}
 
     reading: TrayReading | None = None
+    framing = None
     # Ask the LLM unless the user already gave both the dish and the leftover share. It is *needed*
     # only to identify the dish or when there is no other estimate; otherwise it is just a comparison,
     # and a failure there (rate limit, network, refusal) must not stop the tray being saved.
@@ -313,7 +349,12 @@ def analyze(
             raise EstimationError("leftover share must be between 0 and 1")
         grams, method = manual_fraction * item.portion_g, "manual"
     elif mass_model is not None:
-        grams, method = mass_model.grams(img), "model"
+        with MODEL_SLOTS:  # one model run at a time (each already uses every core): bounded memory
+            if hasattr(mass_model, "read"):
+                grams, framing = mass_model.read(img)
+            else:
+                grams, framing = mass_model.grams(img), None
+        method = "model"
         if reading is not None and reading.inedible_only:
             notes = (notes + " " + INEDIBLE_NOTE).strip()
     elif llm_g is not None:
@@ -329,4 +370,5 @@ def analyze(
         dish_method=dish_method,
         llm_leftover_g=llm_g if method != "vision_llm" else None,
         notes=notes,
+        framing=framing,
     )

@@ -23,6 +23,10 @@ jobs:
         with:
           path: models/base/mass_finetuned.pt
           key: model-${{ hashFiles('scripts/fetch_model.py') }}
+      - name: Lint
+        run: |
+          pip install ruff
+          ruff check backend ml scripts
       - name: Fetch the shipped model
         run: python scripts/fetch_model.py
       # The slow tests run the shipped model on a committed test photo and the small fallback end to end.
@@ -48,8 +52,9 @@ jobs:
       - name: Start it and check health
         run: |
           docker run -d -p 7860:7860 --name platewise platewise
-          for i in $(seq 1 60); do
-            if curl -fsS localhost:7860/api/health > health.json; then
+          for i in $(seq 1 90); do
+            # health answers at once while the model loads in the background ("loading": true)
+            if curl -fsS localhost:7860/api/health > health.json && ! grep -q '"loading":true' health.json; then
               cat health.json
               # the image must run the shipped model, not the fallback
               grep -q 'dinov2-base' health.json && exit 0

@@ -151,7 +151,7 @@ input.inline { width: 84px; padding: 5px 8px; border: 1px solid var(--line); bor
   cursor: pointer; overflow: hidden; position: relative;
 }
 .dropzone:hover { border-color: var(--brand); }
-.dropzone img { width: 100%; height: 100%; object-fit: cover; position: absolute; inset: 0; }
+.dropzone img { width: 100%; height: 100%; object-fit: contain; position: absolute; inset: 0; background: #111; }
 .dropzone .hint { color: var(--ink-2); padding: 24px; }
 .dropzone .hint strong { display: block; color: var(--ink); font-size: 17px; margin: 10px 0 4px; }
 
@@ -219,3 +219,9 @@ input.inline { width: 84px; padding: 5px 8px; border: 1px solid var(--line); bor
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
   clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .dropzone:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+
+.select {
+  font: inherit; font-size: 14px; color: var(--ink); background: var(--surface-2); border: 1px solid var(--line);
+  border-radius: 999px; padding: 6px 12px; margin-right: 8px;
+}
+.select:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }

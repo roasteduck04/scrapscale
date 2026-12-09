@@ -72,7 +72,17 @@ def main():
     shutil.move(str(candidate_dir / "mass_finetuned.pt"), model_out)
 
     if better:
-        ship_half_precision(model_out, REPO / "models" / "mass_finetuned.pt")
+        import torch
+
+        small = "dinov2-small" in torch.load(model_out, map_location="cpu", weights_only=True)["backbone"]
+        # A small model is committed in models/ (the fallback); a larger one is over GitHub's 100 MB file
+        # limit, so it goes to models/base/ (gitignored) and must be published as a release asset with
+        # its SHA-256 in scripts/fetch_model.py. Never overwrite the committed fallback with it.
+        dest = REPO / "models" / ("mass_finetuned.pt" if small else "base/mass_finetuned.pt")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        ship_half_precision(model_out, dest)
+        if not small:
+            print(f"Wrote {dest.relative_to(REPO)}: upload it as a release asset and update scripts/fetch_model.py.")
         # a calibration belongs to the model it was fitted on: drop the old one
         for d in (REPO / "data" / "models", REPO / "models"):
             (d / "mass_finetuned.calibration.json").unlink(missing_ok=True)

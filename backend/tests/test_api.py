@@ -64,7 +64,7 @@ def test_health_reports_estimators(make_client):
     assert make_client().get("/api/health").json() == {"ok": True, "vision_llm": False, "mass_model": None,
                                                            "mass_model_file": None, "mass_model_sha256": None,
                                                            "admin_token_required": False, "empty_plate_g": None,
-                                                           "grams_factor": 1.0}
+                                                           "grams_factor": 1.0, "framing_check": False}
     assert make_client(FakeVision(), FakeMass()).get("/api/health").json()["mass_model"] == "fake"
 
 
@@ -273,9 +273,22 @@ def test_model_estimates_carry_a_typical_error(make_client):
     c = make_client(mass=FakeMass(60.0))
     tray = post_tray(c, menu_item_id=chicken_rice_id(c)).json()
     assert tray["method"] == "model" and tray["uncertainty_g"] > 0
-    assert tray["typical_bias_g"] is not None
+    lo, hi = tray["waste_range_g"]  # the 80% range fitted on validation (ml.analysis)
+    assert lo < tray["waste_g"] < hi
     manual = post_tray(c, menu_item_id=chicken_rice_id(c), leftover_fraction=0).json()
-    assert manual["uncertainty_g"] is None and manual["waste_g"] == 0
+    assert manual["uncertainty_g"] is None and manual["waste_range_g"] is None and manual["waste_g"] == 0
+
+
+def test_bias_notes_only_when_clearly_more_than_chance():
+    from backend.app import estimators
+
+    # validation bias by reading: only buckets whose bias is at least two standard errors show a note
+    for lo, hi, _, bias, se in estimators._error_buckets("finetuned"):
+        g = (lo + min(hi, lo + 100)) / 2
+        note = estimators.typical_bias_g(g, "facebook/dinov2-base fine-tuned")
+        assert (note is not None) == (abs(bias) >= 2 * se)
+    lo, hi = estimators.range_g(50, "facebook/dinov2-base fine-tuned")
+    assert 35 < lo < 50 < hi < 70
 
 
 class BrokenVision:
@@ -557,3 +570,118 @@ def test_vision_comparison_is_sampled_when_not_needed(make_client):
     assert vision.calls == 0
     post_tray(c)  # no dish picked: the vision model is needed to identify it
     assert vision.calls == 1
+
+
+# ---------------------------------------------------------------- review round (Dec 9)
+
+class FramedMass(FakeMass):
+    """A model whose framing check flags every photo as taken too close."""
+
+    framing = object()
+
+    def read(self, img):
+        return self.g, {"ok": False, "problem": "too_close", "zoom": 1.6, "tilt_deg": 3.0, "shift": 0.05,
+                        "advice": "The camera looks too close."}
+
+
+def test_badly_framed_photo_is_not_saved_unless_staff_insist(make_client):
+    c = make_client(mass=FramedMass(80.0))
+    dish = chicken_rice_id(c)
+    r = post_tray(c, menu_item_id=dish)
+    assert r.status_code == 409
+    body = r.json()["detail"]
+    assert body["framing"]["problem"] == "too_close" and body["reading_g"] == 80.0
+    assert c.get("/api/trays").json() == []  # nothing saved
+    r = post_tray(c, menu_item_id=dish, ignore_framing="true")
+    assert r.status_code == 201 and "framing warning (too close)" in r.json()["notes"]
+    assert c.get("/api/health").json()["framing_check"] is True
+
+
+def test_staff_can_undo_a_scan_only_just_after_it(make_client):
+    c = make_client(mass=FakeMass(), scan_token="k", admin_token="a")
+    t = c.post(
+        "/api/trays", files={"photo": ("t.jpg", jpeg(), "image/jpeg")},
+        data={"menu_item_id": str(chicken_rice_id(c))}, headers={"X-Scan-Token": "k"}).json()
+    assert c.delete(f"/api/trays/{t['id']}/recent").status_code == 401
+    assert c.delete(f"/api/trays/{t['id']}/recent", headers={"X-Scan-Token": "k"}).status_code == 204
+    assert c.delete(f"/api/trays/{t['id']}/recent", headers={"X-Scan-Token": "k"}).status_code == 404
+    t = c.post("/api/trays", files={"photo": ("t.jpg", jpeg(), "image/jpeg")},
+               data={"menu_item_id": str(chicken_rice_id(c))}, headers={"X-Scan-Token": "k"}).json()
+    c.app.state.conn.execute("UPDATE trays SET created_at = '2020-01-01T12:00:00' WHERE id = ?", (t["id"],))
+    c.app.state.conn.commit()
+    assert c.delete(f"/api/trays/{t['id']}/recent", headers={"X-Scan-Token": "k"}).status_code == 409
+
+
+def test_menu_names_are_trimmed_and_unique_ignoring_case(make_client):
+    c = make_client()
+    assert c.post("/api/menu", json={"name": "   ", "portion_g": 300}).status_code == 422
+    assert c.post("/api/menu", json={"name": "chicken RICE", "portion_g": 300}).status_code == 409
+    r = c.post("/api/menu", json={"name": "  Fish soup bee hoon  ", "stall": " Soup ", "portion_g": 350})
+    assert r.status_code == 201 and r.json()["name"] == "Fish soup bee hoon" and r.json()["stall"] == "Soup"
+
+
+def test_nan_and_infinity_are_refused_cleanly(make_client):
+    c = make_client()
+    r = c.post("/api/menu", content=b'{"name": "X", "portion_g": NaN}', headers={"Content-Type": "application/json"})
+    assert r.status_code == 422
+    r = c.patch(f"/api/menu/{chicken_rice_id(c)}", content=b'{"portion_g": Infinity}',
+                headers={"Content-Type": "application/json"})
+    assert r.status_code == 422
+
+
+def test_archived_dish_gets_no_advice_and_can_be_restored(make_client):
+    c = make_client()
+    conn = c.app.state.conn
+    seed.simulate(conn, 28)
+    dish = chicken_rice_id(c)
+    assert c.delete(f"/api/menu/{dish}").status_code == 204
+    s = c.get("/api/stats").json()
+    assert dish in {d["menu_item_id"] for d in s["by_dish"]}  # history stays
+    assert dish not in {a["menu_item_id"] for a in s["suggestions"]}
+    assert c.patch(f"/api/menu/{dish}", json={"portion_g": 300}).status_code == 409
+    r = c.post("/api/menu", json={"name": "Chicken rice", "portion_g": 360})
+    assert r.status_code == 201 and r.json()["id"] == dish and r.json()["portion_g"] == 360
+
+
+def test_cuts_too_small_to_act_on_are_held_back():
+    eaten = [300.0] * 20 + [430.0] * 20  # 85th percentile 430 g: a 20 g cut on a 450 g serving (< 5%)
+    d = {"menu_item_id": 1, "name": "Economy rice", "portion_g": 450.0, "trays": 40, "current_trays": 40,
+         "_eaten": eaten, "_waste": [450.0 - e for e in eaten], "_reading": [], "_tagged": {}}
+    held: list = []
+    out = stats.suggestions([d], 28, None, held)
+    assert not [a for a in out if a["kind"] == "cut"]
+    assert held and held[0]["reason"] == "small" and held[0]["cut_g"] == 20
+
+
+def test_yearly_figure_waits_for_a_week_of_data(make_client):
+    c = make_client(mass=FakeMass())
+    post_tray(c, menu_item_id=chicken_rice_id(c))
+    assert c.get("/api/stats").json()["totals"]["per_year_kg"] is None
+
+
+def test_stall_filter_and_csv_export(make_client):
+    c = make_client(mass=FakeMass(), admin_token="a")
+    seed.simulate(c.app.state.conn, 14)
+    h = {"X-Admin-Token": "a"}
+    stalls_ = c.get("/api/stalls").json()
+    assert stalls_
+    s = c.get("/api/stats", params={"stall": stalls_[0]}).json()
+    assert s["by_dish"] and {d["stall"] for d in s["by_dish"]} == {stalls_[0]}
+    assert sum(s["methods"].values()) == s["totals"]["trays"]  # the demo banner counts this stall only
+    c.post("/api/trays", files={"photo": ("t.jpg", jpeg(), "image/jpeg")},
+           data={"menu_item_id": str(chicken_rice_id(c))}, headers=h)
+    assert c.get("/api/export/trays.csv").status_code == 401
+    r = c.get("/api/export/trays.csv", headers=h)
+    lines = r.text.strip().splitlines()
+    assert r.headers["content-type"].startswith("text/csv") and lines[0].startswith("id,created_at,dish")
+    assert len(lines) == 2  # one real tray; simulated ones only on request
+    assert len(c.get("/api/export/trays.csv", headers=h, params={"include_simulated": True}).text.splitlines()) > 2
+
+
+def test_reset_refuses_to_delete_real_trays(make_client, tmp_path, monkeypatch):
+    c = make_client(mass=FakeMass())
+    post_tray(c, menu_item_id=chicken_rice_id(c))
+    monkeypatch.setenv("PLATE_DB", str(tmp_path / "t.db"))
+    monkeypatch.setattr("sys.argv", ["seed", "--simulate", "--reset"])
+    with pytest.raises(SystemExit, match="refusing --reset"):
+        seed.main()

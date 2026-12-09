@@ -12,6 +12,11 @@ import numpy as np
 # A dish gets a portion suggestion when, over the window, at least this many trays were seen and
 # on average at least this share of the serving came back as avoidable waste.
 MIN_TRAYS = 30   # about what a week of sampling in quiet moments gives per dish
+# A cut smaller than this isn't worth retraining staff for (and is inside ladling noise).
+MIN_CUT_G = 20
+MIN_CUT_SHARE = 0.05
+# Below this many days of data a yearly figure would be a guess from a single day or two.
+MIN_DAYS_FOR_YEARLY = 7
 MIN_WASTE_SHARE = 0.15
 # Suggested serving: enough for this share of diners (a percentile of the amount actually eaten),
 # rounded up to 10 g. The rest can ask for a free top-up, so nobody goes hungry.
@@ -37,15 +42,22 @@ def _avoidable(leftover_g: float, inedible_g: float) -> float:
 REAL_ONLY = "t.method != 'simulated'"
 
 
-def _rows(conn: sqlite3.Connection, since: str, until: str, real_only: bool = False):
+def _rows(conn: sqlite3.Connection, since: str, until: str, real_only: bool = False, stall: str | None = None):
     return conn.execute(
-        f"""SELECT t.*, m.name, m.stall, COALESCE(t.inedible_g, m.inedible_g) AS bones_g,
+        f"""SELECT t.*, m.name, m.stall, m.archived, COALESCE(t.inedible_g, m.inedible_g) AS bones_g,
                   m.inedible_g AS menu_inedible_g, m.portion_g AS current_portion_g
            FROM trays t JOIN menu_items m ON m.id = t.menu_item_id
            WHERE t.created_at >= ? AND t.created_at < ? {"AND " + REAL_ONLY if real_only else ""}
+                 {"AND m.stall = ?" if stall else ""}
            ORDER BY t.created_at""",
-        (since, until),
+        (since, until, *([stall] if stall else [])),
     ).fetchall()
+
+
+def stalls(conn: sqlite3.Connection) -> list[str]:
+    """Stalls on the current menu, for the dashboard's filter."""
+    return [r[0] for r in conn.execute(
+        "SELECT DISTINCT stall FROM menu_items WHERE archived = 0 AND stall != '' ORDER BY stall")]
 
 
 def window(conn: sqlite3.Connection, days: int, now: datetime | None = None) -> tuple[str, str]:
@@ -58,11 +70,11 @@ def window(conn: sqlite3.Connection, days: int, now: datetime | None = None) -> 
 
 def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = None,
             bias_at: Callable[[float], float | None] | None = None, real_only: bool = False,
-            cost_per_kg: float | None = None) -> dict:
+            cost_per_kg: float | None = None, stall: str | None = None) -> dict:
     """bias_at(grams): how far the model tends to read high (+) at that reading, from held-out test
     plates. Advice is then checked against that over-read (see suggestions). None: no such check."""
     since, until = window(conn, days, now)
-    rows = _rows(conn, since, until, real_only)
+    rows = _rows(conn, since, until, real_only, stall)
     # Rates (per week, per year) use the days the window actually covers: in the first week of a pilot a
     # 28-day view would otherwise divide one week of trays by four weeks.
     covered = days
@@ -82,12 +94,13 @@ def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = Non
         d = dishes.setdefault(r["menu_item_id"], {
             "menu_item_id": r["menu_item_id"], "name": r["name"], "stall": r["stall"],
             "portion_g": r["current_portion_g"], "inedible_g": r["menu_inedible_g"],
+            "archived": bool(r["archived"]),
             "trays": 0, "waste_g": 0.0, "served_g": 0.0,
             # trays served at today's portion: the only fair basis for a new suggestion
             "current_trays": 0, "current_waste_g": 0.0, "_eaten": [], "_waste": [], "_reading": [], "_tagged": {},
             "mostly_left": {},
         })
-        kind = r["mostly_left"] if "mostly_left" in r.keys() else None
+        kind = r["mostly_left"]
         if kind:
             d["mostly_left"][kind] = d["mostly_left"].get(kind, 0) + 1
             if r["portion_g"] == r["current_portion_g"]:
@@ -100,7 +113,8 @@ def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = Non
             d["current_waste_g"] += w
             d["_eaten"].append(max(0.0, r["portion_g"] - w))
             d["_waste"].append(w)
-            d["_reading"].append(r["leftover_g"])
+            if r["method"] in ("model", "simulated"):  # the bias allowance is about model readings
+                d["_reading"].append(r["leftover_g"])
         day = daily.setdefault(r["created_at"][:10], {"date": r["created_at"][:10], "trays": 0, "waste_g": 0.0, "served_g": 0.0})
         day["trays"] += 1
         day["waste_g"] += w
@@ -138,9 +152,11 @@ def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = Non
     for d in by_dish:
         del d["_eaten"], d["_waste"], d["_reading"], d["_tagged"]
 
+    # all methods (simulated too, for the dashboard's demo-data banner), for the stall in view
     methods = dict(conn.execute(
-        "SELECT method, COUNT(*) FROM trays WHERE created_at >= ? AND created_at < ? GROUP BY method",
-        (since, until)).fetchall())
+        f"""SELECT t.method, COUNT(*) FROM trays t JOIN menu_items m ON m.id = t.menu_item_id
+            WHERE t.created_at >= ? AND t.created_at < ? {"AND m.stall = ?" if stall else ""} GROUP BY t.method""",
+        (since, until, *([stall] if stall else []))).fetchall())
 
     return {
         "window": {"days": days, "since": since, "until": until, "days_with_data": covered},
@@ -150,8 +166,8 @@ def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = Non
             "waste_share": waste_g / served_g if served_g else 0.0,
             "avg_waste_g": waste_g / total if total else 0.0,
             # the waste on scanned trays in this window, scaled to a year (a floor when only a sample
-            # of trays is scanned)
-            "per_year_kg": waste_g / 1000 / covered * 365,
+            # of trays is scanned); None until there is a week of data to scale from
+            "per_year_kg": waste_g / 1000 / covered * 365 if covered >= MIN_DAYS_FOR_YEARLY else None,
             "suggested_saving_kg_per_year": sum(per_dish_saving.values()) * 52,
             "co2e_per_kg": CO2E_PER_KG,
             # money: only when the site set its ingredient cost (PLATE_FOOD_COST_PER_KG)
@@ -162,8 +178,11 @@ def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = Non
         "suggestions": advice,
         # cuts the data points to but that are smaller than the model's typical error at these readings
         "held_back": held_back,
-        "portion_changes": portion_change_impact(conn, now=now, real_only=real_only),
+        "portion_changes": [c for c in portion_change_impact(conn, now=now, real_only=real_only)
+                            if not stall or c["stall"] == stall],
         "real_only": real_only,
+        "stall": stall,
+        "min_trays": MIN_TRAYS,
         "methods": methods,
     }
 
@@ -221,6 +240,8 @@ def suggestions(by_dish: list[dict], days: int, bias_at: Callable[[float], float
     held_back, so the dashboard can say "weigh some plates first"."""
     out = []
     for d in by_dish:
+        if d.get("archived"):  # off the menu: its history stays on the dashboard, but no advice
+            continue
         # Judge only trays served at the current portion; older ones reflect a serving that no longer exists.
         eaten, waste = d["_eaten"], d["_waste"]
         n = len(eaten)
@@ -244,7 +265,8 @@ def suggestions(by_dish: list[dict], days: int, bias_at: Callable[[float], float
         raw_portion = max(10.0, math.ceil(_percentile(eaten, COVER_SHARE) / 10) * 10)
         target = _upper_percentile(eaten_adj, COVER_SHARE) if bias_at is not None else _percentile(eaten, COVER_SHARE)
         new_portion = max(10.0, math.ceil(target / 10) * 10)
-        if new_portion < d["portion_g"]:
+        min_cut = max(MIN_CUT_G, MIN_CUT_SHARE * d["portion_g"])
+        if d["portion_g"] - new_portion >= min_cut:
             cut = d["portion_g"] - new_portion
             # Only food that would have been thrown away counts as saved: a diner who leaves 20 g
             # saves 20 g, not the whole cut. Diners who eat more than the new serving get a top-up.
@@ -252,9 +274,15 @@ def suggestions(by_dish: list[dict], days: int, bias_at: Callable[[float], float
             out.append({**common, "kind": "cut", "suggested_portion_g": new_portion,
                         "share_wanting_more": sum(e > new_portion for e in eaten_adj) / n,
                         "projected_saving_kg_per_week": saved * per_week / 1000})
-        elif raw_portion < d["portion_g"] and held_back is not None:
-            held_back.append({"menu_item_id": d["menu_item_id"], "name": d["name"],
-                              "cut_g": d["portion_g"] - raw_portion, "bias_allowance_g": shift})
+        elif held_back is not None and min(new_portion, raw_portion) < d["portion_g"]:
+            # "small": a cut too small to act on; "bias": the model's known over-read could explain it
+            if new_portion < d["portion_g"]:
+                reason, cut_g = "small", d["portion_g"] - new_portion
+            else:
+                cut_g = d["portion_g"] - raw_portion
+                reason = "bias" if cut_g >= min_cut else "small"
+            held_back.append({"menu_item_id": d["menu_item_id"], "name": d["name"], "reason": reason,
+                              "cut_g": cut_g, "bias_allowance_g": shift})
 
         # 2. a small serving offered alongside the standard one
         small = max(10.0, math.floor(d["portion_g"] * SMALL_SERVING / 10) * 10)
@@ -284,7 +312,7 @@ def portion_change_impact(conn: sqlite3.Connection, days: int = 14, now: datetim
     """
     out = []
     changes = conn.execute(
-        """SELECT p.*, m.name FROM portion_changes p
+        """SELECT p.*, m.name, m.stall FROM portion_changes p
            JOIN menu_items m ON m.id = p.menu_item_id ORDER BY p.changed_at""").fetchall()
     all_changes = [(i, datetime.fromisoformat(c["changed_at"])) for c in changes
                    for i in (c["menu_item_id"], c["new_item_id"]) if i is not None]
@@ -313,6 +341,8 @@ def portion_change_impact(conn: sqlite3.Connection, days: int = 14, now: datetim
         else:
             b_vals, a_vals = avg(dish, ids, lo, at), avg(dish, ids, at, hi)
         before, after, n_before, n_after = mean(b_vals), mean(a_vals), len(b_vals), len(a_vals)
+        if real_only and n_before == 0:
+            continue  # e.g. the demo's simulated change: no real trays before it, so no check can ever come
         # comparison group: dishes with no portion change inside the same four weeks
         changed = sorted({i for i, when in all_changes if lo <= when < hi})
         marks = ",".join("?" * len(changed))
@@ -324,7 +354,7 @@ def portion_change_impact(conn: sqlite3.Connection, days: int = 14, now: datetim
             net = (after - before) / before - (ctrl_after - ctrl_before) / ctrl_before
             interval = _net_interval(b_vals, a_vals, cb_vals, ca_vals)
         out.append({
-            "menu_item_id": c["menu_item_id"], "name": c["name"], "changed_at": c["changed_at"],
+            "menu_item_id": c["menu_item_id"], "name": c["name"], "stall": c["stall"], "changed_at": c["changed_at"],
             "old_g": c["old_g"], "new_g": c["new_g"], "kind": c["kind"],
             "before_avg_waste_g": before, "after_avg_waste_g": after,
             "trays_before": n_before, "trays_after": n_after,

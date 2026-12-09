@@ -57,7 +57,7 @@ def test_estimator_applies_the_site_factor():
     est = MassEstimator.__new__(MassEstimator)  # no model files: stub the network
     est.crop, est.camera_zoom, est.rotations, est.grams_factor = "none", 1.0, (0, 90, 180, 270), 1.0
     est.calibration = (1.0, 0.0)
-    est._predict_log = lambda ims: np.full(len(ims), np.log1p(100.0))
+    est._predict = lambda ims: (np.full(len(ims), np.log1p(100.0)), None)
     im = Image.new("RGB", (64, 48))
     assert abs(est.grams(im) - 100.0) < 1e-6
     est.grams_factor = 0.8
@@ -84,7 +84,7 @@ def test_estimator_applies_a_saved_calibration():
 
     est = MassEstimator.__new__(MassEstimator)
     est.crop, est.camera_zoom, est.rotations, est.grams_factor = "none", 1.0, (0,), 1.0
-    est._predict_log = lambda ims: np.full(len(ims), np.log1p(100.0))
+    est._predict = lambda ims: (np.full(len(ims), np.log1p(100.0)), None)
     est.calibration = (1.0, 0.0)
     assert abs(est.grams(Image.new("RGB", (32, 32))) - 100.0) < 1e-6
     est.calibration = (1.0, float(np.log(0.9)))  # roughly 10% lower
@@ -108,3 +108,45 @@ def test_scale_check_leave_one_out_is_not_in_sample():
     in_sample = np.abs(p * mod.fit_factor(w, p) - w).mean()
     assert np.abs(q - w).mean() >= in_sample  # held-out error is never flattered
     assert abs((q - w).mean()) < abs((p - w).mean())  # but the correction still removes most of the bias
+
+
+def test_reframe_keeps_the_photo_size_and_changes_what_it_shows():
+    from PIL import Image
+
+    from ml.framing import PROBES, reframe
+
+    rng = np.random.default_rng(0)
+    im = Image.fromarray(rng.integers(0, 255, (48, 64, 3), dtype=np.uint8))
+    for name, settings in PROBES.items():
+        out = reframe(im, **settings)
+        assert out.size == im.size
+        same = np.array_equal(np.asarray(out), np.asarray(im))
+        assert same == (name == "untouched")
+
+
+def test_framing_limits_respect_the_false_warning_budget():
+    from ml.framing import choose_limits, warns
+
+    rng = np.random.default_rng(1)
+    names = np.array(["untouched"] * 200 + ["closer_1.5x"] * 200)
+    pred = np.zeros((400, 3))
+    pred[:200] = rng.normal(0, [0.05, 4, 0.03], (200, 3))       # well framed: small predicted changes
+    pred[200:, 0] = np.log(1.5) + rng.normal(0, 0.05, 200)      # too close
+    lim = choose_limits(pred, names, budget=0.05)
+    w = warns(pred, **lim)
+    assert w[:200].mean() <= 0.05 and w[200:].mean() > 0.9
+
+
+def test_framing_head_is_only_used_with_the_model_it_was_trained_on(tmp_path):
+    from ml.framing import FramingHead, test_pattern
+
+    ref = np.ones(8, dtype=np.float32)
+    np.savez(tmp_path / "framing_head.npz", mean=np.zeros(8), scale=np.ones(8), weights=np.zeros((8, 3)),
+             bias=np.zeros(3), pattern_embedding=ref, max_log_zoom=np.array(0.2), max_tilt=np.array(20.0),
+             max_shift=np.array(0.2))
+    assert test_pattern().size == (224, 224)
+    assert FramingHead.load(tmp_path / "framing_head.npz", lambda im: ref * 2) is not None   # same direction
+    assert FramingHead.load(tmp_path / "framing_head.npz", lambda im: -ref) is None          # another model
+    assert FramingHead.load(tmp_path / "missing.npz", lambda im: ref) is None
+    head = FramingHead(tmp_path / "framing_head.npz")
+    assert head.check(np.zeros(8)).ok
