@@ -2689,12 +2689,8 @@
           "dish_id": "dish_1566501575",
           "labelled_g": "54",
           "labelled_as": "brownies only",
-          "what_the_photo_shows": "a large steel bowl of rice salad (rice",
-          "found_by": " carrot",
-          "null": [
-            " tomato) with brownie pieces; earlier photos of the same bowl in this session are labelled 330-371 g",
-            "largest test errors (read 354 g)"
-          ]
+          "what_the_photo_shows": "a large steel bowl of rice salad (rice, carrot, tomato) with brownie pieces; earlier photos of the same bowl in this session are labelled 330-371 g",
+          "found_by": "largest test errors (read 354 g)"
         },
         {
           "dish_id": "dish_1566501594",

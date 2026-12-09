@@ -85,7 +85,7 @@ The demo dashboard runs on simulated history, labelled as such on every screen w
 
 ## Tests
 ```
-python -m pytest -m "not slow"   # API, portion advice, calibration, framing (87 fast tests, about a minute; 90 in all)
+python -m pytest -m "not slow"   # API, portion advice, calibration, framing (89 fast tests, about a minute; 92 in all)
 python -m pytest                 # also runs the shipped model on a photo (downloads DINOv2 once)
 ```
 GitHub Actions runs both, lints the Python (ruff), builds the web app, and builds and health-checks the Docker image on every push.

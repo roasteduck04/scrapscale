@@ -50,7 +50,7 @@ and the dashboard labels them as demo data.
 | `PLATE_EMPTY_G` | unset | What the model reads for this site's empty plate (also from the calibration); readings near it offer "record as clean". |
 | `PLATE_GRAMS_FACTOR` | 1.0 | Site scale correction, from `scripts/check_scale.py`. |
 | `PLATE_FOOD_COST_PER_KG` | unset | Average ingredient cost per kg of cooked food; savings are then also shown in dollars. |
-| `PLATE_DEMO` | 1 (Docker only) | `1`: on every start, reset to the menu plus simulated history, photos off. `0`: a real canteen, data kept. The reset refuses to run if the database holds real trays, so a canteen that forgets `0` gets a container that won't start, not an empty database. |
+| `PLATE_DEMO` | 1 (Docker only) | `1`: on every start, reset to the menu plus simulated history (visitors' scans too), photos off, in a separate `data/demo.db`. `0`: a real canteen, data kept in `data/app.db`. A forgotten `0` shows the demo but never resets the real database; outside Docker, `seed --reset` refuses while real trays exist unless given `--force`. |
 | `PLATE_MODEL_CONCURRENCY` | 1 | Scans the model reads at the same time; the rest wait their turn. |
 | `TZ` | Asia/Singapore in Docker | Timestamps are local time; set it when running without Docker on a server in another zone. |
 | `ANTHROPIC_API_KEY` | unset | Turns on the vision model (dish detection and a comparison estimate). Or `ant auth login` with `PLATE_VISION_LLM=on`. |

@@ -100,7 +100,7 @@ Leftovers are smaller than full meals, so error by plate size matters more than 
   `python -m ml.scale_check`, acts in only 6% of weeks: too few plates to see a few-gram bias.)
 - **What the app shows: an 80% range.** Each estimate carries the range the true amount falls in 4 times
   in 5 ("86 g, likely 68–108 g"). It is a split-conformal interval: the 80th percentile of the
-  validation errors in log grams, one width for readings under 150 g (×/÷1.26) and one above (×/÷1.20).
+  validation errors in log grams, one width for readings under 150 g (×/÷1.26) and one above (×/÷1.19).
   On test it held for **80.5%** of plates (78% of plates under 150 g). The app first showed "± the
   typical error", which held for only 62%, and a note where validation said the model read 5 g or more
   high or low at that reading; test didn't confirm those notes, so the app no longer shows them. Each model
@@ -109,7 +109,7 @@ Leftovers are smaller than full meals, so error by plate size matters more than 
   diners ate, a margin for this error.
 - **Regression to the mean:** the model over-estimates very light plates and under-estimates very full
   ones. Nutrition5k has one empty plate ("plate only", 1 g, left out of training): the model reads it as
-  19 g. Plates of 2–9 g of food read 11–88 g (a 9 g plate of salad leaves reads 88 g). Two guards: a
+  19 g. Plates of 5–9 g of food read 11–88 g (a 9 g plate of salad leaves reads 88 g). Two guards: a
   **Clean plate** button (pick the dish, one tap, no photo needed) records exactly zero, and the one-time
   calibration records what the model reads for the site's empty plate. Readings close to it get a
   "looks clean, record zero?" prompt.

@@ -99,7 +99,7 @@ export type PortionChange = {
   net_change_interval?: [number, number] | null;
 };
 
-export type HeldBack = { menu_item_id: number; name: string; cut_g: number; bias_allowance_g: number; reason?: "small" | "bias" };
+export type HeldBack = { menu_item_id: number; name: string; cut_g: number; bias_allowance_g: number; reason?: "small" | "bias" | "margin" };
 
 export type Stats = {
   window: { days: number; since: string; until: string; days_with_data?: number };

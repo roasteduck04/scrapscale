@@ -30,9 +30,10 @@ COPY --from=web /web/dist frontend/dist
 RUN chmod -R a+rwX /app
 EXPOSE 7860
 # On start, PLATE_DEMO=1 (the default, for a public demo): a fresh copy of the Singapore menu and labelled
-# simulated history ending today, so one visitor's edits don't stay for the next; tray photos are not
-# stored. A real canteen sets PLATE_DEMO=0: the menu is added once, data is kept (mount /app/data).
+# simulated history ending today, so one visitor's edits and scans don't stay for the next; tray photos are
+# not stored. The demo uses its own database file (data/demo.db), so even a canteen that forgets
+# PLATE_DEMO=0 on a mounted volume never has its real data (data/app.db) reset. A real canteen sets PLATE_DEMO=0: the menu is added once, data is kept (mount /app/data).
 ENV PLATE_DEMO=1
 # The model loads in the background after start (~15 s); /api/health answers at once meanwhile.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s   CMD python -c "import os, urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\", \"7860\")}/api/health', timeout=4)"
-CMD ["sh", "-c", "if [ \"$PLATE_DEMO\" = 1 ]; then export PLATE_PHOTO_DAYS=0; python -m backend.app.seed --simulate --reset; else python -m backend.app.seed; fi && uvicorn backend.app.main:app --host 0.0.0.0 --port ${PORT}"]
+CMD ["sh", "-c", "if [ \"$PLATE_DEMO\" = 1 ]; then export PLATE_PHOTO_DAYS=0 PLATE_DB=/app/data/demo.db; python -m backend.app.seed --simulate --reset --force; else python -m backend.app.seed; fi && uvicorn backend.app.main:app --host 0.0.0.0 --port ${PORT}"]

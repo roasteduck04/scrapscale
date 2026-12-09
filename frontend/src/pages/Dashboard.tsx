@@ -385,13 +385,16 @@ function Suggestions({ items, held, onApplied, totals, dishes, minTrays }: {
               {i > 0 && "; "}
               {h.reason === "small" ? (
                 <>{h.name} (only a {fmt.g(h.cut_g)} g cut: too small to be worth changing the serving)</>
+              ) : h.reason === "margin" ? (
+                <>{h.name} (the readings point to a {fmt.g(h.cut_g)} g cut, but with this many trays it could
+                  still be chance; it will show once more trays confirm it)</>
               ) : (
                 <>{h.name} (the readings point to a {fmt.g(h.cut_g)} g cut, but the model tends to read about{" "}
                   {fmt.g(h.bias_allowance_g)} g high here, which could explain it)</>
               )}
             </span>
           ))}
-          .{held.some((h) => h.reason !== "small") && " Weigh a few of these plates to confirm first."}
+          .{held.some((h) => h.reason === "bias") && " Weigh a few of these plates to confirm first."}
         </p>
       )}
     </div>

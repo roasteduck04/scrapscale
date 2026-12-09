@@ -1,6 +1,7 @@
 import io
 from datetime import datetime
 
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
@@ -208,7 +209,7 @@ def dish_with(waste: list[float], portion=400.0, trays=None, tags=None, tagged=N
     n = len(waste)
     return {"menu_item_id": 1, "name": "X", "portion_g": portion, "trays": trays or n, "current_trays": n,
             "_waste": list(waste), "_eaten": [portion - w for w in waste], "mostly_left": tags or {},
-            "_tagged": tagged or {}}
+            "_tagged": tagged or {}, "_reading": list(waste)}  # read by the model (no bones here)
 
 
 def cuts(items):
@@ -685,3 +686,35 @@ def test_reset_refuses_to_delete_real_trays(make_client, tmp_path, monkeypatch):
     monkeypatch.setattr("sys.argv", ["seed", "--simulate", "--reset"])
     with pytest.raises(SystemExit, match="refusing --reset"):
         seed.main()
+
+
+def test_held_back_reasons_and_hand_entries_get_no_model_bias():
+    rng = np.random.default_rng(0)
+    eaten = list(np.clip(rng.normal(300, 100, 30), 50, 450))
+    d = {"menu_item_id": 1, "name": "Laksa", "portion_g": 450.0, "trays": 30, "current_trays": 30,
+         "_eaten": eaten, "_waste": [450.0 - e for e in eaten], "_reading": [], "_tagged": {}}
+    calls = []
+    held: list = []
+    stats.suggestions([d], 28, lambda g: calls.append(g) or 30.0, held)
+    assert calls == []  # no model readings (hand entries only): no model bias allowance
+    for h in held:
+        assert h["reason"] in ("small", "margin") and h["bias_allowance_g"] == 0.0
+
+
+def test_restoring_dishes_and_long_names(make_client):
+    c = make_client(mass=FakeMass())
+    dish = chicken_rice_id(c)
+    post_tray(c, menu_item_id=dish)
+    assert c.delete(f"/api/menu/{dish}").status_code == 204
+    r = c.post("/api/menu", json={"name": "chicken rice", "portion_g": 330})  # back, at a new serving
+    assert r.status_code == 201 and r.json()["id"] == dish
+    assert c.app.state.conn.execute("SELECT COUNT(*) FROM portion_changes WHERE menu_item_id = ?", (dish,)).fetchone()[0] == 1
+    long = "x" * 70
+    assert c.post("/api/menu", json={"name": "x" * 73, "portion_g": 300}).status_code == 422
+    base = c.post("/api/menu", json={"name": long, "portion_g": 300}).json()
+    small = c.post("/api/menu", json={"name": long + " (small)", "portion_g": 200, "small_of": base["id"]})
+    assert small.status_code == 201
+    # a small serving taken off the menu comes back through the same button
+    assert c.delete(f"/api/menu/{small.json()['id']}").status_code == 204
+    again = c.post("/api/menu", json={"name": long + " (small)", "portion_g": 180, "small_of": base["id"]})
+    assert again.status_code == 201 and again.json()["id"] == small.json()["id"]

@@ -49,13 +49,14 @@ CLEAN_WINDOW_MIN = 15
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 
-Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=72)]
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+MAX_DISH_NAME = 72  # so "<name> (small)" still fits in the 80 characters a name may have
 
 
 class MenuIn(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False)  # NaN/Infinity: a clean 422, not a 500
 
-    name: Name  # 72, so "<name> (small)" still fits in 80
+    name: Name
     stall: Annotated[str, StringConstraints(strip_whitespace=True, max_length=80)] = ""
     portion_g: float = Field(gt=0, le=3000)
     inedible_g: float = Field(default=0, ge=0, le=1000)
@@ -183,8 +184,13 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
 
     @app.get("/api/health")
     def health():
-        if not state["built"] and build_lock.locked():
-            # still loading in the background: answer at once rather than block a health check
+        if not state["built"]:
+            # Never block a health check on the ~15 s model load: start (or join) it in the background,
+            # wait briefly (enough when there's no model to load), and otherwise say it's loading.
+            t = threading.Thread(target=get_estimators, daemon=True)
+            t.start()
+            t.join(timeout=2)
+        if not state["built"]:
             return {"ok": True, "loading": True, "vision_llm": settings.vision_llm_enabled, "mass_model": None,
                     "admin_token_required": bool(settings.admin_token), "empty_plate_g": settings.empty_plate_g,
                     "grams_factor": settings.grams_factor, "framing_check": False}
@@ -214,34 +220,42 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
                 parent = None
                 if item.inedible_g >= item.portion_g:
                     raise HTTPException(422, "bones and shells must weigh less than the serving")
+                if item.small_of is None and len(item.name) > MAX_DISH_NAME:
+                    raise HTTPException(422, f"a dish name can have at most {MAX_DISH_NAME} characters")
                 same = conn.execute("SELECT * FROM menu_items WHERE name = ? COLLATE NOCASE", (item.name,)).fetchone()
                 if same is not None and not same["archived"]:
                     raise HTTPException(409, f"{same['name']} is already on the menu")
-                if same is not None and item.small_of is None:
-                    # adding back a dish that was taken off: restore it (its history stays attached)
-                    conn.execute("UPDATE menu_items SET archived = 0, stall = ?, portion_g = ?, inedible_g = ? WHERE id = ?",
-                                 (item.stall, item.portion_g, item.inedible_g, same["id"]))
-                    conn.commit()
-                    return dict(conn.execute("SELECT * FROM menu_items WHERE id = ?", (same["id"],)).fetchone())
                 if item.small_of is not None:
                     parent = conn.execute("SELECT * FROM menu_items WHERE id = ? AND archived = 0", (item.small_of,)).fetchone()
                     if parent is None:
                         raise HTTPException(404, "no such dish to add a small serving to")
                     if item.portion_g >= parent["portion_g"]:
                         raise HTTPException(422, "a small serving must be smaller than the standard one")
-                cur = conn.execute("INSERT INTO menu_items (name, stall, portion_g, inedible_g) VALUES (?, ?, ?, ?)",
-                                   (item.name, item.stall, item.portion_g, item.inedible_g))
+                if same is not None:
+                    # adding back a dish (or small serving) that was taken off: restore it, so its history
+                    # stays attached; a new serving size on a dish with trays is logged like any change
+                    now = datetime.now().isoformat(timespec="seconds")
+                    has_trays = conn.execute("SELECT 1 FROM trays WHERE menu_item_id = ? LIMIT 1", (same["id"],)).fetchone()
+                    if has_trays and parent is None and item.portion_g != same["portion_g"]:
+                        conn.execute("INSERT INTO portion_changes (menu_item_id, changed_at, old_g, new_g) VALUES (?, ?, ?, ?)",
+                                     (same["id"], now, same["portion_g"], item.portion_g))
+                    conn.execute("UPDATE menu_items SET archived = 0, stall = ?, portion_g = ?, inedible_g = ? WHERE id = ?",
+                                 (item.stall, item.portion_g, item.inedible_g, same["id"]))
+                    item_id = same["id"]
+                else:
+                    item_id = conn.execute("INSERT INTO menu_items (name, stall, portion_g, inedible_g) VALUES (?, ?, ?, ?)",
+                                           (item.name, item.stall, item.portion_g, item.inedible_g)).lastrowid
                 if parent is not None:
                     conn.execute(
                         "INSERT INTO portion_changes (menu_item_id, changed_at, old_g, new_g, kind, new_item_id) "
                         "VALUES (?, ?, ?, ?, 'small_option', ?)",
                         (parent["id"], datetime.now().isoformat(timespec="seconds"), parent["portion_g"],
-                         item.portion_g, cur.lastrowid))
+                         item.portion_g, item_id))
                 conn.commit()
         except db.sqlite3.IntegrityError:
             conn.rollback()
             raise HTTPException(409, "a dish with that name already exists")
-        return dict(conn.execute("SELECT * FROM menu_items WHERE id = ?", (cur.lastrowid,)).fetchone())
+        return dict(conn.execute("SELECT * FROM menu_items WHERE id = ?", (item_id,)).fetchone())
 
     @app.patch("/api/menu/{item_id}", dependencies=[Depends(require_admin)])
     def update_menu(item_id: int, patch: MenuPatch):

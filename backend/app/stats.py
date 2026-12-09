@@ -252,9 +252,8 @@ def suggestions(by_dish: list[dict], days: int, bias_at: Callable[[float], float
             continue
         per_week = n / _days_at_portion(d, days) * 7
         shift = 0.0
-        if bias_at is not None:
-            readings = d.get("_reading") or waste
-            shift = max(0.0, bias_at(_percentile(readings, 0.5)) or 0.0)
+        if bias_at is not None and d.get("_reading"):  # a model bias says nothing about hand entries
+            shift = max(0.0, bias_at(_percentile(d["_reading"], 0.5)) or 0.0)
         eaten_adj = [e + shift for e in eaten]
         waste_adj = [max(0.0, w - shift) for w in waste]
         common = {"menu_item_id": d["menu_item_id"], "name": d["name"], "current_portion_g": d["portion_g"],
@@ -275,12 +274,13 @@ def suggestions(by_dish: list[dict], days: int, bias_at: Callable[[float], float
                         "share_wanting_more": sum(e > new_portion for e in eaten_adj) / n,
                         "projected_saving_kg_per_week": saved * per_week / 1000})
         elif held_back is not None and min(new_portion, raw_portion) < d["portion_g"]:
-            # "small": a cut too small to act on; "bias": the model's known over-read could explain it
+            # "small": a cut too small to act on; "bias": the model's known over-read could explain it;
+            # "margin": too few trays yet to be sure (the cut vanishes within the sampling margin)
             if new_portion < d["portion_g"]:
                 reason, cut_g = "small", d["portion_g"] - new_portion
             else:
                 cut_g = d["portion_g"] - raw_portion
-                reason = "bias" if cut_g >= min_cut else "small"
+                reason = "small" if cut_g < min_cut else "bias" if shift > 0 else "margin"
             held_back.append({"menu_item_id": d["menu_item_id"], "name": d["name"], "reason": reason,
                               "cut_g": cut_g, "bias_allowance_g": shift})
 
