@@ -1,23 +1,25 @@
 # Platewise
 
-An old phone above the canteen tray return estimates the grams of food left on each plate, tells stalls
+An old phone above the canteen tray return estimates the grams of food left on the plates it scans, tells stalls
 which portions to cut, and checks whether the cut worked. Cutting portions stops waste being cooked at
 all, which beats composting it afterwards. Built for Arbiter Hacks V1 (Theme track: Rethinking Waste).
 
 **Why it matters:** university canteens bin about 143 g of food per meal (9,192 weighed meals; Qian et al.
-2022). For one canteen serving 1,000 plates a day, a 20% cut on the dishes that carry a third of that
-waste avoids about **2.9 tonnes of food and 4.6 tonnes CO₂e a year** (S$11,000 at an example S$4/kg).
+2022). For one canteen serving 1,000 plates a day, a 20% cut on the dishes that carry a fifth to a half
+of that waste avoids **1.7–4.3 tonnes of food a year** (2.8–7 t CO₂e; S$7,000–17,000 at an example
+S$4/kg).
 Success is measured the same way in a pilot: waste per tray on changed dishes against unchanged ones,
 confirmed by 20 plates a week on a kitchen scale ([pilot plan](#pilot-plan)).
 
 <p>
-<img src="docs/scan-result.png" width="31%" alt="Scan result on the phone: 86 g left, likely 68–108 g, 19% of a 450 g serving">
+<img src="docs/scan-result.png" width="31%" alt="Scan result on the phone: 75 g left, likely 59–95 g, 17% of a 450 g serving">
 <img src="docs/dashboard.png" width="67%" alt="Dashboard: waste by dish, one suggested change per dish, and the before/after check with a 95% range">
 </p>
 
-*Left: a scan, run on a Nutrition5k test photo (weighed 100 g; chosen as the test plate closest to 100 g,
-not for accuracy: it read 86 g; the 80% range shown is 68–108 g). Right: the dashboard on labelled simulated
-history. The model numbers below are real.*
+*Left: a scan, run on a Nutrition5k test photo, chosen by a rule and not for accuracy (the test plate
+closest to 100 g with rice and at least three ingredients). It was weighed at 100 g and read 75 g: just
+outside the 80% range shown (59–95 g), as happens for 1 plate in 5. Right: the dashboard on labelled
+simulated history. The model numbers below are real.*
 
 ## How it works
 1. **Photo in.** A phone at the tray-return point photographs the plate from above.
@@ -32,8 +34,9 @@ history. The model numbers below are real.*
    comes back, it suggests a serving that still covers 85% of diners (the rest get a free top-up). It
    counts as saved only food that would actually have been binned. Where many diners eat much less, it
    suggests adding a small serving instead. Staff can tag what is mostly left (rice, noodles, vegetables,
-   meat, sides), so the advice can name the part and how much: "mostly rice comes back: serve about 30 g
-   less rice by default, more on request" (half the median amount left on those plates).
+   meat, sides), so the advice can name the part: "mostly rice comes back, so take the 30 g from the rice,
+   with more on request". With no cut to the whole serving, it suggests less of just that part (half the
+   median amount left on those plates).
 5. **Did it work?** After a portion change or a new small serving, it compares waste per tray in the two
    weeks before and after against the dishes that didn't change. That way a canteen-wide shift isn't
    credited to the change.
@@ -59,14 +62,14 @@ Tested on 502 weighed cafeteria plates the model never saw (Nutrition5k's offici
 
 - **15 g** on leftover-sized plates (under 150 g).
 - **On real leftovers it never trained on** (a German care-home kitchen's after-meal photos from above,
-  weighed by that team; 16 meals, 375 photos): **20 g** per photo (no model: 49 g), **15 g** after a scale
+  weighed by that team; 16 meals, 375 photos): **20 g** per photo (19 g per meal, where guessing from the other meals is off by 49 g), **15 g** after a scale
   check on the other meals; weighing 5 meals fixed most of the bias. From a 45° angle on single small
   items it is barely better than a constant guess, which is why it needs the overhead stand
   ([details](docs/MODEL.md#on-real-leftovers-weighed-by-other-teams)).
 - Shown the same plate with more and with less food, it says which has more **98%** of the time.
 - On test it reads leftover-sized plates about **6 g high** (3.6 g without two plates whose dataset label
   is plainly wrong). A bias doesn't average out across trays, so each canteen weighs ~20 plates a week and
-  the scale check on the app's Setup page adds them up: about 100 plates pin a site's bias to ±3 g, and one
+  the scale check on the app's Setup page adds them up: about 100–130 plates pin a site's bias to ±3 g, and one
   button applies the correction.
 - Picked from 17 candidates by a rule written before any result, on validation data only
   ([how the model was chosen](docs/MODEL.md#how-the-model-was-chosen)).
@@ -92,20 +95,33 @@ setting, deploying for a real canteen, and setting one up (camera, calibration, 
 ## Pilot plan
 How we'd run it at one NTU tray return, and how we'd know it worked:
 
-| Weeks | What happens | Who |
+| Week | What happens | Who |
 |---|---|---|
-| 1–2 | Scan at least 30 plates per dish a week; weigh 20 of them on a kitchen scale and type the grams in | Canteen staff |
-| 3 | Setup page: apply the scale correction once it's clear, retrain the framing check; pick 1–2 suggested changes | Operator with the stall |
-| 3–4 | Serve the new portions; keep scanning | Stall |
-| 5 | Read **Did it work?** Success: waste per tray on the changed dishes falls at least 20% net of unchanged dishes, its 95% range is below zero, and their sales stay within 10% | Operator |
+| 1 | Scan at least 30 plates per dish; weigh 20 on a kitchen scale and type the grams in. The dashboard ranks dishes and drafts suggestions | Canteen staff |
+| 2–3 | **Before:** scan about 20 plates a day of the 1–2 dishes picked for a change (other dishes stay at 30 a week, as the comparison); keep weighing 20 a week. End of week 3: apply the scale correction once it's clear, retrain the framing check | Staff; operator with the stall |
+| 4–5 | **After:** the stall serves the new portions; same scanning | Stall, staff |
+| 6 | Read **Did it work?** Success: waste per tray on the changed dishes falls at least 20% net of the unchanged dishes, with its 95% range below zero, and their sales (from the stall's till; the app doesn't track sales) stay within 10% | Operator |
 
-In the app's simulation, about 280 trays of the changed dish on each side pinned the net change to ±8
-percentage points (it recovered a planted −38.5% as −38%), so two weeks each side at about 20 trays a day
-can show a 20% fall.
+Why 20 a day: in the app's simulation (where the check recovers a planted −38.5% as −38%), subsampled to
+the pilot's scan rates with the other dishes at 30 a week, the net change's 95% range is about ±11
+percentage points at 20 plates a day of the changed dish (about 140 a side), so a 20% fall clears zero. At
+only 30 a week (60 a side) it is about ±16, and a 20% fall barely does.
+
+**What it takes to run** (10 dishes):
+- Hardware: a spare phone on a stand above the tray return (stand about S$20), a kitchen scale (about
+  S$10), and any computer with about 2 GB free memory for the server, such as the canteen office's PC
+  (the model reads a photo in about 1 s on a laptop CPU and needs about 1 GB). No GPU, no subscription.
+- Staff time: a scan is a tap on the dish and a photo; a finished plate is one tap. Advice needs 30 plates
+  per dish a week, about 45 scans a day, taken in quiet moments; during the before/after weeks about 75 a
+  day. At an assumed 5 s a scan (not yet timed with canteen staff) that is 4–6 minutes a day, plus about
+  20 plates a week weighed. The scan page shows each dish's count against its 30.
+- Set-up: calibrate the stand once from a photo of an empty plate; after about 50 scans, retrain the
+  framing check with one button on the Setup page ([DEPLOY.md](docs/DEPLOY.md)).
 
 **The impact estimate, worked out:** 1,000 plates a day × 143 g × 300 days = 43 t of plate waste a year.
-Grains alone are 36% of university plate waste by mass, so take the changed dishes as a third of it; a 20%
-cut on those is 2.9 t of food, × 1.6 kg CO₂e per kg = 4.6 t CO₂e. Both figures are from Qian et al. (2022),
+How much of it the changed dishes carry is an assumption until a pilot measures it: we use a fifth to
+a half (for scale, grains alone are 36% of university plate waste by mass). A 20% cut on those is
+1.7–4.3 t of food, × 1.6 kg CO₂e per kg = 2.8–7 t CO₂e. Both figures are from Qian et al. (2022),
 [doi:10.1080/20964129.2022.2130094](https://doi.org/10.1080/20964129.2022.2130094) (9,192 meals weighed in
 Chinese university canteens; the 143 g is their raw-ingredient equivalent of the weighed waste; 2.51 Mt
 CO₂e ÷ 1.55 Mt of food). It is an illustration until a pilot measures the real numbers.
@@ -122,6 +138,13 @@ framing check flagged all seven badly framed ones and passed the well-framed one
 stand that's set up wrong (it misses real camera tilt). At a new site it must be retrained on ~50 photos of normal plates from the stand
 (no labels; one button on the Setup page), or it warns far too often. Deep bowls (noodles, soups) read high. Accuracy on Singapore leftovers is
 unmeasured until a pilot weighs about 20 plates a week on a kitchen scale.
+
+**Why not have staff judge it by eye?** On one public dataset a trained observer's rating of the share
+left beat the model (off by 7 percentage points against 21), but that test was at 45°, where the model is
+weakest, and the observer was trained for a study. At a tray return the person changes every shift, by-eye
+ratings can't be checked afterwards, and they give shares, not grams. The camera gives the same reading on
+every shift and a photo record that the weekly scale check audits. The scan page keeps a by-eye slider
+("how much of the serving is left?") for when the model is off.
 
 The demo dashboard runs on simulated history, labelled as such on every screen where it appears.
 

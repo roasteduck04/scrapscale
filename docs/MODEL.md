@@ -100,7 +100,7 @@ Leftovers are smaller than full meals, so error by plate size matters more than 
   local model, which is the real fix. (A single 20-plate week, simulated on the test split with
   `python -m ml.scale_check`, acts in only 6% of weeks: too few plates to see a few-gram bias.)
 - **What the app shows: an 80% range.** Each estimate carries the range the true amount falls in 4 times
-  in 5 ("86 g, likely 68–108 g"). It is a split-conformal interval: the 80th percentile of the
+  in 5 ("75 g, likely 59–95 g"). It is a split-conformal interval: the 80th percentile of the
   validation errors in log grams, one width for readings under 150 g (×/÷1.26) and one above (×/÷1.19).
   On test it held for **80.5%** of plates (78% of plates under 150 g). The app first showed "± the
   typical error", which held for only 62%, and a note where validation said the model read 5 g or more

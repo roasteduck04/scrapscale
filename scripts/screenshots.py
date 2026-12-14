@@ -4,8 +4,9 @@ Usage:  python scripts/screenshots.py [--url http://localhost:8000]
 
 Needs `pip install playwright && playwright install chromium`, and the app running with the demo
 history (python -m backend.app.seed --simulate). The scan-result shot runs one real scan through the
-capture page: the photo is the Nutrition5k test plate whose weighed mass is closest to 100 g (chosen by
-that rule, not by how well the model does on it), and the tray is deleted again afterwards.
+capture page: the photo is the Nutrition5k test plate closest to 100 g among those with rice and at least
+three ingredients, like the "Economy rice" it is filed under (chosen by that rule, not by how well the model
+does on it), and the tray is deleted again afterwards.
 Photo: Nutrition5k (Google Research, CC BY 4.0).
 """
 
@@ -19,9 +20,20 @@ REPO = Path(__file__).resolve().parents[1]
 DISH = "Economy rice (2 veg 1 meat)"  # a mixed plate, the closest menu match to a cafeteria plate
 
 
+def ingredients() -> dict[str, list[str]]:
+    out = {}
+    for cafe in (1, 2):
+        with open(REPO / "data" / "nutrition5k" / "metadata" / f"dish_metadata_cafe{cafe}.csv", newline="") as f:
+            for row in csv.reader(f):  # dish_id, 5 totals, then 7 fields per ingredient (name second)
+                out[row[0]] = [row[i + 1].strip().lower() for i in range(6, len(row) - 1, 7)]
+    return out
+
+
 def test_plate_near(grams: float) -> dict:
+    ing = ingredients()
     with open(REPO / "data" / "manifest.csv", newline="") as f:
-        rows = [r for r in csv.DictReader(f) if r["split"] == "test"]
+        rows = [r for r in csv.DictReader(f) if r["split"] == "test"
+                and len(ing.get(r["dish_id"], [])) >= 3 and any("rice" in n for n in ing[r["dish_id"]])]
     return min(rows, key=lambda r: abs(float(r["mass_g"]) - grams))
 
 

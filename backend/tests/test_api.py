@@ -203,6 +203,12 @@ def test_stats_and_suggestions_on_simulated_data(make_client):
             assert alt["projected_saving_kg_per_week"] <= sug["projected_saving_kg_per_week"]
     # Chicken rice was already cut to 330 g; trays at the old 380 g must not drive a new suggestion.
     assert all(sug["name"] != "Chicken rice" for sug in s["suggestions"])
+    # the daily chart also plots the changed dish on its own, and its drop shows there
+    assert s["daily_focus"]["name"] == "Chicken rice"
+    at = s["daily_focus"]["changed_at"][:10]
+    before = [d["focus_waste_share"] for d in s["daily"] if d["date"] < at and d["focus_waste_share"] is not None]
+    after = [d["focus_waste_share"] for d in s["daily"] if d["date"] > at and d["focus_waste_share"] is not None]
+    assert before and after and sum(after) / len(after) < 0.8 * sum(before) / len(before)
 
 
 def dish_with(waste: list[float], portion=400.0, trays=None, tags=None, tagged=None):

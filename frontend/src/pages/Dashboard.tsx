@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  Area, AreaChart, Bar, BarChart, CartesianGrid, LabelList, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
+  Area, Bar, BarChart, CartesianGrid, ComposedChart, LabelList, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis,
+  YAxis,
 } from "recharts";
 import { api, fmt, LEFTOVER_LABEL, type DayStat, type DishStat, type HeldBack, type Stats, type Suggestion } from "../api";
 import { InfoIcon, WarnIcon } from "../icons";
@@ -86,14 +87,14 @@ export default function Dashboard() {
         <>
           <section className="grid cols-hero" aria-label="Totals">
             <div className="card tile hero">
-              <div className="label">Avoidable food waste</div>
+              <div className="label">Avoidable food waste on scanned trays</div>
               <div className="value">
                 {fmt.kg(totals.waste_kg)}<span className="unit">kg</span>
               </div>
               <div className="note">bones and shells excluded</div>
               {totals.per_year_kg != null ? (
                 <div className="note" title={`Scanned trays only, scaled to a year. CO2e: ${totals.co2e_per_kg.toFixed(1)} kg per kg of food wasted, from Qian et al. (2022).`}>
-                  ≈ {fmt.kg(totals.per_year_kg / 1000)} t a year at this rate · ≈ {fmt.kg((totals.per_year_kg * totals.co2e_per_kg) / 1000)} t CO₂e
+                  thrown away: ≈ {fmt.kg(totals.per_year_kg / 1000)} t a year at this rate · ≈ {fmt.kg((totals.per_year_kg * totals.co2e_per_kg) / 1000)} t CO₂e
                 </div>
               ) : (
                 <div className="note">A yearly estimate appears after a week of scans.</div>
@@ -122,8 +123,9 @@ export default function Dashboard() {
           <section className="card">
             <h2>Daily waste rate</h2>
             <p className="card-sub">Share of food served that came back uneaten, per day</p>
-            <WithTable table={<DayTable rows={stats.daily} />}>
-              <DailyChart rows={stats.daily} changes={stats.portion_changes.map((c) => c.changed_at.slice(0, 10))} />
+            <WithTable table={<DayTable rows={stats.daily} focus={focusName(stats)} />}>
+              <DailyChart rows={stats.daily} focus={focusName(stats)}
+                changes={stats.portion_changes.map((c) => c.changed_at.slice(0, 10))} />
             </WithTable>
           </section>
         </>
@@ -211,13 +213,28 @@ function DishChart({ rows }: { rows: DishStat[] }) {
   );
 }
 
-function DailyChart({ rows, changes }: { rows: DayStat[]; changes: string[] }) {
-  const data = rows.map((r) => ({ ...r, pct: r.waste_share * 100 }));
+/** The dish of the latest portion change, when it has days with enough trays to plot on its own. */
+function focusName(stats: Stats): string | null {
+  return stats.daily_focus && stats.daily.some((d) => d.focus_waste_share != null) ? stats.daily_focus.name : null;
+}
+
+function DailyChart({ rows, changes, focus }: { rows: DayStat[]; changes: string[]; focus: string | null }) {
+  const data = rows.map((r) => ({
+    ...r, pct: r.waste_share * 100, focusPct: r.focus_waste_share == null ? null : r.focus_waste_share * 100,
+  }));
   const dates = new Set(data.map((d) => d.date));
   return (
-    <div style={{ width: "100%", height: 260 }} role="img" aria-label="Daily share of food served that was wasted">
+    <>
+    {focus && (
+      <div className="legend" aria-hidden="true">
+        <span className="key"><span className="swatch" style={{ background: "var(--series-1)" }} />All dishes</span>
+        <span className="key"><span className="swatch" style={{ background: "var(--series-2)" }} />{focus} (the dish that changed)</span>
+      </div>
+    )}
+    <div style={{ width: "100%", height: 260 }} role="img"
+      aria-label={`Daily share of food served that was wasted${focus ? `, all dishes and ${focus} alone` : ""}`}>
       <ResponsiveContainer>
-        <AreaChart data={data} margin={{ top: 16, right: 16, bottom: 0, left: 0 }}>
+        <ComposedChart data={data} margin={{ top: 16, right: 16, bottom: 0, left: 0 }}>
           <CartesianGrid vertical={false} stroke="var(--grid)" />
           <XAxis dataKey="date" tickFormatter={fmt.date} tickLine={false} axisLine={{ stroke: "var(--axis)" }} minTickGap={24} />
           <YAxis tickFormatter={(v) => `${v}%`} tickLine={false} axisLine={false} width={44} domain={[0, "auto"]} allowDecimals={false} />
@@ -225,8 +242,10 @@ function DailyChart({ rows, changes }: { rows: DayStat[]; changes: string[] }) {
             cursor={{ stroke: "var(--axis)", strokeWidth: 1 }}
             content={({ active, payload }) => {
               if (!active || !payload?.length) return null;
-              const d = payload[0].payload as DayStat & { pct: number };
-              return <Tip value={`${d.pct.toFixed(1)}%`} label={fmt.date(d.date)} extra={`${fmt.int(d.trays)} trays · ${(d.waste_g / 1000).toFixed(1)} kg`} />;
+              const d = payload[0].payload as DayStat & { pct: number; focusPct: number | null };
+              return <Tip value={`${d.pct.toFixed(1)}%`} label={`${fmt.date(d.date)}${focus ? " · all dishes" : ""}`}
+                extra={`${fmt.int(d.trays)} trays · ${(d.waste_g / 1000).toFixed(1)} kg` +
+                  (focus && d.focusPct != null ? ` · ${focus}: ${d.focusPct.toFixed(1)}% (${d.focus_trays} trays)` : "")} />;
             }}
           />
           {changes.filter((c) => dates.has(c)).map((c) => (
@@ -237,9 +256,14 @@ function DailyChart({ rows, changes }: { rows: DayStat[]; changes: string[] }) {
             type="monotone" dataKey="pct" stroke="var(--series-1)" strokeWidth={2} fill="var(--series-1-wash)" fillOpacity={1}
             activeDot={{ r: 5, stroke: "var(--surface)", strokeWidth: 2, fill: "var(--series-1)" }} dot={false} isAnimationActive={false}
           />
-        </AreaChart>
+          {focus && (
+            <Line type="monotone" dataKey="focusPct" stroke="var(--series-2)" strokeWidth={2} dot={false} connectNulls={false}
+              activeDot={{ r: 5, stroke: "var(--surface)", strokeWidth: 2, fill: "var(--series-2)" }} isAnimationActive={false} />
+          )}
+        </ComposedChart>
       </ResponsiveContainer>
     </div>
+    </>
   );
 }
 
@@ -264,11 +288,11 @@ function DishTable({ rows }: { rows: DishStat[] }) {
   );
 }
 
-function DayTable({ rows }: { rows: DayStat[] }) {
+function DayTable({ rows, focus }: { rows: DayStat[]; focus: string | null }) {
   return (
     <div style={{ maxHeight: 260, overflowY: "auto" }}>
       <table>
-        <thead><tr><th>Date</th><th className="num">Trays</th><th className="num">Waste, kg</th><th className="num">Waste rate</th></tr></thead>
+        <thead><tr><th>Date</th><th className="num">Trays</th><th className="num">Waste, kg</th><th className="num">Waste rate</th>{focus && <th className="num">{focus}</th>}</tr></thead>
         <tbody>
           {rows.map((r) => (
             <tr key={r.date}>
@@ -276,6 +300,7 @@ function DayTable({ rows }: { rows: DayStat[] }) {
               <td className="num">{fmt.int(r.trays)}</td>
               <td className="num">{(r.waste_g / 1000).toFixed(1)}</td>
               <td className="num">{(r.waste_share * 100).toFixed(1)}%</td>
+              {focus && <td className="num">{r.focus_waste_share == null ? "–" : `${(r.focus_waste_share * 100).toFixed(1)}%`}</td>}
             </tr>
           ))}
         </tbody>
@@ -352,7 +377,20 @@ function Suggestions({ items, held, onApplied, totals, dishes, minTrays }: {
           <div className="suggestion" key={keyOf(s)}>
             <div>
               <SuggestionText s={s} cost={totals.food_cost_per_kg} />
-              {s.mostly_left && <PartAdvice m={s.mostly_left} />}
+              {s.mostly_left && (s.kind === "cut" || s.mostly_left.cut_g == null) && (
+                <PartAdvice m={s.mostly_left}
+                  servingCutG={s.kind === "cut" ? s.current_portion_g - s.suggested_portion_g : undefined} />
+              )}
+              {s.mostly_left && s.kind !== "cut" && s.mostly_left.cut_g != null && (
+                // a different action from the card's own: offered as an alternative, like the other options
+                <details className="alt">
+                  <summary>
+                    Or instead: {s.mostly_left.kind === "sides" ? "a smaller side" : `less ${LEFTOVER_LABEL[s.mostly_left.kind].toLowerCase()}`}
+                    {s.mostly_left.saving_kg_per_week != null && ` (saves at least ${s.mostly_left.saving_kg_per_week.toFixed(1)} kg a week)`}
+                  </summary>
+                  <PartAdvice m={s.mostly_left} />
+                </details>
+              )}
               {(s.alternatives ?? []).map((alt) => (
                 <details key={keyOf(alt)} className="alt">
                   <summary>
@@ -435,9 +473,22 @@ function SuggestionText({ s, cost }: { s: Suggestion; cost?: number | null }) {
   );
 }
 
-/** Advice on the part of the dish that comes back, from the staff's "mostly left" taps. */
-function PartAdvice({ m }: { m: NonNullable<Suggestion["mostly_left"]> }) {
+/** Advice on the part of the dish that comes back, from the staff's "mostly left" taps. With a cut to the
+ * whole serving already suggested, it only says where to take that cut from: one number per card. */
+function PartAdvice({ m, servingCutG }: { m: NonNullable<Suggestion["mostly_left"]>; servingCutG?: number }) {
   const part = LEFTOVER_LABEL[m.kind].toLowerCase();
+  if (servingCutG != null) {
+    return (
+      <div className="part-advice">
+        <strong>Mostly {part} comes back</strong> ({fmt.pct(m.share)} of {m.tagged} tagged plates), so take the{" "}
+        {fmt.g(servingCutG)} g from the {m.kind === "sides" ? "side" : part}
+        {m.kind === "sides" ? ", or make it optional" : ", with more on request"}.
+        {m.median_left_g != null && (
+          <span className="fine"> On those plates a median of {fmt.g(m.median_left_g)} g comes back.</span>
+        )}
+      </div>
+    );
+  }
   const action = m.cut_g
     ? m.kind === "sides"
       ? <>serve the side about <strong>{m.cut_g} g smaller</strong>, or make it optional</>

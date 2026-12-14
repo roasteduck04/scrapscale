@@ -79,7 +79,11 @@ export type DishStat = {
   share_of_total: number;
 };
 
-export type DayStat = { date: string; trays: number; waste_g: number; waste_share: number };
+export type DayStat = {
+  date: string; trays: number; waste_g: number; waste_share: number;
+  /** The dish of the latest portion change in view (Stats.daily_focus); null on days with too few of its trays. */
+  focus_trays: number; focus_waste_share: number | null;
+};
 
 export type Suggestion = {
   menu_item_id: number;
@@ -133,6 +137,7 @@ export type Stats = {
   };
   by_dish: DishStat[];
   daily: DayStat[];
+  daily_focus?: { menu_item_id: number; name: string; changed_at: string } | null;
   suggestions: Suggestion[];
   held_back?: HeldBack[];
   portion_changes: PortionChange[];

@@ -13,6 +13,7 @@
   /* chart tokens (reference data-viz palette) */
   --series-1: #257de0;
   --series-1-wash: rgba(37, 125, 224, 0.1);
+  --series-2: #f47230;
   --grid: #e7e7e7;
   --axis: #c2c2c2;
   /* status: always paired with an icon and a label */
@@ -44,6 +45,7 @@
     --focus: #338ced;
     --series-1: #338ced;
     --series-1-wash: rgba(51, 140, 237, 0.12);
+    --series-2: #e76624;
     --grid: #303030;
     --axis: #474747;
     --good: #53c556;
@@ -232,3 +234,7 @@ input.inline { width: 84px; padding: 5px 8px; border: 1px solid var(--line); bor
 .mini-table tr + tr { border-top: 1px solid var(--line); }
 
 .tray-actions { gap: 6px; flex-wrap: nowrap; }
+
+.legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2); margin: 0 0 6px; }
+.legend .key { display: inline-flex; align-items: center; gap: 6px; }
+.legend .swatch { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
