@@ -51,6 +51,7 @@ export default function Trays() {
                 <div style={{ color: "var(--ink-2)", fontSize: 13 }}>
                   {fmt.time(t.created_at)} · {METHOD_LABEL[t.method]}
                   {t.llm_leftover_g != null && <> · Vision AI said {fmt.g(t.llm_leftover_g)} g</>}
+                  {t.weighed_g != null && <> · scale {fmt.g(t.weighed_g)} g, model {fmt.g(t.leftover_g)} g</>}
                 </div>
               </div>
               <div style={{ textAlign: "right" }}>

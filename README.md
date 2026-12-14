@@ -20,7 +20,7 @@ history. The model numbers below are real.*
 3. **How much is left.** Our model predicts the grams of food still on the plate, with the range the true
    amount falls in 4 times in 5 (it held for 80.5% of test plates). It's a DINOv2 backbone with a
    regression head, trained on Nutrition5k's weighed plates. A second small model, trained on the same
-   backbone's features, checks the framing first: a photo taken too close, too far or at an angle gets
+   backbone's features, checks the framing first: a photo taken too close, too far or off centre gets
    "retake?" instead of a wrong reading. Bones and shells are subtracted, so only avoidable waste counts.
 4. **What to change.** The dashboard ranks dishes by waste. Where at least 15% of the serving routinely
    comes back, it suggests a serving that still covers 85% of diners (the rest get a free top-up). It
@@ -31,6 +31,13 @@ history. The model numbers below are real.*
 5. **Did it work?** After a portion change or a new small serving, it compares waste per tray in the two
    weeks before and after against the dishes that didn't change. That way a canteen-wide shift isn't
    credited to the change.
+6. **Tuned to the canteen, in the app.** Staff type the kitchen scale's grams for ~20 scanned plates a
+   week; the **Setup** page adds them up, says how far off the model reads at this canteen, and corrects
+   it with one tap once the bias is clear. The same page retrains the framing check on the stand's own
+   photos with one button, and keeps count of how often it still warns on photos staff judged fine.
+   ([screenshot](docs/setup.png): a test copy of the app fed 26 real after-meal photos from the Food Waste
+   Dataset with their weighed grams. It found that site reads 14% high and cut the error on plates the
+   factor wasn't fitted on from 18 g to 15 g.)
 
 ## Results at a glance
 Tested on 502 weighed cafeteria plates the model never saw (Nutrition5k's official test split):
@@ -51,7 +58,8 @@ Tested on 502 weighed cafeteria plates the model never saw (Nutrition5k's offici
 - Shown the same plate with more and with less food, it says which has more **98%** of the time.
 - On test it reads leftover-sized plates about **6 g high** (3.6 g without two plates whose dataset label
   is plainly wrong). A bias doesn't average out across trays, so each canteen weighs ~20 plates a week and
-  the scale check adds them up: about 100 plates pin a site's bias to ±3 g (`scripts/check_scale.py`).
+  the scale check on the app's Setup page adds them up: about 100 plates pin a site's bias to ±3 g, and one
+  button applies the correction.
 - Picked from 17 candidates by a rule written before any result, on validation data only
   ([how the model was chosen](docs/MODEL.md#how-the-model-was-chosen)).
 - Where it fails, with photos: dense heaped food reads low, food in deep bowls and leafy food read high
@@ -83,14 +91,14 @@ weighed) it gives full-plate-sized readings when the photo is framed like the st
 camera is too close or too far ([MODEL.md](docs/MODEL.md#robustness-same-plate-different-photo)). The
 framing check flagged all seven badly framed ones and passed the well-framed one, but it can't fix a
 stand that's set up wrong (it misses real camera tilt). At a new site it must be retrained on ~50 photos of normal plates from the stand
-(no labels; one command), or it warns far too often. Deep bowls (noodles, soups) read high. Accuracy on Singapore leftovers is
+(no labels; one button on the Setup page), or it warns far too often. Deep bowls (noodles, soups) read high. Accuracy on Singapore leftovers is
 unmeasured until a pilot weighs about 20 plates a week on a kitchen scale.
 
 The demo dashboard runs on simulated history, labelled as such on every screen where it appears.
 
 ## Tests
 ```
-python -m pytest -m "not slow"   # API, portion advice, calibration, framing (90 fast tests, about two minutes; 93 in all)
+python -m pytest -m "not slow"   # API, portion advice, calibration, framing, site set-up (95 fast tests, about two minutes; 98 in all)
 python -m pytest                 # also runs the shipped model on a photo (downloads DINOv2 once)
 ```
 GitHub Actions runs both, lints the Python (ruff), builds the web app, and builds and health-checks the Docker image on every push.
@@ -110,7 +118,7 @@ We use the overhead RGB images and per-dish total mass (grams). Apart from the e
 
 The evaluation on real leftovers ([MODEL.md](docs/MODEL.md#on-real-leftovers-weighed-by-other-teams)) uses two
 more CC BY 4.0 datasets, unchanged and not redistributed (only our model's readings are in
-`ml/results/external_predictions.csv`):
+`ml/results/external_predictions.csv`; `docs/setup.png` shows numbers from Food Waste Dataset photos):
 - **Food Waste Dataset**: AI Service Centre Berlin-Brandenburg, Hasso-Plattner-Institut für Digital
   Engineering gGmbH (2025). Photos of Plate Leftovers with Per-Ingredient Returned Weights.
   https://huggingface.co/datasets/AI-ServicesBB/food-waste-dataset

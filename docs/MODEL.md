@@ -88,11 +88,12 @@ Leftovers are smaller than full meals, so error by plate size matters more than 
 - **The pilot's check for bias: a scale check that adds up.** One reading of a leftover-sized plate is
   off by about 17 g at random, so 20 weighed plates measure a steady bias only to **±7 g**; 60 plates to
   ±4 g, 100 to ±3 g (bootstrap of the test residuals, `scale_check_plates` in `metrics.json`). So the
-  check is cumulative: weigh about 20 plates a week, photograph them, and run
-  `python scripts/check_scale.py week1.csv week2.csv …` on every week so far. It fits one correction factor
+  check is cumulative: weigh about 20 scanned plates a week and type the grams on the scan result; the
+  app's Setup page (or `python scripts/check_scale.py week1.csv …`, the same calculation) adds up every week
+  so far. It fits one correction factor
   (median of weighed ÷ predicted) on the leftover-sized plates (under 150 g; the bias depends on size, so
   one factor can't fit +7 g on small plates and −34 g on large ones), reports how well the bias is known
-  and how many more plates would pin it to ±3 g, and recommends `PLATE_GRAMS_FACTOR` only when the bias is
+  and how many more plates would pin it to ±3 g, and offers the correction (Apply) only when the bias is
   clear (its 95% interval excludes 1.0). The corrected error is reported leave-one-out (each plate corrected
   by a factor fitted on the others), since scoring the factor on its own plates would flatter it. After
   about five weeks a site knows its bias to a few grams, and the weighed plates are training data for a
@@ -315,29 +316,35 @@ called only one of these 524 oblique photos "tilted", see above.)
 well framed from above, the check trained on Nutrition5k warned on 86% of them: it had partly learned
 "looks like the Nutrition5k camera rig", and a different camera, plate and table look unfamiliar to it.
 Shifting its limits by the site's average reading didn't help (84%). But the check is self-supervised,
-so a site can retrain it on its own photos of normal plates, with no labels: `python -m ml.framing --site
-photos/` re-frames each photo synthetically, refits the check and picks its limits out-of-fold (folds by
-plate) with the same 5% budget. In effect it learns what *this stand's* normal view looks like, so it
-becomes a "has the camera moved?" check. Retrained on photos of the 12 training meals and scored once on
-the 4 meals it never saw (160 photos):
+so a site can retrain it on its own photos of normal plates, with no labels: one button on the app's Setup
+page (or `python -m ml.framing --site photos/`) re-frames each photo synthetically, refits the check and
+picks its limits out-of-fold (folds by plate) with the same 5% budget. In effect it learns what *this
+stand's* normal view looks like, so it becomes a "has the camera moved?" check.
 
-| Photo of an unseen meal | Nutrition5k check | Site: 215 photos | Site: 50 photos | Site: 20 photos |
-|---|---|---|---|---|
-| Normal (false warnings) | 86% | **8%** | **4%** | 22% |
-| Camera 1.5× closer | 90% | 86% | 100% | 87% |
-| Camera further (0.6×) | 100% | 100% | 100% | 100% |
-| Tilted 35° | 100% | 94% | 79% | 95% |
-| Plate 25% off centre | 100% | 99% | 95% | 89% |
+One retrain on one set of photos can be lucky or unlucky, so we scored it over 20 random draws of the
+site's photos, on plates it never saw (`framing_site` in `metrics.json`, `ml.external_eval`):
 
-Caveats: the bad framings are synthetic (made the same way as in training), only 4 test meals were
-held out (false warnings per meal ranged 0–20% with 215 photos and 0–68% with 20), and the
-out-of-fold tilt catch rate on the training meals was lower than on test (73% with 215 photos). With 20
-photos the check is unstable, so **about 50 is the real minimum** and the command warns below that.
-Unlike the Nutrition5k check, the site check's warnings on normal photos are not on harder plates (model
-error 9 g on warned vs 13 g on passed photos), so "Save anyway" costs nothing there.
-(`framing_site_adaptation` in `metrics.json`.) The setup at a new canteen therefore includes
-photographing about 50 normal plates from the stand on day one and running that command; the app then
-uses the site's check (`PLATE_FRAMING_HEAD`, shown as `framing_source: "site"` in `/api/health`).
+- **LeFood-Set: one fixed tripod camera, 524 different plates.** This is what a canteen has: N photos
+  from the stand are N different plates. Draws from 150 plates, tested on 150 others:
+
+| Retrained on | Normal photos warned (false alarms) | Closer 1.5× | Further 0.6× | Off centre 25% | Tilted 35° |
+|---|---|---|---|---|---|
+| 20 plates | 10% (80% of draws: 6–26%) | 98% | 99% | 60% | 64% |
+| **50 plates** | **6% (3–13%)** | **97%** | **100%** | **82%** | **58%** |
+| 100 plates | 8% (4–11%) | 100% | 100% | 96% | 55% |
+
+- **Food Waste Dataset: only 16 different plates** (photos of 12 to train on, 4 to test on). With little
+  variety the result depends on which photos are used: 50 photos gave 7% false alarms in the median draw
+  but up to 27% (80% of draws: 2–27%); all 215 photos gave 8%. An end-to-end run of the app's Setup page
+  on 60 of these photos landed in that tail (42% on the test plates).
+
+A margin that widens the limits was tested too (×1.25 and ×1.5): it cuts false alarms (50 plates: 3% and
+1%) but loses most of the tilt and off-centre catches. The rule, set before the results, was to take the
+smallest margin whose median false alarms with 50 plates is at most 10%, so the shipped margin is 1.0.
+Caveats: the bad framings are synthetic, and real tilt is missed (above). So **about 50 different
+plates is the minimum** (the app and the command warn below that), and because a site can still land
+in the tail, the Setup page keeps count: the share of scans since the retrain that were saved despite a
+warning. Above 15% it suggests retraining on more photos or checking that the stand hasn't moved.
 
 ## How the model was chosen
 Every model choice below was made on the validation split, by a rule fixed before the results it judged.

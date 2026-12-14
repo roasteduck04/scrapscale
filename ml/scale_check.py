@@ -61,6 +61,50 @@ def site_factor(weighed, predicted, draws: int = 300) -> float:
     return fit_factor(weighed, predicted) if lo > 1.0 or hi < 1.0 else 1.0
 
 
+MIN_PLATES = 10            # fewer weighed plates than this: too few to say anything
+TARGET_HALF_WIDTH_G = 3.0  # once the bias is known this well, more weighing adds little
+
+
+def leave_one_out(w: np.ndarray, p: np.ndarray) -> np.ndarray:
+    """Each plate corrected by a factor fitted on the other plates: an honest estimate of the error after
+    correction on plates the factor hasn't seen (the in-sample figure flatters it)."""
+    return np.array([p[i] * fit_factor(np.delete(w, i), np.delete(p, i)) for i in range(len(w))])
+
+
+def site_report(weighed, predicted, max_g: float = SMALL_G, min_plates: int = MIN_PLATES) -> dict:
+    """A site's cumulative scale check from every plate weighed so far (scripts/check_scale.py and the
+    app's Setup page): the error, the factor, its 95% interval, whether the bias is clear enough to
+    correct, the error after correction measured leave-one-out, and how many more plates would pin the
+    bias to TARGET_HALF_WIDTH_G. Fitted on leftover-sized plates (under max_g) when there are enough,
+    because the model's bias depends on size and leftovers are what the app measures."""
+    w_all, p_all = np.asarray(weighed, float), np.asarray(predicted, float)
+    out: dict = {"plates": int(len(w_all)), "min_plates": min_plates, "ready": len(w_all) >= min_plates}
+    if not out["ready"]:
+        return out
+    keep = w_all < max_g
+    w, p = (w_all[keep], p_all[keep]) if keep.sum() >= min_plates else (w_all, p_all)
+    f = fit_factor(w, p)
+    lo, hi = factor_interval(w, p)
+    q = leave_one_out(w, p)
+    r = p - w
+    sd = float(r.std(ddof=1))
+    half = 1.96 * sd / np.sqrt(len(r))
+    clear = lo > 1.0 or hi < 1.0
+    out.update({
+        "fitted_on": "leftover_sized" if len(w) < len(w_all) or keep.all() else "all",
+        "max_g": max_g, "plates_fitted": int(len(w)),
+        "mae_g": round(float(np.abs(r).mean()), 1), "bias_g": round(float(r.mean()), 1),
+        "factor": round(f, 3), "interval": [round(lo, 3), round(hi, 3)], "clear_bias": bool(clear),
+        "suggested_factor": round(f, 3) if clear else 1.0,
+        "mae_g_after": round(float(np.abs(q - w).mean()), 1), "bias_g_after": round(float((q - w).mean()), 1),
+        "mae_g_after_in_sample": round(float(np.abs(p * f - w).mean()), 1),
+        "bias_known_to_g": round(float(half), 1), "target_g": TARGET_HALF_WIDTH_G,
+        "more_plates_for_target": int(max(0, np.ceil((1.96 * sd / TARGET_HALF_WIDTH_G) ** 2) - len(r)))
+                                  if half > TARGET_HALF_WIDTH_G else 0,
+    })
+    return out
+
+
 def simulate(y, p, plates: int = 20, draws: int = 1000, seed: int = 0) -> dict:
     rng = np.random.default_rng(seed)
     out = {k: [] for k in ("factor", "mae_before", "mae_after", "small_bias_before", "small_bias_after",

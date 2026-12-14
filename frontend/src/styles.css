@@ -225,3 +225,8 @@ input.inline { width: 84px; padding: 5px 8px; border: 1px solid var(--line); bor
   border-radius: 999px; padding: 6px 12px; margin-right: 8px;
 }
 .select:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+
+.mini-table { border-collapse: collapse; font-size: 14px; width: 100%; }
+.mini-table th { text-align: left; font-weight: 500; color: var(--ink-2); padding: 6px 12px 6px 0; }
+.mini-table td { padding: 6px 0; font-variant-numeric: tabular-nums; }
+.mini-table tr + tr { border-top: 1px solid var(--line); }

@@ -1,6 +1,26 @@
 export type Health = {
   ok: boolean; vision_llm: boolean; mass_model: string | null; admin_token_required?: boolean; empty_plate_g?: number | null;
-  framing_check?: boolean; framing_source?: "site" | "default" | null; loading?: boolean;
+  framing_check?: boolean; framing_source?: "site" | "default" | null; loading?: boolean; grams_factor?: number;
+};
+
+/** The site's cumulative scale check (server: ml.scale_check.site_report). */
+export type ScaleCheck = {
+  plates: number; min_plates: number; ready: boolean; current_factor: number; model: string | null; weighed_trays: number;
+  fitted_on?: "leftover_sized" | "all"; max_g?: number; plates_fitted?: number;
+  mae_g?: number; bias_g?: number; factor?: number; interval?: [number, number]; clear_bias?: boolean;
+  suggested_factor?: number; mae_g_after?: number; bias_g_after?: number;
+  bias_known_to_g?: number; target_g?: number; more_plates_for_target?: number;
+};
+
+type ProbeRate = { n: number; warned: number };
+/** Retraining the framing check on this stand's own photos (server: ml.framing.fit_site). */
+export type FramingSetup = {
+  available: boolean; source: "site" | "default" | null; photos: number; minimum: number; recommended: number;
+  photo_days: number; state: "idle" | "training" | "done" | "error"; message: string; photos_used: number | null;
+  retrain_above: number;
+  /** Since the current check was set up: model scans, and how many were saved despite a framing warning. */
+  in_use: { since: string | null; scans: number; saved_despite_warning: number };
+  result: Record<"untouched" | "closer_1.5x" | "further_0.6x" | "tilted_35deg" | "off_centre_25pct", ProbeRate> | null;
 };
 
 /** The scan was refused because the photo looks badly framed (server: ml.framing). */
@@ -39,6 +59,8 @@ export type Tray = {
   waste_range_g?: [number, number] | null;
   mostly_left?: LeftoverKind | null;
   looks_clean?: boolean;
+  raw_g?: number | null;
+  weighed_g?: number | null;
 };
 
 export type DishStat = {
@@ -209,6 +231,11 @@ export const api = {
   trays: (limit = 50) => request<Tray[]>(`/api/trays?limit=${limit}`),
   deleteTray: (id: number) => request<void>(`/api/trays/${id}`, { method: "DELETE" }),
   markClean: (id: number) => request<Tray>(`/api/trays/${id}/clean`, { method: "POST" }),
+  setWeighed: (id: number, weighed_g: number | null) => request<Tray>(`/api/trays/${id}/weighed`, json("PUT", { weighed_g })),
+  scaleCheck: () => request<ScaleCheck>("/api/scale-check"),
+  applyScale: (reset = false) => request<ScaleCheck>("/api/scale-check/apply", json("POST", { reset })),
+  framingSetup: () => request<FramingSetup>("/api/framing-setup"),
+  startFramingSetup: () => request<FramingSetup>("/api/framing-setup", { method: "POST" }),
   undoTray: (id: number) => request<void>(`/api/trays/${id}/recent`, { method: "DELETE" }),
   addTray: (photo: Blob | null, opts: { menuItemId?: number; leftoverFraction?: number; mostlyLeft?: LeftoverKind; ignoreFraming?: boolean }) => {
     const form = new FormData();

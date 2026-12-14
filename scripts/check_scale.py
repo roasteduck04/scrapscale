@@ -29,21 +29,10 @@ import csv
 import sys
 from pathlib import Path
 
-import numpy as np
 from PIL import Image, ImageOps
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from ml.scale_check import factor_interval, fit_factor  # noqa: E402
-
-MIN_PLATES = 10
-TARGET_HALF_WIDTH_G = 3.0  # when the bias is known this well, more weighing adds little
-
-
-def leave_one_out(w: np.ndarray, p: np.ndarray) -> np.ndarray:
-    """Each plate corrected by a factor fitted on the other plates: an honest estimate of the error after
-    correction on plates the factor hasn't seen (the in-sample figure flatters it)."""
-    return np.array([p[i] * fit_factor(np.delete(w, i), np.delete(p, i)) for i in range(len(w))])
-
+from ml.scale_check import MIN_PLATES, site_report  # noqa: E402
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -71,34 +60,27 @@ def main():
         w.append(float(r["weighed_g"]))
         p.append(g)
         print(f"{r['photo']}: weighed {w[-1]:.0f} g, model {g:.0f} g ({g - w[-1]:+.0f} g)")
-    w_all, p_all = np.array(w), np.array(p)
-    keep = w_all < args.max_g
-    if keep.sum() >= MIN_PLATES:
-        w, p = w_all[keep], p_all[keep]
-        print(f"\nFitting on the {keep.sum()} plates under {args.max_g:.0f} g (leftover-sized); "
-              f"{(~keep).sum()} heavier plates are listed above but left out of the fit.")
-    else:
-        w, p = w_all, p_all
-        print(f"\nOnly {keep.sum()} plates under {args.max_g:.0f} g, so fitting on all {len(w)}.")
-
-    f = fit_factor(w, p)
-    lo, hi = factor_interval(w, p)
-    print(f"\n{len(w)} plates | mean abs error {np.abs(p - w).mean():.1f} g | mean bias {(p - w).mean():+.1f} g "
+    rep = site_report(w, p, max_g=args.max_g)
+    if rep["fitted_on"] == "leftover_sized" and rep["plates_fitted"] < rep["plates"]:
+        print(f"\nFitting on the {rep['plates_fitted']} plates under {args.max_g:.0f} g (leftover-sized); "
+              f"{rep['plates'] - rep['plates_fitted']} heavier plates are listed above but left out of the fit.")
+    elif rep["fitted_on"] == "all":
+        print(f"\nFewer than {MIN_PLATES} plates under {args.max_g:.0f} g, so fitting on all {rep['plates']}.")
+    print(f"\n{rep['plates_fitted']} plates | mean abs error {rep['mae_g']:.1f} g | mean bias {rep['bias_g']:+.1f} g "
           f"(model: {est.name}, PLATE_CAMERA_ZOOM={s.camera_zoom})")
-    q = leave_one_out(w, p)
-    print(f"Correction factor {f:.3f} (95% interval {lo:.3f} to {hi:.3f}); with it, on plates it wasn't fitted on "
-          f"(leave-one-out): mean abs error {np.abs(q - w).mean():.1f} g, mean bias {(q - w).mean():+.1f} g "
-          f"(in-sample, optimistic: {np.abs(p * f - w).mean():.1f} g)")
-    r = p - w
-    half = 1.96 * r.std(ddof=1) / np.sqrt(len(r))
-    print(f"The bias is known to about +-{half:.1f} g so far.", end=" ")
-    if half > TARGET_HALF_WIDTH_G:
-        more = int(np.ceil((1.96 * r.std(ddof=1) / TARGET_HALF_WIDTH_G) ** 2)) - len(r)
-        print(f"About {more} more weighed plates would pin it to +-{TARGET_HALF_WIDTH_G:.0f} g; keep adding weeks.")
+    lo, hi = rep["interval"]
+    print(f"Correction factor {rep['factor']:.3f} (95% interval {lo:.3f} to {hi:.3f}); with it, on plates it wasn't "
+          f"fitted on (leave-one-out): mean abs error {rep['mae_g_after']:.1f} g, mean bias {rep['bias_g_after']:+.1f} g "
+          f"(in-sample, optimistic: {rep['mae_g_after_in_sample']:.1f} g)")
+    print(f"The bias is known to about +-{rep['bias_known_to_g']:.1f} g so far.", end=" ")
+    if rep["more_plates_for_target"]:
+        print(f"About {rep['more_plates_for_target']} more weighed plates would pin it to +-{rep['target_g']:.0f} g; "
+              "keep adding weeks.")
     else:
         print("That is enough: weigh a few plates now and then to catch changes.")
-    if lo > 1.0 or hi < 1.0:
-        print(f"The model reads this site consistently {'low' if f > 1 else 'high'}. Set:  PLATE_GRAMS_FACTOR={f:.3f}")
+    if rep["clear_bias"]:
+        print(f"The model reads this site consistently {'low' if rep['factor'] > 1 else 'high'}. "
+              f"Set:  PLATE_GRAMS_FACTOR={rep['factor']:.3f}  (or press Apply on the app's Setup page)")
     else:
         print("No clear bias at this site: leave PLATE_GRAMS_FACTOR at 1.0 and check again next week.")
     if s.grams_factor != 1.0:

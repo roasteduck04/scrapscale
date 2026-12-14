@@ -209,7 +209,8 @@ def warns(pred: np.ndarray, max_log_zoom: float, max_tilt: float, max_shift: flo
 
 def choose_limits(pred: np.ndarray, names: np.ndarray, budget: float = FALSE_WARNINGS) -> dict:
     """Limits that catch the most re-framed validation photos while warning on at most `budget` of the
-    untouched ones. Coarse grid search; ties go to the loosest limits."""
+    untouched ones. Coarse grid search; ties go to the loosest limits. If no limits in the grid meet the
+    budget (a few very varied photos), the loosest ones: the check then warns only on gross re-framings."""
     clean, bad = names == "untouched", names != "untouched"
     best, best_key = None, None
     for zl in ZOOM_GRID:
@@ -223,7 +224,7 @@ def choose_limits(pred: np.ndarray, names: np.ndarray, budget: float = FALSE_WAR
                 if best_key is None or key > best_key:
                     best, best_key = dict(max_log_zoom=float(zl), max_tilt=float(tl), max_shift=float(sl)), key
     if best is None:
-        raise RuntimeError("no limits meet the false-warning budget")
+        return dict(max_log_zoom=float(ZOOM_GRID[-1]), max_tilt=float(TILT_GRID[-1]), max_shift=float(SHIFT_GRID[-1]))
     return best
 
 
@@ -276,28 +277,40 @@ def save_head(path: Path, mean, scale, ridge, limits: dict, embed):
              **{k: np.array(v) for k, v in limits.items()})
 
 
-def fit_site(embed, images: list[Image.Image], groups: list[str], augs: int = 3, seed: int = 11, folds: int = 3):
-    """Retrain the check on one site's own photos of normally framed plates (no labels needed: the
-    re-framings are the labels). The warning limits are chosen on out-of-fold predictions, folds by
-    plate, with the same false-warning budget. Returns (mean, scale, ridge, limits, out-of-fold summary)."""
-    from sklearn.linear_model import Ridge
+SITE_MARGIN = 1.0  # site checks: chosen limits are widened by this factor (see ml.external_eval)
 
+
+def site_embeddings(embed, images: list[Image.Image], groups: list[str], augs: int = 3, seed: int = 11) -> dict:
+    """Embed one site's photos of normal plates: `augs` random re-framings of each (the training set, with
+    their known settings as labels) and the fixed PROBES (to choose the warning limits)."""
     rng = random.Random(seed)
-    tr_ims, tr_y, tr_g, pr_ims, pr_names, pr_g = [], [], [], [], [], []
-    for im, g in zip(images, groups):
+    tr_ims, tr_y, tr_g, tr_i, pr_ims, pr_names, pr_g, pr_i = [], [], [], [], [], [], [], []
+    for i, (im, g) in enumerate(zip(images, groups)):
         im = im.convert("RGB")
         for _ in range(augs):
             a, t = random_reframe(im, rng)
             tr_ims.append(a)
             tr_y.append(t)
             tr_g.append(g)
+            tr_i.append(i)
         for name, p in PROBES.items():
             pr_ims.append(reframe(im, **p))
             pr_names.append(name)
             pr_g.append(g)
-    x, y, tg = _embed_all(embed, tr_ims)[0], np.array(tr_y), np.array(tr_g)
-    xp, names, pg = _embed_all(embed, pr_ims)[0], np.array(pr_names), np.array(pr_g)
-    fold = {g: i % folds for i, g in enumerate(sorted(set(groups)))}
+            pr_i.append(i)
+    return {"x": _embed_all(embed, tr_ims)[0], "y": np.array(tr_y), "groups": np.array(tr_g), "image": np.array(tr_i),
+            "xp": _embed_all(embed, pr_ims)[0], "names": np.array(pr_names), "probe_groups": np.array(pr_g),
+            "probe_image": np.array(pr_i)}
+
+
+def fit_site_from(e: dict, folds: int = 3, margin: float = SITE_MARGIN):
+    """Fit the check on site_embeddings output. Warning limits are chosen on out-of-fold predictions
+    (folds by plate) with the usual false-warning budget, then widened by `margin`. Returns
+    (mean, scale, ridge, limits, out-of-fold summary at those limits)."""
+    from sklearn.linear_model import Ridge
+
+    x, y, tg, xp, names, pg = e["x"], e["y"], e["groups"], e["xp"], e["names"], e["probe_groups"]
+    fold = {g: i % folds for i, g in enumerate(sorted(set(tg.tolist())))}
     oof = np.zeros((len(xp), 3))
     for f in range(folds):
         fit_m = np.array([fold[g] != f for g in tg])
@@ -305,10 +318,24 @@ def fit_site(embed, images: list[Image.Image], groups: list[str], augs: int = 3,
         m_, s_ = x[fit_m].mean(0), x[fit_m].std(0) + 1e-6
         r = Ridge(alpha=10.0).fit((x[fit_m] - m_) / s_, y[fit_m])
         oof[out_m] = ((xp[out_m] - m_) / s_) @ r.coef_.T + r.intercept_
-    limits = choose_limits(oof, names)
+    limits = {k: float(v * margin) for k, v in choose_limits(oof, names).items()}
     mean, scale = x.mean(0), x.std(0) + 1e-6
     ridge = Ridge(alpha=10.0).fit((x - mean) / scale, y)
     return mean, scale, ridge, limits, summarise(oof, names, limits)
+
+
+def subset(e: dict, images) -> dict:
+    """site_embeddings output restricted to some of its photos (by index), for experiments that refit on
+    many random subsets without embedding again."""
+    m, mp = np.isin(e["image"], list(images)), np.isin(e["probe_image"], list(images))
+    return {k: v[mp] if k in ("xp", "names", "probe_groups", "probe_image") else v[m] for k, v in e.items()}
+
+
+def fit_site(embed, images: list[Image.Image], groups: list[str], augs: int = 3, seed: int = 11, folds: int = 3,
+             margin: float = SITE_MARGIN):
+    """Retrain the check on one site's own photos of normally framed plates (no labels needed: the
+    re-framings are the labels). See site_embeddings and fit_site_from."""
+    return fit_site_from(site_embeddings(embed, images, groups, augs, seed), folds, margin)
 
 
 def site_main(args):
@@ -319,8 +346,8 @@ def site_main(args):
         raise SystemExit(f"only {len(photos)} photos in {args.site}; take about 50, "
                          "each a normal returned plate photographed from the stand")
     if len(photos) < 50:
-        print(f"Warning: {len(photos)} photos. Tested on a new site, 20 photos gave an unstable check (22% false "
-              "warnings) and 50 gave 4%; take about 50 for real use.")
+        print(f"Warning: {len(photos)} photos. On a fixed camera, 50 different plates gave about 6% false warnings "
+              "(3-13% depending on the plates) and 20 gave 10% (6-26%); take about 50 for real use.")
     embed = _embedder(Path(args.model_dir) / "mass_finetuned.pt")
     from PIL import ImageOps
 

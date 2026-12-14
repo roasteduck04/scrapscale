@@ -3360,190 +3360,461 @@
       },
       "share_left_baseline_constant_mae": 0.369
     },
-    "framing_site_adaptation": {
-      "what": "the framing check retrained on photos of the 12 training meals from the new site (no labels), limits chosen out-of-fold by meal; scored once on the 4 test meals (160 photos, each also re-framed 4 ways). mae_g_* compare the model's error on normal test photos the check warns on vs passes.",
-      "runs": {
-        "215": {
-          "photos": 215,
-          "meals": 12,
-          "limits": {
-            "max_log_zoom": 0.24000000000000002,
-            "max_tilt": 14.0,
-            "max_shift": 0.1
+    "framing_site": {
+      "what": "The framing check retrained per site (ml.framing.fit_site), as the app's Setup page does, scored on photos of plates it never saw, over many random draws of the site's photos (one draw can be lucky).",
+      "draws": 20,
+      "margins": [
+        1.0,
+        1.25,
+        1.5
+      ],
+      "rule": "smallest margin with median false alarms <= 10% on LeFood test plates with 50 site photos",
+      "lefood": {
+        "20_photos_margin_1.0": {
+          "untouched": {
+            "median": 0.103,
+            "range_80pct": [
+              0.059,
+              0.261
+            ]
           },
-          "train_out_of_fold": {
-            "untouched": {
-              "n": 215,
-              "warned": 0.042
-            },
-            "closer_1.5x": {
-              "n": 215,
-              "warned": 0.972
-            },
-            "further_0.6x": {
-              "n": 215,
-              "warned": 0.995
-            },
-            "tilted_35deg": {
-              "n": 215,
-              "warned": 0.726
-            },
-            "off_centre_25pct": {
-              "n": 215,
-              "warned": 0.967
-            }
+          "closer_1.5x": {
+            "median": 0.98,
+            "range_80pct": [
+              0.913,
+              1.0
+            ]
           },
-          "test": {
-            "untouched": {
-              "n": 160,
-              "warned": 0.081,
-              "mae_g_warned": 9.0,
-              "mae_g_not_warned": 13.0
-            },
-            "closer_1.5x": {
-              "n": 160,
-              "warned": 0.863
-            },
-            "further_0.6x": {
-              "n": 160,
-              "warned": 1.0
-            },
-            "tilted_35deg": {
-              "n": 160,
-              "warned": 0.944
-            },
-            "off_centre_25pct": {
-              "n": 160,
-              "warned": 0.988
-            }
+          "further_0.6x": {
+            "median": 0.99,
+            "range_80pct": [
+              0.937,
+              1.0
+            ]
           },
-          "test_false_alarms_per_meal": {
-            "538369": 0.2,
-            "538642": 0.0,
-            "539002": 0.1,
-            "539006": 0.025
+          "tilted_35deg": {
+            "median": 0.637,
+            "range_80pct": [
+              0.257,
+              0.855
+            ]
+          },
+          "off_centre_25pct": {
+            "median": 0.6,
+            "range_80pct": [
+              0.265,
+              0.848
+            ]
           }
         },
-        "50": {
-          "photos": 50,
-          "meals": 12,
-          "limits": {
-            "max_log_zoom": 0.23,
-            "max_tilt": 19.0,
-            "max_shift": 0.09
+        "20_photos_margin_1.25": {
+          "untouched": {
+            "median": 0.067,
+            "range_80pct": [
+              0.006,
+              0.101
+            ]
           },
-          "train_out_of_fold": {
-            "untouched": {
-              "n": 50,
-              "warned": 0.04
-            },
-            "closer_1.5x": {
-              "n": 50,
-              "warned": 0.96
-            },
-            "further_0.6x": {
-              "n": 50,
-              "warned": 1.0
-            },
-            "tilted_35deg": {
-              "n": 50,
-              "warned": 0.6
-            },
-            "off_centre_25pct": {
-              "n": 50,
-              "warned": 0.84
-            }
+          "closer_1.5x": {
+            "median": 0.96,
+            "range_80pct": [
+              0.866,
+              0.981
+            ]
           },
-          "test": {
-            "untouched": {
-              "n": 160,
-              "warned": 0.037,
-              "mae_g_warned": 8.6,
-              "mae_g_not_warned": 12.8
-            },
-            "closer_1.5x": {
-              "n": 160,
-              "warned": 1.0
-            },
-            "further_0.6x": {
-              "n": 160,
-              "warned": 1.0
-            },
-            "tilted_35deg": {
-              "n": 160,
-              "warned": 0.794
-            },
-            "off_centre_25pct": {
-              "n": 160,
-              "warned": 0.95
-            }
+          "further_0.6x": {
+            "median": 0.937,
+            "range_80pct": [
+              0.584,
+              1.0
+            ]
           },
-          "test_false_alarms_per_meal": {
-            "538369": 0.0,
-            "538642": 0.025,
-            "539002": 0.125,
-            "539006": 0.0
+          "tilted_35deg": {
+            "median": 0.28,
+            "range_80pct": [
+              0.085,
+              0.672
+            ]
+          },
+          "off_centre_25pct": {
+            "median": 0.293,
+            "range_80pct": [
+              0.091,
+              0.545
+            ]
           }
         },
-        "20": {
-          "photos": 20,
-          "meals": 9,
-          "limits": {
-            "max_log_zoom": 0.21000000000000002,
-            "max_tilt": 11.0,
-            "max_shift": 0.12
+        "20_photos_margin_1.5": {
+          "untouched": {
+            "median": 0.023,
+            "range_80pct": [
+              0.006,
+              0.081
+            ]
           },
-          "train_out_of_fold": {
-            "untouched": {
-              "n": 20,
-              "warned": 0.05
-            },
-            "closer_1.5x": {
-              "n": 20,
-              "warned": 0.95
-            },
-            "further_0.6x": {
-              "n": 20,
-              "warned": 1.0
-            },
-            "tilted_35deg": {
-              "n": 20,
-              "warned": 0.85
-            },
-            "off_centre_25pct": {
-              "n": 20,
-              "warned": 0.55
-            }
+          "closer_1.5x": {
+            "median": 0.87,
+            "range_80pct": [
+              0.652,
+              0.98
+            ]
           },
-          "test": {
-            "untouched": {
-              "n": 160,
-              "warned": 0.219,
-              "mae_g_warned": 8.5,
-              "mae_g_not_warned": 13.8
-            },
-            "closer_1.5x": {
-              "n": 160,
-              "warned": 0.869
-            },
-            "further_0.6x": {
-              "n": 160,
-              "warned": 1.0
-            },
-            "tilted_35deg": {
-              "n": 160,
-              "warned": 0.95
-            },
-            "off_centre_25pct": {
-              "n": 160,
-              "warned": 0.887
-            }
+          "further_0.6x": {
+            "median": 0.913,
+            "range_80pct": [
+              0.338,
+              0.975
+            ]
           },
-          "test_false_alarms_per_meal": {
-            "538369": 0.0,
-            "538642": 0.15,
-            "539002": 0.675,
-            "539006": 0.05
+          "tilted_35deg": {
+            "median": 0.15,
+            "range_80pct": [
+              0.031,
+              0.275
+            ]
+          },
+          "off_centre_25pct": {
+            "median": 0.227,
+            "range_80pct": [
+              0.123,
+              0.379
+            ]
+          }
+        },
+        "50_photos_margin_1.0": {
+          "untouched": {
+            "median": 0.063,
+            "range_80pct": [
+              0.033,
+              0.133
+            ]
+          },
+          "closer_1.5x": {
+            "median": 0.973,
+            "range_80pct": [
+              0.945,
+              0.994
+            ]
+          },
+          "further_0.6x": {
+            "median": 1.0,
+            "range_80pct": [
+              0.986,
+              1.0
+            ]
+          },
+          "tilted_35deg": {
+            "median": 0.577,
+            "range_80pct": [
+              0.259,
+              0.766
+            ]
+          },
+          "off_centre_25pct": {
+            "median": 0.82,
+            "range_80pct": [
+              0.607,
+              0.961
+            ]
+          }
+        },
+        "50_photos_margin_1.25": {
+          "untouched": {
+            "median": 0.027,
+            "range_80pct": [
+              0.013,
+              0.062
+            ]
+          },
+          "closer_1.5x": {
+            "median": 0.96,
+            "range_80pct": [
+              0.886,
+              0.987
+            ]
+          },
+          "further_0.6x": {
+            "median": 1.0,
+            "range_80pct": [
+              0.951,
+              1.0
+            ]
+          },
+          "tilted_35deg": {
+            "median": 0.26,
+            "range_80pct": [
+              0.137,
+              0.511
+            ]
+          },
+          "off_centre_25pct": {
+            "median": 0.77,
+            "range_80pct": [
+              0.513,
+              0.875
+            ]
+          }
+        },
+        "50_photos_margin_1.5": {
+          "untouched": {
+            "median": 0.013,
+            "range_80pct": [
+              0.006,
+              0.029
+            ]
+          },
+          "closer_1.5x": {
+            "median": 0.87,
+            "range_80pct": [
+              0.671,
+              0.974
+            ]
+          },
+          "further_0.6x": {
+            "median": 0.953,
+            "range_80pct": [
+              0.653,
+              0.994
+            ]
+          },
+          "tilted_35deg": {
+            "median": 0.1,
+            "range_80pct": [
+              0.047,
+              0.315
+            ]
+          },
+          "off_centre_25pct": {
+            "median": 0.567,
+            "range_80pct": [
+              0.397,
+              0.813
+            ]
+          }
+        },
+        "100_photos_margin_1.0": {
+          "untouched": {
+            "median": 0.08,
+            "range_80pct": [
+              0.039,
+              0.114
+            ]
+          },
+          "closer_1.5x": {
+            "median": 0.997,
+            "range_80pct": [
+              0.979,
+              1.0
+            ]
+          },
+          "further_0.6x": {
+            "median": 1.0,
+            "range_80pct": [
+              0.999,
+              1.0
+            ]
+          },
+          "tilted_35deg": {
+            "median": 0.55,
+            "range_80pct": [
+              0.427,
+              0.795
+            ]
+          },
+          "off_centre_25pct": {
+            "median": 0.96,
+            "range_80pct": [
+              0.932,
+              0.987
+            ]
+          }
+        },
+        "100_photos_margin_1.25": {
+          "untouched": {
+            "median": 0.027,
+            "range_80pct": [
+              0.007,
+              0.053
+            ]
+          },
+          "closer_1.5x": {
+            "median": 0.983,
+            "range_80pct": [
+              0.959,
+              0.993
+            ]
+          },
+          "further_0.6x": {
+            "median": 1.0,
+            "range_80pct": [
+              0.993,
+              1.0
+            ]
+          },
+          "tilted_35deg": {
+            "median": 0.307,
+            "range_80pct": [
+              0.179,
+              0.46
+            ]
+          },
+          "off_centre_25pct": {
+            "median": 0.883,
+            "range_80pct": [
+              0.687,
+              0.947
+            ]
+          }
+        },
+        "100_photos_margin_1.5": {
+          "untouched": {
+            "median": 0.013,
+            "range_80pct": [
+              0.007,
+              0.021
+            ]
+          },
+          "closer_1.5x": {
+            "median": 0.967,
+            "range_80pct": [
+              0.886,
+              0.981
+            ]
+          },
+          "further_0.6x": {
+            "median": 0.993,
+            "range_80pct": [
+              0.979,
+              1.0
+            ]
+          },
+          "tilted_35deg": {
+            "median": 0.12,
+            "range_80pct": [
+              0.069,
+              0.269
+            ]
+          },
+          "off_centre_25pct": {
+            "median": 0.823,
+            "range_80pct": [
+              0.659,
+              0.921
+            ]
+          }
+        }
+      },
+      "chosen_margin": 1.0,
+      "foodwaste_hf": {
+        "20_photos_margin_1.0": {
+          "untouched": {
+            "median": 0.037,
+            "range_80pct": [
+              0.006,
+              0.206
+            ]
+          },
+          "closer_1.5x": {
+            "median": 0.8,
+            "range_80pct": [
+              0.609,
+              0.994
+            ]
+          },
+          "further_0.6x": {
+            "median": 1.0,
+            "range_80pct": [
+              0.986,
+              1.0
+            ]
+          },
+          "tilted_35deg": {
+            "median": 0.866,
+            "range_80pct": [
+              0.362,
+              0.994
+            ]
+          },
+          "off_centre_25pct": {
+            "median": 0.75,
+            "range_80pct": [
+              0.385,
+              0.944
+            ]
+          }
+        },
+        "50_photos_margin_1.0": {
+          "untouched": {
+            "median": 0.075,
+            "range_80pct": [
+              0.019,
+              0.27
+            ]
+          },
+          "closer_1.5x": {
+            "median": 0.869,
+            "range_80pct": [
+              0.729,
+              0.97
+            ]
+          },
+          "further_0.6x": {
+            "median": 1.0,
+            "range_80pct": [
+              0.999,
+              1.0
+            ]
+          },
+          "tilted_35deg": {
+            "median": 0.912,
+            "range_80pct": [
+              0.677,
+              0.969
+            ]
+          },
+          "off_centre_25pct": {
+            "median": 0.875,
+            "range_80pct": [
+              0.709,
+              0.981
+            ]
+          }
+        },
+        "215_photos_margin_1.0": {
+          "untouched": {
+            "median": 0.081,
+            "range_80pct": [
+              0.081,
+              0.081
+            ]
+          },
+          "closer_1.5x": {
+            "median": 0.863,
+            "range_80pct": [
+              0.863,
+              0.863
+            ]
+          },
+          "further_0.6x": {
+            "median": 1.0,
+            "range_80pct": [
+              1.0,
+              1.0
+            ]
+          },
+          "tilted_35deg": {
+            "median": 0.944,
+            "range_80pct": [
+              0.944,
+              0.944
+            ]
+          },
+          "off_centre_25pct": {
+            "median": 0.988,
+            "range_80pct": [
+              0.988,
+              0.988
+            ]
           }
         }
       }

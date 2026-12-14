@@ -719,3 +719,69 @@ def test_restoring_dishes_and_long_names(make_client):
     assert c.delete(f"/api/menu/{small.json()['id']}").status_code == 204
     again = c.post("/api/menu", json={"name": long + " (small)", "portion_g": 180, "small_of": base["id"]})
     assert again.status_code == 201 and again.json()["id"] == small.json()["id"]
+
+
+class FactorMass(FakeMass):
+    """Applies the site's grams_factor like ml.predict.MassEstimator does."""
+    grams_factor = 1.0
+
+    def grams(self, img):
+        return self.g * self.grams_factor
+
+
+def test_weighed_plates_feed_the_scale_check_and_apply_corrects_past_readings(make_client, tmp_path):
+    mass = FactorMass(50.0)
+    c = make_client(mass=mass)
+    dish = chicken_rice_id(c)
+    ids = [post_tray(c, menu_item_id=dish).json()["id"] for _ in range(12)]
+    assert c.get(f"/api/trays/{ids[0]}").json()["raw_g"] == 50.0
+    assert c.get("/api/scale-check").json()["ready"] is False
+    assert c.post("/api/scale-check/apply", json={}).status_code == 409  # too few weighed plates
+    for i in ids:  # the scale says 40 g every time: the model reads this site 25% high
+        assert c.put(f"/api/trays/{i}/weighed", json={"weighed_g": 40}).json()["weighed_g"] == 40
+    rep = c.get("/api/scale-check").json()
+    assert rep["ready"] and rep["clear_bias"] and rep["suggested_factor"] == 0.8 and rep["mae_g"] == 10.0
+    rep = c.post("/api/scale-check/apply", json={}).json()
+    assert rep["current_factor"] == 0.8
+    assert c.get(f"/api/trays/{ids[0]}").json()["leftover_g"] == 40.0  # past readings by this model too
+    new = post_tray(c, menu_item_id=dish).json()  # and new ones
+    assert new["leftover_g"] == 40.0 and new["raw_g"] == 50.0
+    assert c.get("/api/health").json()["grams_factor"] == 0.8
+    # kept across a restart, over the environment's PLATE_GRAMS_FACTOR
+    again = create_app(Settings(db_path=tmp_path / "t.db", upload_dir=tmp_path / "up", model_dir=tmp_path / "m",
+                                vision_llm="off", grams_factor=1.0), mass_model=FactorMass(50.0))
+    assert TestClient(again).get("/api/health").json()["grams_factor"] == 0.8
+    c.post("/api/scale-check/apply", json={"reset": True})
+    assert c.get(f"/api/trays/{ids[0]}").json()["leftover_g"] == 50.0
+
+
+def test_weighing_window_and_validation(make_client):
+    c = make_client(mass=FakeMass(), admin_token="s3cret")
+    tray_id = post_tray(c, menu_item_id=chicken_rice_id(c)).json()["id"]
+    assert c.put(f"/api/trays/{tray_id}/weighed", json={"weighed_g": -1}).status_code == 422
+    assert c.put("/api/trays/9999/weighed", json={"weighed_g": 10}).status_code == 404
+    c.app.state.conn.execute("UPDATE trays SET created_at = '2020-01-01T12:00:00' WHERE id = ?", (tray_id,))
+    c.app.state.conn.commit()
+    assert c.put(f"/api/trays/{tray_id}/weighed", json={"weighed_g": 10}).status_code == 409  # too old for staff
+    r = c.put(f"/api/trays/{tray_id}/weighed", json={"weighed_g": 10}, headers={"X-Admin-Token": "s3cret"})
+    assert r.status_code == 200 and r.json()["weighed_g"] == 10
+    assert c.post("/api/scale-check/apply", json={"reset": True}).status_code == 401  # admin only
+
+
+def test_framing_setup_needs_a_model_with_a_framing_check(make_client):
+    c = make_client(mass=FakeMass())
+    post_tray(c, menu_item_id=chicken_rice_id(c))
+    st = c.get("/api/framing-setup").json()
+    assert st["available"] is False and st["photos"] == 1 and st["state"] == "idle" and st["recommended"] == 50
+    assert c.post("/api/framing-setup").status_code == 409
+
+
+def test_framing_setup_counts_scans_saved_despite_a_warning(make_client):
+    c = make_client(mass=FakeMass())
+    dish = chicken_rice_id(c)
+    for i in range(4):
+        post_tray(c, menu_item_id=dish)
+    c.app.state.conn.execute("UPDATE trays SET notes = 'saved despite framing warning (too close)' WHERE id = 1")
+    c.app.state.conn.commit()
+    use = c.get("/api/framing-setup").json()["in_use"]
+    assert use == {"since": None, "scans": 4, "saved_despite_warning": 1}

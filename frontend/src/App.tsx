@@ -3,6 +3,7 @@ import { api, type Health } from "./api";
 import Capture from "./pages/Capture";
 import Trays from "./pages/Trays";
 import Menu from "./pages/Menu";
+import Setup from "./pages/Setup";
 
 // The dashboard pulls in the charting library; a phone at the tray return only needs the scan page.
 const Dashboard = lazy(() => import("./pages/Dashboard"));
@@ -12,6 +13,7 @@ const PAGES = [
   { hash: "#/capture", label: "Scan a tray" },
   { hash: "#/trays", label: "Tray log" },
   { hash: "#/menu", label: "Menu & portions" },
+  { hash: "#/setup", label: "Setup" },
 ] as const;
 
 function useHash() {
@@ -58,6 +60,7 @@ export default function App() {
     hash === "#/capture" ? <Capture health={health} /> :
     hash === "#/trays" ? <Trays /> :
     hash === "#/menu" ? <Menu /> :
+    hash === "#/setup" ? <Setup /> :
     <Suspense fallback={<p className="sub">Loading…</p>}><Dashboard /></Suspense>;
 
   return (

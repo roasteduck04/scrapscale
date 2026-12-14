@@ -192,42 +192,95 @@ def summary(y: np.ndarray, p: np.ndarray) -> dict:
             "correlation": round(float(np.corrcoef(y, p)[0, 1]), 2) if len(y) > 2 else None}
 
 
-def framing_site_adaptation(hf: list[dict], got: dict, model_dir: str, sizes=(0, 50, 20), seed: int = 0) -> dict:
-    """The framing check, retrained the way a new site would (ml.framing.fit_site) on photos from the
-    Food Waste Dataset's 12 training meals, then scored once on its 4 test meals: normal photos and
-    re-framings. Run with all 215 training photos and with random subsets of 50 and 20 (the sizes the
-    setup guide asks for). Test meals never enter training; folds inside fit_site are by meal."""
-    import random
+def _probe_set(embed, rows: list[dict]):
+    """Each test photo as taken plus its PROBES re-framings, embedded once."""
+    from ml.framing import PROBES, _embed_all, reframe
 
-    from ml.framing import PROBES, _embedder, _embed_all, fit_site, reframe, summarise, warns
-
-    embed = _embedder(Path(model_dir) / "mass_finetuned.pt")
-    train = [r for r in hf if r["key"].startswith("train/")]
-    test = [r for r in hf if r["key"].startswith("test/")]
-    ims, names, meal, err = [], [], [], []
-    for r in test:
+    ims, names = [], []
+    for r in rows:
         im = r["load"]().convert("RGB")
         for name, p in PROBES.items():
             ims.append(reframe(im, **p))
             names.append(name)
-            meal.append(r["group"])
-            err.append(abs(float(got[r["key"]]["read_g"]) - r["true_g"]) if name == "untouched" else np.nan)
-    x = _embed_all(embed, ims)[0]
-    names, meal, err = np.array(names), np.array(meal), np.array(err)
-    u = names == "untouched"
-    out = {"what": "the framing check retrained on photos of the 12 training meals from the new site (no labels), "
-                   "limits chosen out-of-fold by meal; scored once on the 4 test meals (160 photos, each also "
-                   "re-framed 4 ways). mae_g_* compare the model's error on normal test photos the check "
-                   "warns on vs passes.", "runs": {}}
-    for size in sizes:
-        pick = train if not size else random.Random(seed).sample(train, size)
-        mean, scale, ridge, limits, oof = fit_site(embed, [r["load"]() for r in pick], [r["group"] for r in pick])
-        pred = ((x - mean) / scale) @ ridge.coef_.T + ridge.intercept_
-        w = warns(pred, **limits)
-        out["runs"][str(len(pick))] = {
-            "photos": len(pick), "meals": len({r["group"] for r in pick}), "limits": limits,
-            "train_out_of_fold": oof, "test": summarise(pred, names, limits, abs_err=err),
-            "test_false_alarms_per_meal": {m: round(float(w[u & (meal == m)].mean()), 3) for m in sorted(set(meal))}}
+    return _embed_all(embed, ims)[0], np.array(names)
+
+
+def _score(e: dict, xt: np.ndarray, names: np.ndarray, margin: float) -> dict:
+    from ml.framing import PROBES, fit_site_from, warns
+
+    mean, scale, ridge, limits, _ = fit_site_from(e, margin=margin)
+    w = warns(((xt - mean) / scale) @ ridge.coef_.T + ridge.intercept_, **limits)
+    return {name: float(w[names == name].mean()) for name in PROBES}
+
+
+def _spread(runs: list[dict]) -> dict:
+    return {k: {"median": round(float(np.median([r[k] for r in runs])), 3),
+                "range_80pct": [round(float(v), 3) for v in np.percentile([r[k] for r in runs], [10, 90])]}
+            for k in runs[0]}
+
+
+SITE_MARGINS = (1.0, 1.25, 1.5)
+MAX_FALSE_ALARMS = 0.10  # rule for picking the margin, written before the results
+
+
+def framing_site_experiment(hf: list[dict], lf: list[dict], model_dir: str, draws: int = 20, seed: int = 0) -> dict:
+    """The framing check retrained per site (ml.framing.fit_site), as the app's Setup page does, scored
+    on photos of plates it never saw, over many random draws of the site's photos (one draw can be lucky).
+
+    * LeFood-Set: one fixed tripod camera and 524 distinct plates, so "N photos from the stand" really is
+      N different plates. Pool of 150 plates to draw from, 150 other plates to test on.
+    * Food Waste Dataset: only 16 distinct plates (12 to draw photos from, 4 to test on), each photographed
+      many times: a site with little variety.
+
+    Margin: the warning limits picked out-of-fold can be widened by a margin. Rule fixed before the
+    results: use the smallest margin in SITE_MARGINS whose median false-alarm rate on LeFood's test plates
+    with 50 site photos is at most MAX_FALSE_ALARMS; the Food Waste Dataset is then only reported."""
+    from ml.framing import _embedder, site_embeddings, subset
+
+    embed = _embedder(Path(model_dir) / "mass_finetuned.pt")
+    rng = np.random.default_rng(seed)
+    cache = EXT / "framing_site_cache"  # embeddings take ~30 min on a CPU; the draws and fits don't
+
+    def cached(name, make):
+        f = cache / f"{name}.npz"
+        if f.exists():
+            return dict(np.load(f, allow_pickle=False))
+        d = make()
+        cache.mkdir(parents=True, exist_ok=True)
+        np.savez(f, **d)
+        return d
+
+    out: dict = {"what": framing_site_experiment.__doc__.split("\n\n")[0].replace("\n    ", " "),
+                 "draws": draws, "margins": list(SITE_MARGINS), "rule": f"smallest margin with median false alarms "
+                 f"<= {MAX_FALSE_ALARMS:.0%} on LeFood test plates with 50 site photos"}
+
+    after = [r for r in lf if r["source"] == "lefood_after"]
+    order = rng.permutation(len(after))
+    pool, test = [after[i] for i in order[:150]], [after[i] for i in order[150:300]]
+    e = cached("lefood_pool", lambda: site_embeddings(embed, [r["load"]() for r in pool], [r["group"] for r in pool]))
+    t = cached("lefood_test", lambda: dict(zip(("x", "names"), _probe_set(embed, test))))
+    xt, nt = t["x"], t["names"]
+    lefood = {}
+    for size in (20, 50, 100):
+        for m in SITE_MARGINS:
+            runs = [_score(subset(e, rng.choice(len(pool), size, replace=False)), xt, nt, m) for _ in range(draws)]
+            lefood[f"{size}_photos_margin_{m}"] = _spread(runs)
+    out["lefood"] = lefood
+    ok = [m for m in SITE_MARGINS if lefood[f"50_photos_margin_{m}"]["untouched"]["median"] <= MAX_FALSE_ALARMS]
+    out["chosen_margin"] = ok[0] if ok else None
+
+    train = [r for r in hf if r["key"].startswith("train/")]
+    test = [r for r in hf if r["key"].startswith("test/")]
+    e = cached("hf_pool", lambda: site_embeddings(embed, [r["load"]() for r in train], [r["group"] for r in train]))
+    t = cached("hf_test", lambda: dict(zip(("x", "names"), _probe_set(embed, test))))
+    xt, nt = t["x"], t["names"]
+    german = {}
+    for size in (20, 50, len(train)):
+        for m in sorted({1.0, out["chosen_margin"] or 1.0}):
+            runs = [_score(subset(e, rng.choice(len(train), size, replace=False)), xt, nt, m)
+                    for _ in range(draws if size < len(train) else 1)]
+            german[f"{size}_photos_margin_{m}"] = _spread(runs)
+    out["foodwaste_hf"] = german
     return out
 
 
@@ -319,7 +372,7 @@ def main():
     }
 
     if not args.limit:
-        out["framing_site_adaptation"] = framing_site_adaptation(hf, got, args.model_dir)
+        out["framing_site"] = framing_site_experiment(hf, lf, args.model_dir)
 
     report = json.loads(METRICS.read_text()) if METRICS.exists() else {}
     report["external"] = out

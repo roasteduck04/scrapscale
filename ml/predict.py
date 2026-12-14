@@ -34,6 +34,8 @@ CALIBRATION = "mass_finetuned.calibration.json"  # from ml.calibrate; belongs to
 
 class MassEstimator:
     framing = None  # ml.framing.FramingHead when the fine-tuned model has one
+    framing_source = None  # "site" (retrained on this stand's photos) or "default" (Nutrition5k's)
+    embed = None  # fine-tuned model only: images -> (embeddings, log grams), for ml.framing.fit_site
 
     def __init__(self, model_dir: str | Path, camera_zoom: float = 1.0, rotations=ROTATIONS,
                  grams_factor: float = 1.0, calibrated: bool = True, framing_head: str | Path | None = None):
@@ -128,14 +130,25 @@ class MassEstimator:
                 # also the embedding of the first (unturned) view, for the framing check
                 return model.head(feats).squeeze(1).float().cpu().numpy(), feats[0].float().cpu().numpy()
 
+        def embed(ims: list[Image.Image]) -> tuple[np.ndarray, np.ndarray]:
+            with torch.inference_mode():
+                x = torch.stack([tf(im.convert("RGB")) for im in ims]).to(device)
+                feats = model.features(x)
+                return feats.float().cpu().numpy(), model.head(feats).squeeze(1).float().cpu().numpy()
+
         self._predict = predict_log
+        self.embed = embed
+
+    def prepared(self, image: Image.Image) -> Image.Image:
+        """The photo as the model sees it (camera calibration, crop), before the quarter turns."""
+        return prepare(zoom(image.convert("RGB"), self.camera_zoom), self.crop)
 
     def grams(self, image: Image.Image) -> float:
         return self.read(image)[0]
 
     def read(self, image: Image.Image) -> tuple[float, dict | None]:
         """Grams, and the framing check (ml.framing) when this model has one: None otherwise."""
-        image = prepare(zoom(image.convert("RGB"), self.camera_zoom), self.crop)
+        image = self.prepared(image)
         views = [image.rotate(r, expand=True) if r else image for r in self.rotations]
         a, b = self.calibration
         logs, feat = self._predict(views)

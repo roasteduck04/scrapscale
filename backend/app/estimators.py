@@ -48,6 +48,7 @@ class Analysis:
     llm_leftover_g: float | None = None
     notes: str = ""
     framing: dict | None = None  # ml.framing check of the photo, when the model has one
+    raw_g: float | None = None  # the model's reading before the site's scale factor
 
 
 # Concurrent scans queue for the model instead of each running a 1 GB model pass at once.
@@ -364,7 +365,11 @@ def analyze(
     else:
         raise EstimationError("no estimator is available; enter how much was left")
 
+    raw = None
+    if method == "model":
+        raw = round(grams / (getattr(mass_model, "grams_factor", 1.0) or 1.0), 1)
     return Analysis(
+        raw_g=raw,
         menu_item_id=item.id,
         leftover_g=round(min(grams, item.portion_g * 1.5), 1),  # cap absurd over-estimates
         portion_g=item.portion_g,

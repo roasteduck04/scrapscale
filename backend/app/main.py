@@ -46,6 +46,12 @@ MAX_PHOTO_BYTES = 12 * 1024 * 1024
 CLEAN_MARGIN = 1.25
 # How long after a scan staff can still mark it clean without the admin token.
 CLEAN_WINDOW_MIN = 15
+# How long after a scan staff can add the scale's weight without the admin token (the tray log can any time).
+WEIGH_WINDOW_MIN = 60
+# The framing check retrained in the app from the stand's own saved photos: how many it needs.
+FRAMING_MIN_PHOTOS, FRAMING_GOOD_PHOTOS, FRAMING_MAX_PHOTOS = 20, 50, 120
+# Above this share of scans saved despite a framing warning, the Setup page suggests retraining.
+FRAMING_RETRAIN_SHARE = 0.15
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 
@@ -65,6 +71,17 @@ class MenuIn(BaseModel):
     small_of: int | None = None
 
 
+class Weighed(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    # grams of food on the plate from the kitchen scale (the empty plate's weight subtracted); null clears it
+    weighed_g: float | None = Field(ge=0, le=5000)
+
+
+class ScaleApply(BaseModel):
+    reset: bool = False  # True: back to no correction (factor 1.0)
+
+
 class MenuPatch(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False)
 
@@ -79,6 +96,20 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
     settings = settings or Settings()
     settings.upload_dir.mkdir(parents=True, exist_ok=True)
     conn = db.connect(settings.db_path)
+
+    def site_setting(key: str) -> str | None:
+        row = conn.execute("SELECT value FROM site_settings WHERE key = ?", (key,)).fetchone()
+        return row[0] if row else None
+
+    def save_site_setting(key: str, value: str):
+        conn.execute("INSERT INTO site_settings (key, value) VALUES (?, ?) "
+                     "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, value))
+
+    # Set-up done in the app (Setup page) wins over the environment.
+    if (v := site_setting("grams_factor")) is not None:
+        settings.grams_factor = float(v)
+    if (v := site_setting("framing_head")) and Path(v).exists():
+        settings.framing_head = v
 
     state = {"vision": vision, "mass_model": mass_model, "built": vision is not None or mass_model is not None}
     build_lock = threading.Lock()
@@ -362,12 +393,12 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
             bones = conn.execute("SELECT inedible_g FROM menu_items WHERE id = ?", (result.menu_item_id,)).fetchone()[0]
             cur = conn.execute(
                 """INSERT INTO trays (created_at, menu_item_id, photo, leftover_g, portion_g, method,
-                                      dish_method, llm_leftover_g, notes, mostly_left, inedible_g, model)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                      dish_method, llm_leftover_g, notes, mostly_left, inedible_g, model, raw_g)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (datetime.now().isoformat(timespec="seconds"), result.menu_item_id, name, result.leftover_g,
                  result.portion_g, result.method, result.dish_method, result.llm_leftover_g, result.notes,
                  None if result.leftover_g - bones <= 0 else mostly_left, bones,
-                 getattr(mass, "name", None) if result.method == "model" else None))
+                 getattr(mass, "name", None) if result.method == "model" else None, result.raw_g))
             conn.commit()
         return cur.lastrowid
 
@@ -497,9 +528,147 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
         # Which model's error table applies, without loading the model: the fine-tuned one wins when present.
         mass = state["mass_model"]
         name = getattr(mass, "name", None) if mass is not None else estimators.installed_model_name(settings.model_dir)
-        bias_at = (lambda g: estimators.typical_bias_g(g, name)) if name else None
+        # once the site's own scale check has set a factor, the test-set bias no longer applies
+        bias_at = (lambda g: estimators.typical_bias_g(g, name)) if name and settings.grams_factor == 1.0 else None
         return stats.summary(conn, max(1, min(days, 365)), bias_at=bias_at, real_only=real_only,
                              cost_per_kg=settings.food_cost_per_kg, stall=stall or None)
+
+    # ------------------------------------------------------------ site set-up: weekly scale check
+
+    @app.put("/api/trays/{tray_id}/weighed", dependencies=[Depends(require_scan)])
+    def set_weighed(tray_id: int, body: Weighed, x_admin_token: str | None = Header(default=None)):
+        """The kitchen scale's grams of food for a scanned plate, for the weekly scale check. Staff at the
+        tray return can add it within an hour of the scan; with the admin token, any time."""
+        admin = not settings.admin_token or matches(x_admin_token, settings.admin_token)
+        with write_lock:
+            row = conn.execute("SELECT created_at FROM trays WHERE id = ? AND method != 'simulated'", (tray_id,)).fetchone()
+            if row is None:
+                raise HTTPException(404, "no such tray")
+            if not admin and datetime.now() - datetime.fromisoformat(row["created_at"]) > timedelta(minutes=WEIGH_WINDOW_MIN):
+                raise HTTPException(409, f"only a tray scanned in the last {WEIGH_WINDOW_MIN} minutes can be weighed "
+                                         "here; add it from the Tray log instead")
+            conn.execute("UPDATE trays SET weighed_g = ? WHERE id = ?", (body.weighed_g, tray_id))
+            conn.commit()
+        return tray(tray_id)
+
+    def scale_check_report() -> dict:
+        from ml.scale_check import site_report
+
+        mass = state["mass_model"]
+        name = getattr(mass, "name", None) if mass is not None else estimators.installed_model_name(settings.model_dir)
+        # the model's own readings (before any site factor) of plates that were also weighed, by the model
+        # in use: a different model has a different bias
+        rows = conn.execute("SELECT weighed_g, raw_g FROM trays WHERE weighed_g IS NOT NULL AND raw_g IS NOT NULL "
+                            "AND method = 'model' AND model IS ? ORDER BY id", (name,)).fetchall()
+        weighed_any = conn.execute("SELECT COUNT(*) FROM trays WHERE weighed_g IS NOT NULL AND method != 'simulated'").fetchone()[0]
+        rep = site_report([r["weighed_g"] for r in rows], [r["raw_g"] for r in rows])
+        return {**rep, "current_factor": settings.grams_factor, "model": name, "weighed_trays": weighed_any}
+
+    @app.get("/api/scale-check")
+    def get_scale_check():
+        """The cumulative scale check from every weighed plate so far (as scripts/check_scale.py)."""
+        return scale_check_report()
+
+    @app.post("/api/scale-check/apply", dependencies=[Depends(require_admin)])
+    def apply_scale_check(body: ScaleApply):
+        """Use the suggested factor (1.0 when there's no clear bias), or reset to 1.0. It applies to every
+        reading by this model, past and future: the bias belongs to the site and the model, not the week."""
+        rep = scale_check_report()
+        if body.reset:
+            f = 1.0
+        elif not rep["ready"]:
+            raise HTTPException(409, f"weigh at least {rep['min_plates']} scanned plates first ({rep['plates']} so far)")
+        else:
+            f = float(rep["suggested_factor"])
+        mass = state["mass_model"]
+        with write_lock:
+            settings.grams_factor = f
+            if mass is not None and hasattr(mass, "grams_factor"):
+                mass.grams_factor = f
+            conn.execute("UPDATE trays SET leftover_g = ROUND(MIN(raw_g * ?, portion_g * 1.5), 1) "
+                         "WHERE method = 'model' AND raw_g IS NOT NULL AND model IS ?", (f, rep["model"]))
+            save_site_setting("grams_factor", repr(f))
+            conn.commit()
+        log.info("site scale factor set to %s", f)
+        return scale_check_report()
+
+    # ------------------------------------------------------------ site set-up: framing check
+
+    framing_job: dict = {"state": "idle", "message": "", "result": None, "photos_used": None}
+
+    def framing_photos() -> list[Path]:
+        """The stand's own saved photos of real trays, newest first: one per tray, so one per plate."""
+        rows = conn.execute("SELECT photo FROM trays WHERE photo IS NOT NULL AND method != 'simulated' "
+                            "ORDER BY id DESC LIMIT ?", (FRAMING_MAX_PHOTOS,)).fetchall()
+        return [p for p in (settings.upload_dir / r["photo"] for r in rows) if p.exists()]
+
+    def framing_in_use() -> dict:
+        """Since the current check was set up: scans it warned on that staff saved anyway (a normal photo
+        it wrongly flagged, or a bad one kept), out of all model scans. A high share means: retrain."""
+        since = site_setting("framing_trained_at") or ""
+        row = conn.execute("SELECT COUNT(*) AS n, SUM(notes LIKE '%saved despite framing warning%') AS warned "
+                           "FROM trays WHERE method = 'model' AND created_at >= ?", (since,)).fetchone()
+        return {"since": since or None, "scans": row["n"], "saved_despite_warning": row["warned"] or 0}
+
+    def framing_status() -> dict:
+        mass = state["mass_model"]
+        return {"in_use": framing_in_use(), "available": getattr(mass, "embed", None) is not None and getattr(mass, "framing", None) is not None,
+                "source": getattr(mass, "framing_source", None) if getattr(mass, "framing", None) is not None else None,
+                "photos": len(framing_photos()), "minimum": FRAMING_MIN_PHOTOS, "recommended": FRAMING_GOOD_PHOTOS,
+                "retrain_above": FRAMING_RETRAIN_SHARE,
+                "photo_days": settings.photo_days, **framing_job}
+
+    @app.get("/api/framing-setup")
+    def get_framing_setup():
+        return framing_status()
+
+    def train_framing(mass, paths: list[Path]):
+        from PIL import Image, ImageOps
+
+        from ml.framing import FramingHead, fit_site, save_head
+
+        try:
+            ims = []
+            for p in paths:
+                with Image.open(p) as im:
+                    ims.append(mass.prepared(ImageOps.exif_transpose(im)))
+            mean, scale, ridge, limits, oof = fit_site(mass.embed, ims, [p.name for p in paths])
+            out = settings.db_path.parent / "framing_head.site.npz"
+            save_head(out, mean, scale, ridge, limits, mass.embed)
+            head = FramingHead.load(out, lambda im: mass._predict([im])[1])
+            if head is None:
+                raise RuntimeError("the retrained check doesn't match the loaded model")
+            mass.framing, mass.framing_source = head, "site"
+            settings.framing_head = str(out)
+            with write_lock:
+                save_site_setting("framing_head", str(out))
+                save_site_setting("framing_trained_at", datetime.now().isoformat(timespec="seconds"))
+                conn.commit()
+            framing_job.update(state="done", message="", result=oof, finished_at=datetime.now().isoformat(timespec="seconds"))
+            log.info("framing check retrained on %d site photos: %s", len(paths), oof["untouched"])
+        except Exception as e:  # noqa: BLE001 - reported on the Setup page
+            log.exception("framing retrain failed")
+            framing_job.update(state="error", message=str(e))
+
+    @app.post("/api/framing-setup", status_code=202, dependencies=[Depends(require_admin)])
+    def start_framing_setup():
+        """Retrain the "retake this photo?" check on this stand's own saved photos, in the background
+        (a few minutes on a CPU; scans keep working, a little slower). Same method as
+        python -m ml.framing --site."""
+        _, mass = get_estimators()
+        st = framing_status()
+        if not st["available"]:
+            raise HTTPException(409, "the loaded model has no framing check to retrain")
+        if framing_job["state"] == "training":
+            raise HTTPException(409, "already retraining")
+        paths = framing_photos()
+        if len(paths) < FRAMING_MIN_PHOTOS:
+            raise HTTPException(409, f"needs at least {FRAMING_MIN_PHOTOS} saved photos of real trays "
+                                     f"({len(paths)} so far; about {FRAMING_GOOD_PHOTOS} is better)")
+        framing_job.update(state="training", message="", result=None, photos_used=len(paths),
+                           started_at=datetime.now().isoformat(timespec="seconds"), finished_at=None)
+        threading.Thread(target=train_framing, args=(mass, paths), daemon=True).start()
+        return framing_status()
 
     # ------------------------------------------------------------ built frontend (production)
 

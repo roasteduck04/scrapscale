@@ -206,7 +206,7 @@ export default function Capture({ health }: { health: Health | null }) {
                 <strong>Retake this photo?</strong>
                 <span>{framing.message} Not saved yet: a photo like this can be read far off (it read {fmt.g(framing.reading_g)} g).</span>
                 {health?.framing_source === "default" && (
-                  <span className="fine">This check hasn't been set up for this camera yet (setup step 3), so it may also warn on normal photos.</span>
+                  <span className="fine">This check hasn't been retrained for this camera yet, so it may also warn on normal photos: tap Save anyway for those, and retrain it on the <a href="#/setup">Setup</a> page once about 50 are saved.</span>
                 )}
                 <div className="btn-row">
                   <button className="btn primary small" onClick={() => input.current?.click()}>Retake photo</button>
@@ -328,6 +328,7 @@ function Result({ tray, preview, onNext, onChange, onUndone }: {
         </p>
       )}
       {tray.notes && <p style={{ margin: 0, color: "var(--ink-2)" }}>{tray.notes}</p>}
+      {tray.method === "model" && <WeighBox tray={tray} onChange={onChange} />}
       <div className="btn-row">
         <button className="btn primary" onClick={onNext}>Scan the next tray</button>
         {tray.method !== "simulated" && (
@@ -338,5 +339,73 @@ function Result({ tray, preview, onNext, onChange, onUndone }: {
         )}
       </div>
     </div>
+  );
+}
+
+const TARE_KEY = "platewise-empty-plate-g";
+
+/** The weekly scale check: staff weigh some scanned plates on a kitchen scale and type the grams here. */
+function WeighBox({ tray, onChange }: { tray: Tray; onChange: (t: Tray) => void }) {
+  const [open, setOpen] = useState(false);
+  const [reading, setReading] = useState("");
+  const [tare, setTare] = useState(() => localStorage.getItem(TARE_KEY) ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const food = reading === "" ? null : Number(reading) - Number(tare || 0);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (food == null || !Number.isFinite(food) || food < 0) {
+      setError("The scale reading must be at least the empty plate's weight.");
+      return;
+    }
+    setBusy(true);
+    try {
+      localStorage.setItem(TARE_KEY, tare || "0");
+      onChange(await api.setWeighed(tray.id, Math.round(food * 10) / 10));
+      setOpen(false);
+      setError(null);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (tray.weighed_g != null) {
+    return (
+      <div className="banner ok" role="status">
+        <span>
+          Weighed: {fmt.g(tray.weighed_g)} g of food on the scale; the model read {fmt.g(tray.leftover_g)} g. It counts
+          towards this week's <a href="#/setup">scale check</a>.
+        </span>
+      </div>
+    );
+  }
+  if (!open) {
+    return (
+      <button className="btn small" style={{ alignSelf: "flex-start" }} onClick={() => setOpen(true)}
+        title="About 20 weighed plates a week tell the app how far off it reads at this canteen">
+        Weighed it on the scale? Add the grams
+      </button>
+    );
+  }
+  return (
+    <form className="card stack" style={{ padding: 14, gap: 10, boxShadow: "none" }} onSubmit={save}>
+      <div className="row" style={{ alignItems: "flex-end" }}>
+        <div className="field"><label htmlFor="w-read">Scale: plate with leftovers, g</label>
+          <input id="w-read" type="number" inputMode="decimal" min={0} step="any" autoFocus required value={reading}
+            onChange={(e) => setReading(e.target.value)} /></div>
+        <div className="field"><label htmlFor="w-tare">Empty plate, g (remembered)</label>
+          <input id="w-tare" type="number" inputMode="decimal" min={0} step="any" value={tare}
+            onChange={(e) => setTare(e.target.value)} /></div>
+        <button className="btn primary small" type="submit" disabled={busy}>Save</button>
+      </div>
+      <span className="fine">
+        {food != null && Number.isFinite(food) && food >= 0 ? `${fmt.g(food)} g of food (bones included). ` : ""}
+        Weigh the plate as it came back, before scraping it.
+      </span>
+      {error && <div className="banner error" role="alert" style={{ margin: 0 }}>{error}</div>}
+    </form>
   );
 }

@@ -93,21 +93,32 @@ def test_estimator_applies_a_saved_calibration():
 
 def test_scale_check_leave_one_out_is_not_in_sample():
     """The weekly check reports the corrected error on plates the factor wasn't fitted on."""
-    import importlib.util
-    from pathlib import Path
-
     import numpy as np
 
-    spec = importlib.util.spec_from_file_location("check_scale", Path(__file__).resolve().parents[2] / "scripts" / "check_scale.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    from ml.scale_check import fit_factor, leave_one_out
+
     rng = np.random.default_rng(0)
     w = rng.uniform(40, 250, 20)
     p = w * 1.25 * rng.lognormal(0, 0.2, 20)  # reads ~25% high, noisily
-    q = mod.leave_one_out(w, p)
-    in_sample = np.abs(p * mod.fit_factor(w, p) - w).mean()
+    q = leave_one_out(w, p)
+    in_sample = np.abs(p * fit_factor(w, p) - w).mean()
     assert np.abs(q - w).mean() >= in_sample  # held-out error is never flattered
     assert abs((q - w).mean()) < abs((p - w).mean())  # but the correction still removes most of the bias
+
+
+def test_site_report_suggests_a_factor_only_for_a_clear_bias():
+    import numpy as np
+
+    from ml.scale_check import site_report
+
+    rng = np.random.default_rng(1)
+    w = rng.uniform(20, 140, 40)
+    assert site_report(w[:5], w[:5]) == {"plates": 5, "min_plates": 10, "ready": False}
+    high = site_report(w, w * 1.3 * rng.lognormal(0, 0.1, 40))  # reads 30% high
+    assert high["clear_bias"] and 0.7 < high["suggested_factor"] < 0.83 and high["mae_g_after"] < high["mae_g"]
+    none = site_report(w, w * rng.lognormal(0, 0.1, 40))  # no bias
+    assert not none["clear_bias"] and none["suggested_factor"] == 1.0
+    assert high["fitted_on"] == "leftover_sized" and high["plates_fitted"] == 40
 
 
 def test_reframe_keeps_the_photo_size_and_changes_what_it_shows():
@@ -175,3 +186,13 @@ def test_framing_check_can_be_retrained_on_a_sites_own_photos():
     assert oof["untouched"]["warned"] <= 0.05 + 1e-9  # the false-warning budget holds out of fold
     pred = ((embed(photos)[0] - mean) / scale) @ ridge.coef_.T + ridge.intercept_
     assert pred.shape == (8, 3) and warns(pred, **limits).dtype == bool
+
+    # embedded once, refitted on subsets (experiments), and a margin widens every limit
+    from ml.framing import fit_site_from, site_embeddings, subset
+
+    e = site_embeddings(embed, photos, [str(i) for i in range(8)], augs=4)
+    part = subset(e, [0, 2, 4, 6])
+    assert len(part["x"]) == 16 and set(part["image"].tolist()) == {0, 2, 4, 6} and len(part["xp"]) == 4 * 5
+    _, _, _, base, _ = fit_site_from(part, folds=2)
+    _, _, _, wide, _ = fit_site_from(part, folds=2, margin=1.5)
+    assert all(abs(wide[k] - 1.5 * base[k]) < 1e-9 for k in base)

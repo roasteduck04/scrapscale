@@ -44,6 +44,13 @@ CREATE TABLE IF NOT EXISTS portion_changes (
     kind            TEXT NOT NULL DEFAULT 'portion',  -- portion | small_option
     new_item_id     INTEGER REFERENCES menu_items(id)  -- the added small serving, for kind small_option
 );
+
+-- Site set-up made in the app (Setup page): the scale-check factor and the site's framing check.
+-- These override PLATE_GRAMS_FACTOR / PLATE_FRAMING_HEAD.
+CREATE TABLE IF NOT EXISTS site_settings (
+    key             TEXT PRIMARY KEY,
+    value           TEXT NOT NULL
+);
 """
 
 
@@ -59,7 +66,10 @@ def connect(path: Path) -> sqlite3.Connection:
     # databases created before a column existed get it added
     added = {
         # model: which mass model read the tray, so its error band stays right after a model update
-        "trays": [("mostly_left", "TEXT"), ("inedible_g", "REAL"), ("model", "TEXT")],
+        # raw_g: the model's reading before the site's scale factor (so a new factor can be applied to
+        # past readings); weighed_g: the kitchen scale's grams of food on the plate, for the scale check
+        "trays": [("mostly_left", "TEXT"), ("inedible_g", "REAL"), ("model", "TEXT"), ("raw_g", "REAL"),
+                  ("weighed_g", "REAL")],
         # archived: removed from the menu, kept so its trays and history still have a dish
         "menu_items": [("archived", "INTEGER NOT NULL DEFAULT 0")],
         "portion_changes": [("kind", "TEXT NOT NULL DEFAULT 'portion'"),
