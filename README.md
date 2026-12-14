@@ -27,7 +27,8 @@ dashboard on labelled simulated history.*
 2. **Which dish.** Staff pick the dish (one tap). Optionally a vision model (Claude) matches the plate to
    the menu; that path is tested against a mock server only, as it needs an API key.
 3. **How much is left.** Our model predicts the grams of food still on the plate, with the range the true
-   amount falls in 4 times in 5 (it held for 80.5% of test plates). It's a DINOv2 backbone with a
+   amount falls in 4 times in 5 (it held for 80.5% of test plates; on another kitchen's real leftovers,
+   64%, and 71% after its scale check). It's a DINOv2 backbone with a
    regression head, trained on Nutrition5k's weighed plates. A second small model, trained on the same
    backbone's features, checks the framing first: a photo taken too close, too far or off centre gets
    "retake?" instead of a wrong reading. Bones and shells are subtracted, so only avoidable waste counts.
@@ -136,6 +137,12 @@ only 30 a week (60 a side) it is about ±16, and a 20% fall barely does.
   20 plates a week weighed. The scan page shows each dish's count against its 30.
 - Set-up: calibrate the stand once from a photo of an empty plate; after about 50 scans, retrain the
   framing check with one button on the Setup page ([DEPLOY.md](docs/DEPLOY.md)).
+- Habits that keep it cheap: scan in fixed quiet slots (say 11:30–11:50 and 14:00–14:20) rather than at
+  the lunch peak, so the sample is regular and nobody is slowed down; a S$5 Bluetooth shutter on the
+  stand lets staff take the photo without touching the phone with dirty gloves; a sign at the tray
+  return says the camera photographs plates only (photos stay on the canteen's own PC and are
+  deleted after 30 days, `PLATE_PHOTO_DAYS`, while the grams stay), as Singapore's PDPA expects a notice
+  wherever a camera might catch a person.
 
 **The impact estimate, worked out:** 1,000 plates a day × 143 g × 300 days = 43 t of plate waste a year.
 How much of it the changed dishes carry is an assumption until a pilot measures it: we use a fifth to

@@ -108,7 +108,11 @@ Leftovers are smaller than full meals, so error by plate size matters more than 
   typical error", which held for only 62%, and a note where validation said the model read 5 g or more
   high or low at that reading; test didn't confirm those notes, so the app no longer shows them. Each model
   has its own table (`error_tables` in `metrics.json`, from validation only), so the small fallback shows
-  its own range. The portion advice sets the new serving from the upper end of a bootstrap range of what
+  its own range. **On real leftovers it is too narrow:** on the German care-home photos (16 meals,
+  scale weights) it held for 64% of photos as shipped, 71% after the leave-one-meal-out scale check, and
+  77% if the two widths are refitted on that site's own weighed plates (`foodwaste_hf.range_80_coverage`
+  in `metrics.json`). A new site should treat it as roughly a 2-in-3 range until it has weighed plates.
+  The portion advice sets the new serving from the upper end of a bootstrap range of what
   diners ate, a margin for this error.
 - **Regression to the mean:** the model over-estimates very light plates and under-estimates very full
   ones. Nutrition5k has one empty plate ("plate only", 1 g, left out of training): the model reads it as

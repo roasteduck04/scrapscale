@@ -329,9 +329,9 @@ function Result({ tray, preview, onNext, onChange, onUndone }: {
       {fixError && <div className="banner error" role="alert">{fixError}</div>}
       {tray.waste_range_g && (
         <p style={{ margin: 0, color: "var(--ink-2)", fontSize: 13 }}>
-          On weighed plates the model hadn't seen, the true amount fell inside this range 4 times in 5. One plate
-          is rough; the dashboard's dish averages over many trays are much closer, and the weekly scale check
-          measures any steady bias at this canteen.
+          On test plates like its training photos, the true amount fell inside this range 4 times in 5; on another
+          kitchen's real leftovers, about 2 times in 3 until that kitchen's scale check was applied (then 7 in 10).
+          One plate is rough; the dashboard's dish averages over many trays are much closer.
         </p>
       )}
       {tray.notes && <p style={{ margin: 0, color: "var(--ink-2)" }}>{tray.notes}</p>}
