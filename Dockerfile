@@ -1,4 +1,4 @@
-# Platewise: one container serving the API and the built web app.
+# ScrapScale: one container serving the API and the built web app.
 # Works on Hugging Face Spaces (Docker), Render, Fly.io or any Docker host.
 FROM node:22-slim AS web
 WORKDIR /web

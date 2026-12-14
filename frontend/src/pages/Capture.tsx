@@ -260,6 +260,9 @@ function Result({ tray, preview, onNext, onChange, onUndone }: {
   tray: Tray; preview: string | null; onNext: () => void; onChange: (t: Tray) => void; onUndone: () => void;
 }) {
   const share = Math.min(1, tray.waste_share);
+  // what the leftover cost in ingredients, when the site set a cost per kg (Setup page)
+  const [cost, setCost] = useState<number | null>(null);
+  useEffect(() => { api.foodCost().then((r) => setCost(r.food_cost_per_kg)).catch(() => {}); }, []);
   const [fixing, setFixing] = useState(false);
   const [fixError, setFixError] = useState<string | null>(null);
   async function undo() {
@@ -306,6 +309,7 @@ function Result({ tray, preview, onNext, onChange, onUndone }: {
         <div className="meter" aria-hidden="true"><div style={{ width: `${share * 100}%` }} /></div>
         <div style={{ color: "var(--ink-2)", fontSize: 14 }}>
           {fmt.pct(tray.waste_share)} of a {fmt.g(tray.portion_g)} g serving
+          {cost != null && tray.waste_g > 0 && <> · ≈ S${(tray.waste_g / 1000 * cost).toFixed(2)} of food</>}
         </div>
       </div>
       <div className="row">
@@ -345,14 +349,14 @@ function Result({ tray, preview, onNext, onChange, onUndone }: {
   );
 }
 
-const TARE_KEY = "platewise-empty-plate-g";  // per dish: hawker plates and bowls differ by 100 g or more
 
 /** The weekly scale check: staff weigh some scanned plates on a kitchen scale and type the grams here. */
 function WeighBox({ tray, onChange }: { tray: Tray; onChange: (t: Tray) => void }) {
   const [open, setOpen] = useState(false);
   const [reading, setReading] = useState("");
-  const tareKey = `${TARE_KEY}:${tray.menu_item_id}`;
-  const [tare, setTare] = useState(() => localStorage.getItem(tareKey) ?? "");
+  // per dish, kept on the server so every phone at the tray return uses it (hawker plates and bowls
+  // differ by 100 g or more)
+  const [tare, setTare] = useState(() => (tray.plate_g != null ? String(tray.plate_g) : ""));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // a blank plate weight is not 0 g: a 250 g leftover in a 150 g bowl would go in as 400 g of food
@@ -372,8 +376,7 @@ function WeighBox({ tray, onChange }: { tray: Tray; onChange: (t: Tray) => void 
         `really ${fmt.g(Number(tare || 0))} g, and are cutlery, tissues and cups off the scale? OK to save it as it is.`)) return;
     setBusy(true);
     try {
-      localStorage.setItem(tareKey, tare || "0");
-      onChange(await api.setWeighed(tray.id, Math.round(food * 10) / 10));
+      onChange(await api.setWeighed(tray.id, Math.round(food * 10) / 10, Number(tare)));
       setOpen(false);
       setError(null);
     } catch (err) {

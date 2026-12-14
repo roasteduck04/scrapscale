@@ -1,4 +1,4 @@
-# Platewise
+# ScrapScale
 
 An old phone above the canteen tray return estimates the grams of food left on the plates it scans, tells stalls
 which portions to cut, and checks whether the cut worked. Cutting portions stops waste being cooked at
@@ -60,7 +60,7 @@ Tested on 502 weighed cafeteria plates the model never saw (Nutrition5k's offici
 | Count food pixels (classic image processing) | 69 g |
 | The dataset authors' colour-image model (Thames et al. 2021, same test dishes) | 40 g |
 | The dataset authors' depth-camera model (same paper) | 29 g |
-| **Platewise: DINOv2-base, fine-tuned end to end, from the colour image alone (no depth)** | **25 g** |
+| **ScrapScale: DINOv2-base, fine-tuned end to end, from the colour image alone (no depth)** | **25 g** |
 
 - **15 g** on leftover-sized plates (under 150 g).
 - **On real leftovers it never trained on** (a German care-home kitchen's after-meal photos from above,
@@ -81,6 +81,23 @@ Tested on 502 weighed cafeteria plates the model never saw (Nutrition5k's offici
 Full evaluation, error by plate size, the bias analysis, robustness tests, what mattered and what didn't:
 **[docs/MODEL.md](docs/MODEL.md)**.
 
+## How it differs from other plate-waste tools
+Several open projects scan canteen trays too. Common shortcuts, and what ScrapScale does instead:
+- **A leftover fraction × a fixed serving, or a general vision model with no accuracy reported.** ScrapScale
+  predicts grams directly and publishes its error: 502 held-out weighed plates, plus real leftovers from two
+  other teams' datasets, with an 80% range whose coverage is measured.
+- **Weight from the area of food in the photo**, which ignores how high it is piled. Counting food pixels is
+  off by 69 g here; the trained model by 25 g.
+- **Tests on a few dozen plates.** Ours: 502 + 375 + 524 photos, with session-level confidence intervals.
+- **A manual slider to fix bad readings.** Here, staff weighings fit a correction for the whole site, and the
+  framing check asks for a retake before a bad photo is read at all.
+- **Ranking dishes and stopping there.** Each portion change is checked against unchanged dishes.
+- **Data kept in one browser.** Everything, including each dish's empty-plate weight, is on the canteen's
+  server and shared by every phone.
+
+What others do that ScrapScale doesn't yet: several dishes on one tray, before-and-after photo pairs, and a
+public hosted demo.
+
 ## Quick start
 ```
 pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
@@ -90,7 +107,7 @@ cd frontend && npm install && npm run build && cd ..
 python -m backend.app.seed --simulate     # Singapore canteen menu + labelled demo history
 uvicorn backend.app.main:app --port 8000  # open http://localhost:8000
 ```
-Or with Docker: `docker build -t platewise . && docker run -p 7860:7860 platewise`. Requirements, every
+Or with Docker: `docker build -t scrapscale . && docker run -p 7860:7860 scrapscale`. Requirements, every
 setting, deploying for a real canteen, and setting one up (camera, calibration, weekly scale check):
 **[docs/DEPLOY.md](docs/DEPLOY.md)**.
 
@@ -151,7 +168,7 @@ The demo dashboard runs on simulated history, labelled as such on every screen w
 
 ## Tests
 ```
-python -m pytest -m "not slow"   # API, portion advice, calibration, framing, site set-up (102 fast tests, about a minute; 105 in all)
+python -m pytest -m "not slow"   # API, portion advice, calibration, framing, site set-up (104 fast tests, about a minute; 107 in all)
 python -m pytest                 # also runs the shipped model on a photo (downloads DINOv2 once)
 ```
 GitHub Actions runs both, lints the Python (ruff), builds the web app, and builds and health-checks the Docker image on every push.

@@ -67,7 +67,7 @@ export default function App() {
     <div className="app">
       <header className="topbar">
         <a href="#/" className="logo" style={{ color: "inherit", textDecoration: "none" }}>
-          <Logo /> Platewise
+          <Logo /> ScrapScale
         </a>
         <nav className="nav" aria-label="Main">
           {PAGES.map((p) => (
@@ -88,7 +88,7 @@ export default function App() {
       <main>
         {healthError && (
           <div className="banner error" role="alert">
-            Can't reach the Platewise server. Check the connection and reload; if it persists, the server needs
+            Can't reach the ScrapScale server. Check the connection and reload; if it persists, the server needs
             restarting (see docs/DEPLOY.md).
           </div>
         )}

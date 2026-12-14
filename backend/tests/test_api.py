@@ -806,6 +806,15 @@ def test_weighing_window_and_validation(make_client):
     assert c.post("/api/scale-check/apply", json={"reset": True}).status_code == 401  # admin only
 
 
+def test_empty_plate_weight_is_kept_per_dish_on_the_server(make_client):
+    c = make_client(mass=FakeMass())
+    dish = chicken_rice_id(c)
+    first = post_tray(c, menu_item_id=dish).json()
+    assert first["plate_g"] is None
+    assert c.put(f"/api/trays/{first['id']}/weighed", json={"weighed_g": 60, "plate_g": 310}).json()["plate_g"] == 310
+    assert post_tray(c, menu_item_id=dish).json()["plate_g"] == 310  # the next scan, from any phone
+
+
 def test_framing_setup_needs_a_model_with_a_framing_check(make_client):
     c = make_client(mass=FakeMass())
     post_tray(c, menu_item_id=chicken_rice_id(c))
@@ -877,3 +886,13 @@ def test_food_cost_set_in_the_app_shows_savings_in_money(make_client):
     assert c.get("/api/stats").json()["totals"]["food_cost_per_kg"] == 4
     assert c.put("/api/food-cost", json={"food_cost_per_kg": -1}).status_code == 422
     assert c.put("/api/food-cost", json={}).json()["food_cost_per_kg"] is None
+
+
+def test_weekday_note_only_for_a_clear_pattern():
+    rng = __import__("random").Random(3)
+    def dish(friday_extra):
+        by_day = {k: [max(0.0, rng.gauss(40 + (friday_extra if k == 4 else 0), 15)) for _ in range(30)] for k in range(5)}
+        return {"menu_item_id": 1, "name": "Fried rice", "_by_day": by_day}
+    notes = stats.weekday_notes([dish(25)])
+    assert notes and notes[0]["day"] == "Friday" and notes[0]["excess"] > 0.4
+    assert stats.weekday_notes([dish(0)]) == []  # no pattern, no note

@@ -48,10 +48,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build the deploy image
-        run: docker build -t platewise .
+        run: docker build -t scrapscale .
       - name: Start it and check health
         run: |
-          docker run -d -p 7860:7860 --name platewise platewise
+          docker run -d -p 7860:7860 --name scrapscale scrapscale
           for i in $(seq 1 90); do
             # health answers at once while the model loads in the background ("loading": true)
             if curl -fsS localhost:7860/api/health > health.json && ! grep -q '"loading":true' health.json; then
@@ -62,5 +62,5 @@ jobs:
             fi
             sleep 2
           done
-          docker logs platewise
+          docker logs scrapscale
           exit 1

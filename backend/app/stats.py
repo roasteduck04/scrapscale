@@ -103,6 +103,7 @@ def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = Non
             "trays": 0, "waste_g": 0.0, "served_g": 0.0,
             # trays served at today's portion: the only fair basis for a new suggestion
             "current_trays": 0, "current_waste_g": 0.0, "_eaten": [], "_waste": [], "_reading": [], "_tagged": {},
+            "_by_day": {},
             "mostly_left": {},
         })
         kind = r["mostly_left"]
@@ -118,6 +119,7 @@ def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = Non
             d["current_waste_g"] += w
             d["_eaten"].append(max(0.0, r["portion_g"] - w))
             d["_waste"].append(w)
+            d["_by_day"].setdefault(datetime.fromisoformat(r["created_at"]).weekday(), []).append(w)
             if r["method"] in ("model", "simulated"):  # the bias allowance is about model readings
                 d["_reading"].append(r["leftover_g"])
         day = daily.setdefault(r["created_at"][:10], {"date": r["created_at"][:10], "trays": 0, "waste_g": 0.0,
@@ -166,8 +168,9 @@ def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = Non
     per_dish_saving: dict[int, float] = {}
     for a in advice:
         per_dish_saving[a["menu_item_id"]] = a["projected_saving_kg_per_week"]  # the largest option
+    weekday = weekday_notes(by_dish)
     for d in by_dish:
-        del d["_eaten"], d["_waste"], d["_reading"], d["_tagged"]
+        del d["_eaten"], d["_waste"], d["_reading"], d["_tagged"], d["_by_day"]
 
     # all methods (simulated too, for the dashboard's demo-data banner), for the stall in view
     methods = dict(conn.execute(
@@ -198,6 +201,8 @@ def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = Non
                          **{f"{k}_share": (v[0] / v[1] if v[1] else None) for k, v in focus_split.items()}}
                         if last else None),
         "suggestions": advice,
+        # dishes that come back clearly more on one weekday: cook less of them that day
+        "weekday_notes": weekday,
         # cuts the data points to but that are smaller than the model's typical error at these readings
         "held_back": held_back,
         "portion_changes": [c for c in portion_change_impact(conn, now=now, real_only=real_only)
@@ -207,6 +212,40 @@ def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = Non
         "min_trays": MIN_TRAYS,
         "methods": methods,
     }
+
+
+DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+MIN_DAY_TRAYS = 15        # trays of the dish on that weekday before a pattern is worth a note
+MIN_DAY_EXCESS = 0.20     # at least 20% more waste per tray than on the dish's other days
+# A canteen checks ~10 dishes x 7 days, so two standard errors would flag about two patterns by chance alone;
+# 3.2 keeps the chance of any false note across all of them near 5%.
+DAY_Z = 3.2
+
+
+def weekday_notes(by_dish: list[dict]) -> list[dict]:
+    """Weekdays on which a dish's waste per tray is clearly above its other days: at least MIN_DAY_EXCESS
+    higher and more than DAY_Z standard errors of the difference, with MIN_DAY_TRAYS trays on that day.
+    Only trays at today's serving count. The largest excess per dish, biggest first."""
+    notes = []
+    for d in by_dish:
+        if d.get("archived"):
+            continue
+        best = None
+        for day, vals in d.get("_by_day", {}).items():
+            rest = [w for k, v in d["_by_day"].items() if k != day for w in v]
+            if len(vals) < MIN_DAY_TRAYS or len(rest) < MIN_DAY_TRAYS:
+                continue
+            a, b = np.asarray(vals, float), np.asarray(rest, float)
+            if b.mean() <= 0:
+                continue
+            excess = a.mean() / b.mean() - 1
+            se = math.sqrt(a.var(ddof=1) / len(a) + b.var(ddof=1) / len(b))
+            if excess >= MIN_DAY_EXCESS and a.mean() - b.mean() > DAY_Z * se and (best is None or excess > best["excess"]):
+                best = {"menu_item_id": d["menu_item_id"], "name": d["name"], "day": DAYS[day], "excess": float(excess),
+                        "day_avg_g": float(a.mean()), "other_avg_g": float(b.mean()), "trays": len(vals)}
+        if best:
+            notes.append(best)
+    return sorted(notes, key=lambda n: n["excess"], reverse=True)
 
 
 def _focus_change(conn: sqlite3.Connection, rows, since: str, until: str):

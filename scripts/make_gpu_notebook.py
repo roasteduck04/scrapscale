@@ -33,7 +33,7 @@ def code(text: str) -> dict:
 
 
 INTRO = """
-# Platewise: GPU fine-tune
+# ScrapScale: GPU fine-tune
 
 Fine-tunes the DINOv2-small food-mass model on Nutrition5k overhead photos (Google Research, CC BY 4.0).
 Runs on **Kaggle** or **Google Colab** free GPUs; expect about an hour in total (three seeds).
@@ -184,7 +184,7 @@ def write_experiment(args):
     seeds = [int(x) for x in args.seeds.split(",")]
     train = EXPERIMENT_TRAIN.format(name=args.experiment, backbone=args.backbone, size=args.size,
                                     epochs=args.epochs, seeds=seeds, batch=args.batch)
-    cells = [md(f"# Platewise experiment: {args.experiment}")] + common_cells() + [code(train)]
+    cells = [md(f"# ScrapScale experiment: {args.experiment}")] + common_cells() + [code(train)]
     nb = {"nbformat": 4, "nbformat_minor": 5, "cells": cells,
           "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
                        "language_info": {"name": "python"}, "accelerator": "GPU"}}

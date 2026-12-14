@@ -65,6 +65,8 @@ export type Tray = {
   looks_clean?: boolean;
   raw_g?: number | null;
   weighed_g?: number | null;
+  /** The dish's empty plate weight, as last used when weighing (server-side, shared by every phone). */
+  plate_g?: number | null;
 };
 
 export type DishStat = {
@@ -139,6 +141,7 @@ export type Stats = {
   };
   by_dish: DishStat[];
   daily: DayStat[];
+  weekday_notes?: { menu_item_id: number; name: string; day: string; excess: number; day_avg_g: number; other_avg_g: number; trays: number }[];
   daily_focus?: { menu_item_id: number; name: string; changed_at: string; before_share: number | null; after_share: number | null } | null;
   suggestions: Suggestion[];
   held_back?: HeldBack[];
@@ -149,8 +152,8 @@ export type Stats = {
   min_trays?: number;
 };
 
-const TOKEN_KEY = "platewise-admin-token";
-const SCAN_KEY = "platewise-scan-key";
+const TOKEN_KEY = "scrapscale-admin-token";
+const SCAN_KEY = "scrapscale-scan-key";
 
 // A mounted phone is set up once by opening #/capture?key=<PLATE_SCAN_TOKEN>: keep the key, drop it from the URL.
 {
@@ -231,7 +234,7 @@ export const api = {
     if (!res.ok) throw new Error(res.status === 401 ? "the admin token is needed to export" : `${res.status} ${res.statusText}`);
     const url = URL.createObjectURL(await res.blob());
     const a = Object.assign(document.createElement("a"), {
-      href: url, download: /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? "platewise-trays.csv",
+      href: url, download: /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? "scrapscale-trays.csv",
     });
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -240,7 +243,7 @@ export const api = {
   trays: (limit = 50) => request<Tray[]>(`/api/trays?limit=${limit}`),
   deleteTray: (id: number) => request<void>(`/api/trays/${id}`, { method: "DELETE" }),
   markClean: (id: number) => request<Tray>(`/api/trays/${id}/clean`, { method: "POST" }),
-  setWeighed: (id: number, weighed_g: number | null) => request<Tray>(`/api/trays/${id}/weighed`, json("PUT", { weighed_g })),
+  setWeighed: (id: number, weighed_g: number | null, plate_g?: number) => request<Tray>(`/api/trays/${id}/weighed`, json("PUT", { weighed_g, plate_g })),
   scaleCheck: () => request<ScaleCheck>("/api/scale-check"),
   applyScale: (reset: boolean, factor?: number) => request<ScaleCheck>("/api/scale-check/apply", json("POST", { reset, factor })),
   foodCost: () => request<FoodCostInfo>("/api/food-cost"),

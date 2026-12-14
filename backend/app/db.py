@@ -71,7 +71,9 @@ def connect(path: Path) -> sqlite3.Connection:
         "trays": [("mostly_left", "TEXT"), ("inedible_g", "REAL"), ("model", "TEXT"), ("raw_g", "REAL"),
                   ("weighed_g", "REAL")],
         # archived: removed from the menu, kept so its trays and history still have a dish
-        "menu_items": [("archived", "INTEGER NOT NULL DEFAULT 0")],
+        # plate_g: the empty plate or bowl the dish is served on, for the weighing box (kept on the server,
+        # so every phone at the tray return uses the same value)
+        "menu_items": [("archived", "INTEGER NOT NULL DEFAULT 0"), ("plate_g", "REAL")],
         "portion_changes": [("kind", "TEXT NOT NULL DEFAULT 'portion'"),
                             ("new_item_id", "INTEGER REFERENCES menu_items(id)")],
     }

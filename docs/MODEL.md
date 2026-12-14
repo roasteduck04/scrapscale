@@ -1,6 +1,6 @@
 # Model: accuracy, methodology and robustness
 
-Part of [Platewise](../README.md). Every number here is in [`ml/results/metrics.json`](../ml/results/metrics.json).
+Part of [ScrapScale](../README.md). Every number here is in [`ml/results/metrics.json`](../ml/results/metrics.json).
 
 ## Accuracy on held-out plates
 Grams of food on the plate, predicted from one overhead photo, on Nutrition5k's official **test split**

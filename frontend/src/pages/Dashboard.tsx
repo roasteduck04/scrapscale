@@ -112,6 +112,7 @@ export default function Dashboard() {
               <WithTable table={<DishTable rows={stats.by_dish} />}>
                 <DishChart rows={stats.by_dish} />
               </WithTable>
+              <WeekdayNotes notes={stats.weekday_notes ?? []} />
             </div>
             <div className="stack">
               <Suggestions items={stats.suggestions} held={stats.held_back ?? []} onApplied={load} totals={totals}
@@ -279,6 +280,24 @@ function DailyChart({ rows, changes, focus, focusInfo }: {
       </ResponsiveContainer>
     </div>
     </>
+  );
+}
+
+/** Dishes that come back clearly more on one weekday (server: stats.weekday_notes): cook less that day. */
+function WeekdayNotes({ notes }: { notes: NonNullable<Stats["weekday_notes"]> }) {
+  if (!notes.length) {
+    return <p className="fine" style={{ marginTop: 12 }}>No dish comes back clearly more on one day of the week.</p>;
+  }
+  return (
+    <div className="stack" style={{ gap: 6, marginTop: 14 }}>
+      <strong style={{ fontSize: 15 }}>By day of the week</strong>
+      {notes.slice(0, 4).map((n) => (
+        <div key={n.menu_item_id} className="why">
+          <strong>{n.name}</strong>: {Math.round(n.excess * 100)}% more left on {n.day}s ({fmt.g(n.day_avg_g)} g vs{" "}
+          {fmt.g(n.other_avg_g)} g a tray, from {n.trays} trays). Cook a little less that day.
+        </div>
+      ))}
+    </div>
   );
 }
 

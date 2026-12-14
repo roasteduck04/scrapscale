@@ -78,6 +78,8 @@ class Weighed(BaseModel):
 
     # grams of food on the plate from the kitchen scale (the empty plate's weight subtracted); null clears it
     weighed_g: float | None = Field(ge=0, le=5000)
+    # the empty plate's weight used for it: remembered for the dish, for the next weighing on any phone
+    plate_g: float | None = Field(default=None, ge=0, le=3000)
 
 
 class FoodCost(BaseModel):
@@ -135,7 +137,7 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
             threading.Thread(target=get_estimators, daemon=True).start()
         yield
 
-    app = FastAPI(title="Platewise", lifespan=lifespan)
+    app = FastAPI(title="ScrapScale", lifespan=lifespan)
     app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["*"], allow_headers=["*"])
 
     @app.exception_handler(RequestValidationError)
@@ -442,7 +444,7 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
 
     def tray(tray_id: int) -> dict:
         row = conn.execute(
-            """SELECT t.*, m.name, COALESCE(t.inedible_g, m.inedible_g) AS bones_g
+            """SELECT t.*, m.name, m.plate_g, COALESCE(t.inedible_g, m.inedible_g) AS bones_g
                FROM trays t JOIN menu_items m ON m.id = t.menu_item_id WHERE t.id = ?""", (tray_id,)).fetchone()
         if row is None:
             raise HTTPException(404, "no such tray")
@@ -526,7 +528,7 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
                         r["model"] or "", r["mostly_left"] or "", r["notes"]])
         stamp = datetime.now().strftime("%Y-%m-%d")
         return Response(buf.getvalue(), media_type="text/csv",
-                        headers={"Content-Disposition": f'attachment; filename="platewise-trays-{stamp}.csv"'})
+                        headers={"Content-Disposition": f'attachment; filename="scrapscale-trays-{stamp}.csv"'})
 
     @app.get("/api/trays", dependencies=[Depends(require_admin)])
     def list_trays(limit: int = 50, include_simulated: bool = False):
@@ -610,6 +612,9 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
                 raise HTTPException(409, f"only a tray scanned in the last {WEIGH_WINDOW_MIN} minutes can be weighed "
                                          "here; add it from the Tray log (admin token) instead")
             conn.execute("UPDATE trays SET weighed_g = ? WHERE id = ?", (body.weighed_g, tray_id))
+            if body.plate_g is not None:
+                conn.execute("UPDATE menu_items SET plate_g = ? WHERE id = (SELECT menu_item_id FROM trays WHERE id = ?)",
+                             (body.plate_g, tray_id))
             conn.commit()
         return tray(tray_id)
 

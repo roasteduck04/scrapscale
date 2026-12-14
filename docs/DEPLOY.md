@@ -1,6 +1,6 @@
-# Running, deploying and setting up Platewise
+# Running, deploying and setting up ScrapScale
 
-Part of [Platewise](../README.md).
+Part of [ScrapScale](../README.md).
 
 ## Run it
 Needs Python 3.10+ (tested on 3.12), Node 18+, about 1.5 GB of free memory, and internet access on
@@ -72,12 +72,12 @@ any host with at least 2 GB of memory (free 512 MB tiers are too small for PyTor
 
 A public demo (resets on every start, no photos stored):
 ```
-docker build -t platewise . && docker run -p 7860:7860 platewise
+docker build -t scrapscale . && docker run -p 7860:7860 scrapscale
 ```
 A real canteen (menu only, data kept in a volume, editing and scanning protected):
 ```
 docker run -p 7860:7860 -e PLATE_DEMO=0 -e PLATE_ADMIN_TOKEN=<long random> -e PLATE_SCAN_TOKEN=<another> \
-  -v platewise-data:/app/data platewise
+  -v scrapscale-data:/app/data scrapscale
 ```
 Without the `-v` volume, all trays are lost when the container restarts.
 
