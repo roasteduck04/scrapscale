@@ -352,11 +352,16 @@ def analyze(
             raise EstimationError("leftover share must be between 0 and 1")
         grams, method = manual_fraction * item.portion_g, "manual"
     elif mass_model is not None:
+        factor = getattr(mass_model, "grams_factor", 1.0) or 1.0  # one snapshot, so raw and grams agree
         with MODEL_SLOTS:  # one model run at a time (each already uses every core): bounded memory
-            if hasattr(mass_model, "read"):
-                grams, framing = mass_model.read(img)
+            if hasattr(mass_model, "read_raw"):
+                raw, framing = mass_model.read_raw(img)
+            elif hasattr(mass_model, "read"):
+                g, framing = mass_model.read(img)
+                raw = g / factor
             else:
-                grams, framing = mass_model.grams(img), None
+                raw, framing = mass_model.grams(img) / factor, None
+        grams = raw * factor
         method = "model"
         if reading is not None and reading.inedible_only:
             notes = (notes + " " + INEDIBLE_NOTE).strip()
@@ -365,11 +370,10 @@ def analyze(
     else:
         raise EstimationError("no estimator is available; enter how much was left")
 
-    raw = None
-    if method == "model":
-        raw = round(grams / (getattr(mass_model, "grams_factor", 1.0) or 1.0), 1)
+    if method != "model":
+        raw = None
     return Analysis(
-        raw_g=raw,
+        raw_g=None if raw is None else round(raw, 1),
         menu_item_id=item.id,
         leftover_g=round(min(grams, item.portion_g * 1.5), 1),  # cap absurd over-estimates
         portion_g=item.portion_g,

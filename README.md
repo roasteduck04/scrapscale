@@ -35,9 +35,11 @@ history. The model numbers below are real.*
    week; the **Setup** page adds them up, says how far off the model reads at this canteen, and corrects
    it with one tap once the bias is clear. The same page retrains the framing check on the stand's own
    photos with one button, and keeps count of how often it still warns on photos staff judged fine.
-   ([screenshot](docs/setup.png): a test copy of the app fed 26 real after-meal photos from the Food Waste
-   Dataset with their weighed grams. It found that site reads 14% high and cut the error on plates the
-   factor wasn't fitted on from 18 g to 15 g.)
+   ([screenshot](docs/setup.png): a test copy of the app fed one after-meal photo of each of the Food Waste
+   Dataset's 16 plates with its weighed grams. It reads them about 7 g high, but 11 plates in the leftover
+   range can't yet tell that from chance, so it suggests no correction and says how many more plates it
+   needs. With every photo of those plates, the same rule finds the bias: see
+   [MODEL.md](docs/MODEL.md#on-real-leftovers-weighed-by-other-teams).)
 
 ## Results at a glance
 Tested on 502 weighed cafeteria plates the model never saw (Nutrition5k's official test split):
@@ -98,7 +100,7 @@ The demo dashboard runs on simulated history, labelled as such on every screen w
 
 ## Tests
 ```
-python -m pytest -m "not slow"   # API, portion advice, calibration, framing, site set-up (95 fast tests, about two minutes; 98 in all)
+python -m pytest -m "not slow"   # API, portion advice, calibration, framing, site set-up (98 fast tests, about two minutes; 101 in all)
 python -m pytest                 # also runs the shipped model on a photo (downloads DINOv2 once)
 ```
 GitHub Actions runs both, lints the Python (ruff), builds the web app, and builds and health-checks the Docker image on every push.

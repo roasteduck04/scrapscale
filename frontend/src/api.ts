@@ -10,6 +10,8 @@ export type ScaleCheck = {
   mae_g?: number; bias_g?: number; factor?: number; interval?: [number, number]; clear_bias?: boolean;
   suggested_factor?: number; mae_g_after?: number; bias_g_after?: number;
   bias_known_to_g?: number; target_g?: number; more_plates_for_target?: number;
+  env_factor: number; set_in_app: boolean;
+  weighed: { id: number; created_at: string; name: string; weighed_g: number; reading_g: number; outlier: boolean }[];
 };
 
 type ProbeRate = { n: number; warned: number };
@@ -17,7 +19,7 @@ type ProbeRate = { n: number; warned: number };
 export type FramingSetup = {
   available: boolean; source: "site" | "default" | null; photos: number; minimum: number; recommended: number;
   photo_days: number; state: "idle" | "training" | "done" | "error"; message: string; photos_used: number | null;
-  retrain_above: number;
+  retrain_above: number; installed: boolean | null;
   /** Since the current check was set up: model scans, and how many were saved despite a framing warning. */
   in_use: { since: string | null; scans: number; saved_despite_warning: number };
   result: Record<"untouched" | "closer_1.5x" | "further_0.6x" | "tilted_35deg" | "off_centre_25pct", ProbeRate> | null;
@@ -233,9 +235,10 @@ export const api = {
   markClean: (id: number) => request<Tray>(`/api/trays/${id}/clean`, { method: "POST" }),
   setWeighed: (id: number, weighed_g: number | null) => request<Tray>(`/api/trays/${id}/weighed`, json("PUT", { weighed_g })),
   scaleCheck: () => request<ScaleCheck>("/api/scale-check"),
-  applyScale: (reset = false) => request<ScaleCheck>("/api/scale-check/apply", json("POST", { reset })),
+  applyScale: (reset: boolean, factor?: number) => request<ScaleCheck>("/api/scale-check/apply", json("POST", { reset, factor })),
   framingSetup: () => request<FramingSetup>("/api/framing-setup"),
   startFramingSetup: () => request<FramingSetup>("/api/framing-setup", { method: "POST" }),
+  resetFramingSetup: () => request<FramingSetup>("/api/framing-setup/reset", { method: "POST" }),
   undoTray: (id: number) => request<void>(`/api/trays/${id}/recent`, { method: "DELETE" }),
   addTray: (photo: Blob | null, opts: { menuItemId?: number; leftoverFraction?: number; mostlyLeft?: LeftoverKind; ignoreFraming?: boolean }) => {
     const form = new FormData();

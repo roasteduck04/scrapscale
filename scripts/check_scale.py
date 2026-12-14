@@ -62,10 +62,10 @@ def main():
         print(f"{r['photo']}: weighed {w[-1]:.0f} g, model {g:.0f} g ({g - w[-1]:+.0f} g)")
     rep = site_report(w, p, max_g=args.max_g)
     if rep["fitted_on"] == "leftover_sized" and rep["plates_fitted"] < rep["plates"]:
-        print(f"\nFitting on the {rep['plates_fitted']} plates under {args.max_g:.0f} g (leftover-sized); "
-              f"{rep['plates'] - rep['plates_fitted']} heavier plates are listed above but left out of the fit.")
+        print(f"\nFitting on the {rep['plates_fitted']} plates the model read under {args.max_g:.0f} g (leftover-sized); "
+              f"{rep['plates'] - rep['plates_fitted']} heavier readings are listed above but left out of the fit.")
     elif rep["fitted_on"] == "all":
-        print(f"\nFewer than {MIN_PLATES} plates under {args.max_g:.0f} g, so fitting on all {rep['plates']}.")
+        print(f"\nFewer than {MIN_PLATES} plates read under {args.max_g:.0f} g, so fitting on all {rep['plates']}.")
     print(f"\n{rep['plates_fitted']} plates | mean abs error {rep['mae_g']:.1f} g | mean bias {rep['bias_g']:+.1f} g "
           f"(model: {est.name}, PLATE_CAMERA_ZOOM={s.camera_zoom})")
     lo, hi = rep["interval"]

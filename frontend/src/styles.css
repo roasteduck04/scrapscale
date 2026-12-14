@@ -190,7 +190,7 @@ input.inline { width: 84px; padding: 5px 8px; border: 1px solid var(--line); bor
   .tile .value { font-size: 24px; }
   .tile.hero .value { font-size: 44px; }
   .tray-row { grid-template-columns: 56px 1fr auto; }
-  .tray-row > .btn { grid-column: 2 / -1; justify-self: end; }
+  .tray-row > .tray-actions { grid-column: 2 / -1; justify-self: end; }
   .hide-sm { display: none; }
   input.inline { width: 62px; padding: 5px 6px; }
   td, th { padding-left: 4px; padding-right: 4px; }
@@ -230,3 +230,5 @@ input.inline { width: 84px; padding: 5px 8px; border: 1px solid var(--line); bor
 .mini-table th { text-align: left; font-weight: 500; color: var(--ink-2); padding: 6px 12px 6px 0; }
 .mini-table td { padding: 6px 0; font-variant-numeric: tabular-nums; }
 .mini-table tr + tr { border-top: 1px solid var(--line); }
+
+.tray-actions { gap: 6px; flex-wrap: nowrap; }

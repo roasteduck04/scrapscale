@@ -118,7 +118,9 @@ def test_site_report_suggests_a_factor_only_for_a_clear_bias():
     assert high["clear_bias"] and 0.7 < high["suggested_factor"] < 0.83 and high["mae_g_after"] < high["mae_g"]
     none = site_report(w, w * rng.lognormal(0, 0.1, 40))  # no bias
     assert not none["clear_bias"] and none["suggested_factor"] == 1.0
-    assert high["fitted_on"] == "leftover_sized" and high["plates_fitted"] == 40
+    p = w * 1.3 * np.random.default_rng(2).lognormal(0, 0.1, 40)
+    rep = site_report(w, p)
+    assert rep["fitted_on"] == "leftover_sized" and rep["plates_fitted"] == int((p < 150).sum())
 
 
 def test_reframe_keeps_the_photo_size_and_changes_what_it_shows():

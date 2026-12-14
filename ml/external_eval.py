@@ -147,6 +147,25 @@ def leave_one_meal_out(y: np.ndarray, p: np.ndarray, groups: np.ndarray) -> dict
     return out
 
 
+def app_rule_leave_one_meal_out(y: np.ndarray, p: np.ndarray, groups: np.ndarray) -> dict:
+    """The app's own scale check (ml.scale_check.site_report: fitted on readings under 150 g, applied only
+    when its 95% interval excludes 1.0) fitted on every photo of the other meals, applied to the held-out
+    meal's photos. Error per photo, on all of them and on the plates weighed under 150 g."""
+    from ml.scale_check import site_report
+
+    q = p.copy()
+    factors = []
+    for m in sorted(set(groups)):
+        out = groups == m
+        f = site_report(y[~out], p[~out])["suggested_factor"]
+        factors.append(f)
+        q[out] = p[out] * f
+    small = y < 150
+    return {"all_photos": summary(y, q), "photos_under_150g": summary(y[small], q[small]),
+            "uncorrected_under_150g": summary(y[small], p[small]),
+            "factor_range": [round(float(min(factors)), 3), round(float(max(factors)), 3)]}
+
+
 def one_photo_per_meal(y: np.ndarray, p: np.ndarray, groups: np.ndarray, draws: int = 500, seed: int = 0) -> dict:
     """What the app sees: one photo per plate. Raw error with one random photo of each meal, repeated."""
     rng = np.random.default_rng(seed)
@@ -316,6 +335,7 @@ def main():
         "site_correction": site_correction(ym, pm) if len(ym) > SITE_PLATES else None,
         "one_photo_per_meal_raw": one_photo_per_meal(y, p, groups),
         "leave_one_meal_out": leave_one_meal_out(y, p, groups),
+        "app_rule_leave_one_meal_out": app_rule_leave_one_meal_out(y, p, groups),
         "plates_needed": {**plates_needed(ym, pm), "what": "per-meal error on the meals not weighed, after a factor "
                                                             "fitted on k weighed meals (500 random draws)"},
         "baseline_mean_of_other_meals": {

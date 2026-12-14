@@ -342,13 +342,14 @@ function Result({ tray, preview, onNext, onChange, onUndone }: {
   );
 }
 
-const TARE_KEY = "platewise-empty-plate-g";
+const TARE_KEY = "platewise-empty-plate-g";  // per dish: hawker plates and bowls differ by 100 g or more
 
 /** The weekly scale check: staff weigh some scanned plates on a kitchen scale and type the grams here. */
 function WeighBox({ tray, onChange }: { tray: Tray; onChange: (t: Tray) => void }) {
   const [open, setOpen] = useState(false);
   const [reading, setReading] = useState("");
-  const [tare, setTare] = useState(() => localStorage.getItem(TARE_KEY) ?? "");
+  const tareKey = `${TARE_KEY}:${tray.menu_item_id}`;
+  const [tare, setTare] = useState(() => localStorage.getItem(tareKey) ?? "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const food = reading === "" ? null : Number(reading) - Number(tare || 0);
@@ -359,9 +360,14 @@ function WeighBox({ tray, onChange }: { tray: Tray; onChange: (t: Tray) => void 
       setError("The scale reading must be at least the empty plate's weight.");
       return;
     }
+    // far from the reading: more likely a wrong plate weight or cutlery left on than a model miss
+    const off = Math.abs(food - tray.leftover_g);
+    if (off > 60 && (food > 2.5 * tray.leftover_g + 20 || food < 0.4 * tray.leftover_g - 20) &&
+      !window.confirm(`${fmt.g(food)} g of food is far from the model's ${fmt.g(tray.leftover_g)} g. Is the empty plate ` +
+        `really ${fmt.g(Number(tare || 0))} g, and are cutlery, tissues and cups off the scale? OK to save it as it is.`)) return;
     setBusy(true);
     try {
-      localStorage.setItem(TARE_KEY, tare || "0");
+      localStorage.setItem(tareKey, tare || "0");
       onChange(await api.setWeighed(tray.id, Math.round(food * 10) / 10));
       setOpen(false);
       setError(null);
@@ -396,14 +402,15 @@ function WeighBox({ tray, onChange }: { tray: Tray; onChange: (t: Tray) => void 
         <div className="field"><label htmlFor="w-read">Scale: plate with leftovers, g</label>
           <input id="w-read" type="number" inputMode="decimal" min={0} step="any" autoFocus required value={reading}
             onChange={(e) => setReading(e.target.value)} /></div>
-        <div className="field"><label htmlFor="w-tare">Empty plate, g (remembered)</label>
+        <div className="field"><label htmlFor="w-tare">Empty plate or bowl, g (kept for this dish)</label>
           <input id="w-tare" type="number" inputMode="decimal" min={0} step="any" value={tare}
             onChange={(e) => setTare(e.target.value)} /></div>
         <button className="btn primary small" type="submit" disabled={busy}>Save</button>
       </div>
       <span className="fine">
-        {food != null && Number.isFinite(food) && food >= 0 ? `${fmt.g(food)} g of food (bones included). ` : ""}
-        Weigh the plate as it came back, before scraping it.
+        {food != null && Number.isFinite(food) && food >= 0
+          ? `${fmt.g(Number(reading))} − ${fmt.g(Number(tare || 0))} g plate = ${fmt.g(food)} g of food (bones included). ` : ""}
+        Weigh the plate as it came back, before scraping it, with cutlery, tissues and cups taken off.
       </span>
       {error && <div className="banner error" role="alert" style={{ margin: 0 }}>{error}</div>}
     </form>

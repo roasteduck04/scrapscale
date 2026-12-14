@@ -785,3 +785,46 @@ def test_framing_setup_counts_scans_saved_despite_a_warning(make_client):
     c.app.state.conn.commit()
     use = c.get("/api/framing-setup").json()["in_use"]
     assert use == {"since": None, "scans": 4, "saved_despite_warning": 1}
+
+
+def test_apply_refuses_a_stale_factor_and_the_factor_belongs_to_the_model(make_client, tmp_path):
+    c = make_client(mass=FactorMass(50.0))
+    dish = chicken_rice_id(c)
+    ids = [post_tray(c, menu_item_id=dish).json()["id"] for _ in range(12)]
+    for i in ids:
+        c.put(f"/api/trays/{i}/weighed", json={"weighed_g": 40})
+    assert c.post("/api/scale-check/apply", json={"factor": 0.9}).status_code == 409  # not what's suggested now
+    assert c.post("/api/scale-check/apply", json={"factor": 0.8}).json()["current_factor"] == 0.8
+    # a different model at the same canteen starts without it: its bias hasn't been measured
+    other = FactorMass(50.0)
+    other.name = "another model"
+    again = create_app(Settings(db_path=tmp_path / "t.db", upload_dir=tmp_path / "up", model_dir=tmp_path / "m",
+                                vision_llm="off"), mass_model=other)
+    assert TestClient(again).get("/api/health").json()["grams_factor"] == 1.0
+
+
+def test_scale_check_lists_weighed_plates_and_flags_a_wild_one(make_client):
+    c = make_client(mass=FakeMass(50.0))
+    dish = chicken_rice_id(c)
+    ids = [post_tray(c, menu_item_id=dish).json()["id"] for _ in range(12)]
+    for k, i in enumerate(ids):  # one plate weighed with the wrong tare: 400 g instead of ~45
+        c.put(f"/api/trays/{i}/weighed", json={"weighed_g": 400 if k == 3 else 44 + k % 3})
+    plates = c.get("/api/scale-check").json()["weighed"]
+    assert len(plates) == 12 and [p["id"] for p in plates if p["outlier"]] == [ids[3]]
+    c.put(f"/api/trays/{ids[3]}/weighed", json={"weighed_g": None})  # removed from the check
+    assert len(c.get("/api/scale-check").json()["weighed"]) == 11
+
+
+def test_a_site_framing_check_made_for_another_model_is_dropped(make_client, tmp_path):
+    class StaleMass(FakeMass):
+        framing_stale = True
+
+    s = Settings(db_path=tmp_path / "s.db", upload_dir=tmp_path / "up", model_dir=tmp_path / "m", vision_llm="off")
+    first = create_app(s)
+    first.state.conn.execute("INSERT INTO site_settings VALUES ('framing_head', 'old.npz')")
+    first.state.conn.commit()
+    app = create_app(Settings(db_path=tmp_path / "s.db", upload_dir=tmp_path / "up", model_dir=tmp_path / "m",
+                              vision_llm="off"), mass_model=StaleMass())
+    st = TestClient(app).get("/api/framing-setup").json()
+    assert "different model" in st["message"]
+    assert app.state.conn.execute("SELECT COUNT(*) FROM site_settings WHERE key = 'framing_head'").fetchone()[0] == 0

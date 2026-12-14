@@ -26,19 +26,34 @@ function ScaleCard() {
     api.scaleCheck().then(setRep).catch((e) => setError((e as Error).message));
   }, []);
 
+  const reload = () => api.scaleCheck().then(setRep).catch((e) => setError((e as Error).message));
+
   async function apply(reset: boolean) {
-    const f = reset ? 1 : rep?.suggested_factor ?? 1;
-    if (!window.confirm(reset
-      ? "Remove the correction? Readings go back to the model's own, past ones included."
-      : `Multiply every reading by ${f.toFixed(3)}, past readings by this model included?`)) return;
+    if (!rep) return;
+    const now = rep.current_factor === 1 ? "no correction" : `× ${rep.current_factor.toFixed(3)}`;
+    const next = reset ? (rep.env_factor === 1 ? "no correction" : `× ${rep.env_factor.toFixed(3)} (the server's setting)`)
+      : `× ${rep.suggested_factor!.toFixed(3)}`;
+    if (!window.confirm(`Change the correction from ${now} to ${next}? It replaces the current one, for every ` +
+      "reading by this model: past trays are recalculated, and new scans use it.")) return;
     setBusy(true);
     try {
-      setRep(await api.applyScale(reset));
+      setRep(await api.applyScale(reset, reset ? undefined : rep.suggested_factor));
       setError(null);
     } catch (e) {
       setError((e as Error).message);
+      reload();  // e.g. more plates were weighed since the page loaded
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function unweigh(id: number) {
+    if (!window.confirm("Take this plate out of the scale check? (The scan itself stays.)")) return;
+    try {
+      await api.setWeighed(id, null);
+      reload();
+    } catch (e) {
+      setError((e as Error).message);
     }
   }
 
@@ -71,7 +86,7 @@ function ScaleCard() {
             <>
               <table className="mini-table">
                 <tbody>
-                  <tr><th scope="row">Model vs scale, on {rep.plates_fitted} plates{rep.fitted_on === "leftover_sized" ? ` under ${rep.max_g} g` : ""}</th>
+                  <tr><th scope="row">Model vs scale, on {rep.plates_fitted} plates{rep.fitted_on === "leftover_sized" ? ` read under ${rep.max_g} g` : ""}</th>
                     <td>off by {rep.mae_g} g on average, {rep.bias_g! >= 0 ? "+" : ""}{rep.bias_g} g bias</td></tr>
                   <tr><th scope="row">Correction factor (95% interval)</th>
                     <td>× {rep.factor?.toFixed(3)} ({rep.interval?.[0].toFixed(3)}–{rep.interval?.[1].toFixed(3)})</td></tr>
@@ -96,11 +111,35 @@ function ScaleCard() {
                     Apply the correction (× {rep.suggested_factor?.toFixed(3)})
                   </button>
                 )}
-                {rep.current_factor !== 1 && (
+                {rep.set_in_app && (
                   <button className="btn" disabled={busy} onClick={() => apply(true)}>Remove the correction</button>
                 )}
               </div>
             </>
+          )}
+          {rep.weighed.length > 0 && (
+            <details>
+              <summary>
+                Weighed plates ({rep.weighed.length}
+                {rep.weighed.some((p) => p.outlier) && `, ${rep.weighed.filter((p) => p.outlier).length} look wrong`})
+              </summary>
+              <p className="fine">
+                A plate far off this canteen's usual ratio is flagged: often a wrong empty-plate weight, or cutlery or
+                a tissue left on the scale. Remove it if so; the scan itself stays.
+              </p>
+              <table className="mini-table">
+                <thead><tr><th>When</th><th>Dish</th><th>Scale</th><th>Model</th><th /></tr></thead>
+                <tbody>
+                  {rep.weighed.map((p) => (
+                    <tr key={p.id} style={p.outlier ? { color: "var(--critical)" } : undefined}>
+                      <td>{fmt.time(p.created_at)}</td><td>{p.name}</td>
+                      <td>{fmt.g(p.weighed_g)} g</td><td>{fmt.g(p.reading_g)} g{p.outlier && " · check"}</td>
+                      <td><button className="btn small" onClick={() => unweigh(p.id)}>Remove</button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </details>
           )}
         </>
       )}
@@ -128,6 +167,16 @@ function FramingCard() {
   async function start() {
     try {
       setSt(await api.startFramingSetup());
+      setError(null);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  async function reset() {
+    if (!window.confirm("Go back to the default check (trained on the dataset's camera)? It will warn on many normal photos here.")) return;
+    try {
+      setSt(await api.resetFramingSetup());
       setError(null);
     } catch (e) {
       setError((e as Error).message);
@@ -186,21 +235,30 @@ function FramingCard() {
                   retraining brought false warnings to about 6% (3–13% depending on which plates); with 20 it was less steady.
                 </p>
               )}
-              <div className="btn-row">
+              {st.source === "site" && (
+                <p className="fine" style={{ margin: 0 }}>Photos the current check warned on are left out of a retrain.</p>
+              )}
+              <div className="btn-row" style={{ flexWrap: "wrap" }}>
                 <button className={`btn ${st.photos >= st.recommended ? "primary" : ""}`} disabled={st.photos < st.minimum} onClick={start}>
                   Retrain on the latest {Math.min(st.photos, 120)} photos
                 </button>
+                {st.source === "site" && <button className="btn" onClick={reset}>Use the default check</button>}
               </div>
             </>
           )}
           {st.state === "error" && <div className="banner error" role="alert" style={{ margin: 0 }}>Retraining failed: {st.message}</div>}
+          {st.state !== "error" && st.message && !(st.state === "done" && st.installed === false) && (
+            <div className="banner warn" role="status" style={{ margin: 0 }}><span>{st.message}</span></div>
+          )}
           {st.state === "done" && st.result && (
-            <div className="banner ok" role="status" style={{ margin: 0 }}>
+            <div className={`banner ${st.installed ? "ok" : "warn"}`} role="status" style={{ margin: 0 }}>
               <span>
-                Done: the app now uses this stand's own check. Tested on photos it held out, it would warn on{" "}
-                {fmt.pct(st.result.untouched.warned)} of normal photos, and catch{" "}
+                {st.installed ? "Done: the app now uses this stand's own check. " : `${st.message} `}
+                On the {st.photos_used} photos it held out, it {st.installed ? "would warn" : "warned"} on{" "}
+                {fmt.pct(st.result.untouched.warned)} of normal photos, and catch{st.installed ? "" : "es"}{" "}
                 {(Object.keys(PROBE_LABEL) as (keyof typeof PROBE_LABEL)[])
                   .map((k) => `${fmt.pct(st.result![k].warned)} ${PROBE_LABEL[k]}`).join(", ")}.
+                {(st.photos_used ?? 0) < st.recommended && " With fewer than 50 plates, expect the real rate to vary more than this."}
               </span>
             </div>
           )}

@@ -75,13 +75,15 @@ def site_report(weighed, predicted, max_g: float = SMALL_G, min_plates: int = MI
     """A site's cumulative scale check from every plate weighed so far (scripts/check_scale.py and the
     app's Setup page): the error, the factor, its 95% interval, whether the bias is clear enough to
     correct, the error after correction measured leave-one-out, and how many more plates would pin the
-    bias to TARGET_HALF_WIDTH_G. Fitted on leftover-sized plates (under max_g) when there are enough,
-    because the model's bias depends on size and leftovers are what the app measures."""
+    bias to TARGET_HALF_WIDTH_G. Fitted on plates the model *read* as leftover-sized (under max_g) when
+    there are enough: the bias depends on size, leftovers are what the app measures, and the reading is
+    what the factor is applied to (selecting on the weighed grams would bias the factor, since readings
+    regress towards the mean)."""
     w_all, p_all = np.asarray(weighed, float), np.asarray(predicted, float)
     out: dict = {"plates": int(len(w_all)), "min_plates": min_plates, "ready": len(w_all) >= min_plates}
     if not out["ready"]:
         return out
-    keep = w_all < max_g
+    keep = p_all < max_g
     w, p = (w_all[keep], p_all[keep]) if keep.sum() >= min_plates else (w_all, p_all)
     f = fit_factor(w, p)
     lo, hi = factor_interval(w, p)

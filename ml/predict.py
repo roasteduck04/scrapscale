@@ -35,6 +35,7 @@ CALIBRATION = "mass_finetuned.calibration.json"  # from ml.calibrate; belongs to
 class MassEstimator:
     framing = None  # ml.framing.FramingHead when the fine-tuned model has one
     framing_source = None  # "site" (retrained on this stand's photos) or "default" (Nutrition5k's)
+    framing_stale = False  # a site check was given but doesn't match this model (retrain it)
     embed = None  # fine-tuned model only: images -> (embeddings, log grams), for ml.framing.fit_site
 
     def __init__(self, model_dir: str | Path, camera_zoom: float = 1.0, rotations=ROTATIONS,
@@ -51,9 +52,19 @@ class MassEstimator:
             from ml.framing import HEAD_FILE, FramingHead
 
             # a site's own check (python -m ml.framing --site) replaces the one trained on Nutrition5k
-            head = Path(framing_head) if framing_head else model_dir / HEAD_FILE
-            self.framing = FramingHead.load(head, lambda im: self._predict([im])[1])
-            self.framing_source = "site" if framing_head and self.framing is not None else "default"
+            def pattern(im):
+                return self._predict([im])[1]
+
+            # a site's own check (python -m ml.framing --site, or the app's Setup page) replaces the one
+            # trained on Nutrition5k; one made for another model is ignored and the default is used instead
+            self.framing, self.framing_source = None, None
+            if framing_head:
+                self.framing = FramingHead.load(Path(framing_head), pattern)
+                self.framing_source = "site" if self.framing is not None else None
+                self.framing_stale = self.framing is None
+            if self.framing is None:
+                self.framing = FramingHead.load(model_dir / HEAD_FILE, pattern)
+                self.framing_source = "default" if self.framing is not None else None
             if calibrated and (model_dir / CALIBRATION).exists():
                 import json
 
@@ -147,12 +158,18 @@ class MassEstimator:
         return self.read(image)[0]
 
     def read(self, image: Image.Image) -> tuple[float, dict | None]:
-        """Grams, and the framing check (ml.framing) when this model has one: None otherwise."""
+        """Grams (with the site's grams_factor), and the framing check (ml.framing) when this model has
+        one: None otherwise."""
+        raw, framing = self.read_raw(image)
+        return raw * self.grams_factor, framing
+
+    def read_raw(self, image: Image.Image) -> tuple[float, dict | None]:
+        """As read, before the site's grams_factor (the app applies one snapshot of the factor itself)."""
         image = self.prepared(image)
         views = [image.rotate(r, expand=True) if r else image for r in self.rotations]
         a, b = self.calibration
         logs, feat = self._predict(views)
-        grams = max(0.0, float(np.expm1(a * np.mean(logs) + b))) * self.grams_factor
+        grams = max(0.0, float(np.expm1(a * np.mean(logs) + b)))
         framing = None
         if self.framing is not None and feat is not None:
             framing = self.framing.check(feat).as_dict()

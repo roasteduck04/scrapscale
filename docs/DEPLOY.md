@@ -43,12 +43,12 @@ and the dashboard labels them as demo data.
 ### Settings (environment variables, all optional)
 | Variable | Default | What it does |
 |---|---|---|
-| `PLATE_ADMIN_TOKEN` | unset (open) | Needed to edit the menu, delete trays, and open the tray log and its photos. Set it on any shared deployment; each device asks for it once. |
+| `PLATE_ADMIN_TOKEN` | unset (open) | Needed to edit the menu, delete trays, open the tray log and its photos, and use the Setup page's Apply, Remove and Retrain buttons. **Required** wherever anyone but the canteen's staff can reach the app; each device asks for it once. |
 | `PLATE_SCAN_TOKEN` | unset (open) | Needed to record trays. Set up the mounted phone once by opening `/#/capture?key=<token>`. |
 | `PLATE_PHOTO_DAYS` | 30 | Days tray photos are kept (to check estimates), then deleted; the grams stay. `0` = never store photos. |
 | `PLATE_CAMERA_ZOOM` | 1.0 | Camera calibration, from `scripts/calibrate_camera.py`. |
 | `PLATE_EMPTY_G` | unset | What the model reads for this site's empty plate (also from the calibration); readings near it offer "record as clean". |
-| `PLATE_GRAMS_FACTOR` | 1.0 | Site scale correction, from `scripts/check_scale.py`. A factor applied on the Setup page overrides it. |
+| `PLATE_GRAMS_FACTOR` | 1.0 | Site scale correction, from `scripts/check_scale.py`. A factor applied on the Setup page overrides it for the model it was measured on (it is stored per model, since a new model has a new bias); **Remove the correction** there goes back to this value. |
 | `PLATE_FRAMING_HEAD` | unset | This stand's own framing check, from `python -m ml.framing --site photos/`. A check retrained on the Setup page overrides it. Unset: the check trained on Nutrition5k's camera rig, which warns too often at a new site. |
 | `PLATE_FOOD_COST_PER_KG` | unset | Average ingredient cost per kg of cooked food; savings are then also shown in dollars. |
 | `PLATE_DEMO` | 1 (Docker only) | `1`: on every start, reset to the menu plus simulated history (visitors' scans too), photos off, in a separate `data/demo.db`. `0`: a real canteen, data kept in `data/app.db`. A forgotten `0` shows the demo but never resets the real database; outside Docker, `seed --reset` refuses while real trays exist unless given `--force`. |
@@ -105,16 +105,21 @@ and copy `data/backup.db` off the machine.
    on 50 different plates from a fixed camera, it warned on about 6% (3–13% depending on the plates);
    with fewer it is less steady, so take the 50. The Setup page then shows how many scans were saved
    despite a warning; above 15%, retrain on more photos or check the stand. It needs tray photos to be kept
-   (`PLATE_PHOTO_DAYS` > 0). Without the app: `python -m ml.framing --site photos/` and `PLATE_FRAMING_HEAD`.
+   (`PLATE_PHOTO_DAYS` > 0). The new check is used only if it warns on at most 15% of the photos it held
+   out; **Use the default check** goes back. It is saved next to the database (`<db name>.framing_head.npz`)
+   and dropped automatically after a model update (the Setup page then asks for a retrain). Without the
+   app: `python -m ml.framing --site photos/` and `PLATE_FRAMING_HEAD`.
 4. **Menu:** enter each dish's standard serving and any inedible weight (bones, shells) on the Menu page.
 5. **Scan:** for each returned plate, pick the dish and tap **Analyse tray**, or **Clean plate** if nothing is
    left (recorded as exactly zero, no photo needed). Optionally tap what's mostly left.
 6. **Weekly scale check (in the app):** after scanning a plate, put it on a kitchen scale and type the
-   reading on the scan result (**Weighed it on the scale?**; the empty plate's weight is remembered and
-   subtracted). Do about 20 a week. The **Setup** page adds up every week so far: how far off the model is
+   reading on the scan result (**Weighed it on the scale?**; the empty plate's or bowl's weight is
+   remembered per dish and subtracted; take cutlery, tissues and cups off first). Plates weighed later can
+   be added from the Tray log. Do about 20 a week. The **Setup** page adds up every week so far: how far off the model is
    at this site, how well that is known yet (20 plates: about ±7 g; 100 plates: about ±3 g), and, once the
    bias is clear (its 95% interval excludes 1.0), an **Apply** button that corrects every reading by this
-   model, past and future. Without the app: a CSV per week and `python scripts/check_scale.py week1.csv …`
+   model, past and future. Its list of weighed plates flags any far off the usual ratio (usually a wrong
+   plate weight) so they can be removed. Without the app: a CSV per week and `python scripts/check_scale.py week1.csv …`
    (same calculation, `ml.scale_check.site_report`), then `PLATE_GRAMS_FACTOR`.
 7. **Mistakes at the tray return:** a wrong dish or a bad photo can be undone from the scan result for 15
    minutes with the scan key; older trays are deleted from the Tray log (admin token).

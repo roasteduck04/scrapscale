@@ -9,6 +9,20 @@ export default function Trays() {
     api.trays(100).then(setTrays).catch((e) => setError(e.message));
   }, []);
 
+  async function weigh(t: Tray) {
+    const v = window.prompt(`${t.name}: grams of food on the kitchen scale (empty plate subtracted, bones included). ` +
+      "Leave empty to take it out of the scale check.", t.weighed_g != null ? String(t.weighed_g) : "");
+    if (v == null) return;
+    const g = v.trim() === "" ? null : Number(v);
+    if (g != null && (!Number.isFinite(g) || g < 0)) return setError("Enter grams of food, 0 or more.");
+    try {
+      const updated = await api.setWeighed(t.id, g);
+      setTrays((ts) => ts?.map((x) => (x.id === t.id ? updated : x)) ?? null);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
   async function remove(t: Tray) {
     if (!confirm(`Delete this ${t.name} tray and its photo? This can't be undone.`)) return;
     try {
@@ -58,9 +72,17 @@ export default function Trays() {
                 <div style={{ fontWeight: 650 }}>{fmt.g(t.waste_g)} g</div>
                 <div style={{ color: "var(--ink-2)", fontSize: 13 }}>{fmt.pct(t.waste_share)} of serving</div>
               </div>
+              <div className="row tray-actions">
+              {t.method === "model" && (
+                <button className="btn small" onClick={() => weigh(t)} aria-label={`Scale weight for ${t.name} tray`}
+                  title="For the weekly scale check: the kitchen scale's grams for this plate">
+                  {t.weighed_g != null ? "Scale ✓" : "Scale"}
+                </button>
+              )}
               <button className="btn small" onClick={() => remove(t)} aria-label={`Delete ${t.name} tray`}>
                 Delete
               </button>
+              </div>
             </div>
           ))
         )}

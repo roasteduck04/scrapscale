@@ -280,11 +280,21 @@ def save_head(path: Path, mean, scale, ridge, limits: dict, embed):
 SITE_MARGIN = 1.0  # site checks: chosen limits are widened by this factor (see ml.external_eval)
 
 
-def site_embeddings(embed, images: list[Image.Image], groups: list[str], augs: int = 3, seed: int = 11) -> dict:
+def site_embeddings(embed, images, groups: list[str], augs: int = 3, seed: int = 11, batch_photos: int = 4) -> dict:
     """Embed one site's photos of normal plates: `augs` random re-framings of each (the training set, with
-    their known settings as labels) and the fixed PROBES (to choose the warning limits)."""
+    their known settings as labels) and the fixed PROBES (to choose the warning limits). `images` may be a
+    lazy iterable; re-framings are embedded a few photos at a time, so memory doesn't grow with the count."""
     rng = random.Random(seed)
-    tr_ims, tr_y, tr_g, tr_i, pr_ims, pr_names, pr_g, pr_i = [], [], [], [], [], [], [], []
+    x, xp, tr_y, tr_g, tr_i, pr_names, pr_g, pr_i = [], [], [], [], [], [], [], []
+    tr_ims, pr_ims = [], []
+
+    def flush():
+        if tr_ims:
+            x.append(_embed_all(embed, tr_ims)[0])
+            xp.append(_embed_all(embed, pr_ims)[0])
+            tr_ims.clear()
+            pr_ims.clear()
+
     for i, (im, g) in enumerate(zip(images, groups)):
         im = im.convert("RGB")
         for _ in range(augs):
@@ -298,8 +308,11 @@ def site_embeddings(embed, images: list[Image.Image], groups: list[str], augs: i
             pr_names.append(name)
             pr_g.append(g)
             pr_i.append(i)
-    return {"x": _embed_all(embed, tr_ims)[0], "y": np.array(tr_y), "groups": np.array(tr_g), "image": np.array(tr_i),
-            "xp": _embed_all(embed, pr_ims)[0], "names": np.array(pr_names), "probe_groups": np.array(pr_g),
+        if (i + 1) % batch_photos == 0:
+            flush()
+    flush()
+    return {"x": np.concatenate(x), "y": np.array(tr_y), "groups": np.array(tr_g), "image": np.array(tr_i),
+            "xp": np.concatenate(xp), "names": np.array(pr_names), "probe_groups": np.array(pr_g),
             "probe_image": np.array(pr_i)}
 
 

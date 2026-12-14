@@ -265,14 +265,19 @@ photo per tray, so the per-photo rows are the ones that match it:
 | No model: guess the average of the other 15 meals | 49 g | |
 | **Per photo, as the app runs it** (375 photos) | **19.7 g** | +15.5 g |
 | **Per photo, after a scale check on the other 15 meals** | **14.8 g** | −4.9 g |
+| Per photo, after the app's own rule on the other 15 meals (below) | 15.1 g | +4.1 g |
 | Per meal, all its photos averaged | 18.8 g | +17.8 g |
 | Per meal, averaged, after the scale check | 10.4 g | −2.9 g |
 
 That is close to its 14.6 g on Nutrition5k's leftover-sized plates, on food, plates and a camera it has
 never seen; readings track the scale closely (correlation 0.93 per photo, 0.97 per meal). It reads this
-site about 16–18 g high, a steady bias of the kind the scale check exists for. The scale check here is
-the app's own rule (`ml.scale_check.site_factor`, which only applies a factor when its 95% interval
-excludes 1.0), fitted leaving one meal out; the factor came out 0.82–0.84 in every fold. The same plate
+site about 16–18 g high, a steady bias of the kind the scale check exists for. The "scale check" rows
+fit one factor on the 15 other meals' averages (`ml.scale_check.site_factor`: used only when its 95%
+interval excludes 1.0), leaving one meal out; the factor came out 0.82–0.84 in every fold. The app's
+Setup page differs in one way: it fits only plates it *read* under 150 g (the leftover range); that exact
+rule (`ml.scale_check.site_report`), fitted on every
+photo of the other 15 meals, gives 15.1 g per photo (factor 0.87–0.91), and 13.7 g against 17.3 g
+uncorrected on the 321 photos of plates under 150 g (`app_rule_leave_one_meal_out`). The same plate
 photographed again moves the reading by about 10% (median); one random photo per meal, uncorrected, is
 off by 21.5 g (90% of draws 16–27 g).
 
@@ -334,9 +339,10 @@ site's photos, on plates it never saw (`framing_site` in `metrics.json`, `ml.ext
 | 100 plates | 8% (4–11%) | 100% | 100% | 96% | 55% |
 
 - **Food Waste Dataset: only 16 different plates** (photos of 12 to train on, 4 to test on). With little
-  variety the result depends on which photos are used: 50 photos gave 7% false alarms in the median draw
-  but up to 27% (80% of draws: 2–27%); all 215 photos gave 8%. An end-to-end run of the app's Setup page
-  on 60 of these photos landed in that tail (42% on the test plates).
+  variety the result depends on which photos are used: 50 photos gave 7.5% false alarms in the median
+  draw, but 80% of draws ranged 2–27%; all 215 photos gave 8%. (Before retraining, the default check
+  warned on 86% of this set's normal photos and 53% of LeFood's: `framing_warned` and
+  `framing_warned_after_photos` in `metrics.json`.)
 
 A margin that widens the limits was tested too (×1.25 and ×1.5): it cuts false alarms (50 plates: 3% and
 1%) but loses most of the tilt and off-centre catches. The rule, set before the results, was to take the

@@ -3257,6 +3257,36 @@
           ]
         }
       },
+      "app_rule_leave_one_meal_out": {
+        "all_photos": {
+          "n": 375,
+          "mae_g": 15.1,
+          "median_ae_g": 12.4,
+          "bias_g": 4.1,
+          "mean_true_g": 103.2,
+          "correlation": 0.93
+        },
+        "photos_under_150g": {
+          "n": 321,
+          "mae_g": 13.7,
+          "median_ae_g": 12.0,
+          "bias_g": 3.8,
+          "mean_true_g": 89.0,
+          "correlation": 0.9
+        },
+        "uncorrected_under_150g": {
+          "n": 321,
+          "mae_g": 17.3,
+          "median_ae_g": 12.7,
+          "bias_g": 13.8,
+          "mean_true_g": 89.0,
+          "correlation": 0.91
+        },
+        "factor_range": [
+          0.865,
+          0.914
+        ]
+      },
       "plates_needed": {
         "no_correction": 18.8,
         "3": {
