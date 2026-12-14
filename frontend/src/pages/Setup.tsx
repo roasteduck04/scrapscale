@@ -58,6 +58,7 @@ function ScaleCard() {
   }
 
   const pctOff = rep?.factor ? Math.round(Math.abs(1 / rep.factor - 1) * 100) : 0;
+  const applied = rep != null && rep.suggested_factor != null && rep.current_factor === rep.suggested_factor && rep.current_factor !== 1;
   return (
     <section className="card stack" aria-labelledby="scale-h">
       <div>
@@ -86,19 +87,23 @@ function ScaleCard() {
             <>
               <table className="mini-table">
                 <tbody>
-                  <tr><th scope="row">Model vs scale, on {rep.plates_fitted} plates{rep.fitted_on === "leftover_sized" ? ` read under ${rep.max_g} g` : ""}</th>
+                  <tr><th scope="row">Model{rep.current_factor !== 1 ? " before any correction" : ""} vs scale, on {rep.plates_fitted} plates{rep.fitted_on === "leftover_sized" ? ` read under ${rep.max_g} g` : ""}</th>
                     <td>off by {rep.mae_g} g on average, {rep.bias_g! >= 0 ? "+" : ""}{rep.bias_g} g bias</td></tr>
                   <tr><th scope="row">Correction factor (95% interval)</th>
                     <td>× {rep.factor?.toFixed(3)} ({rep.interval?.[0].toFixed(3)}–{rep.interval?.[1].toFixed(3)})</td></tr>
-                  <tr><th scope="row">With it, on plates it wasn't fitted on</th>
+                  <tr><th scope="row">{!rep.clear_bias ? "If it were applied (not suggested yet)"
+                    : applied ? "With the correction in use" : "With the correction"}, on plates it wasn't fitted on</th>
                     <td>off by {rep.mae_g_after} g, {rep.bias_g_after! >= 0 ? "+" : ""}{rep.bias_g_after} g bias</td></tr>
                 </tbody>
               </table>
               <div className={`banner ${rep.clear_bias ? "warn" : "ok"}`} role="status" style={{ margin: 0 }}>
                 <span>
                   {rep.clear_bias
-                    ? `The model reads this canteen about ${pctOff}% ${rep.factor! > 1 ? "low" : "high"}, clearly more than chance.`
-                    : "No clear bias here yet: the factor's interval includes 1, so no correction is suggested."}
+                    ? `Uncorrected, the model reads this canteen about ${pctOff}% ${rep.factor! > 1 ? "low" : "high"}, clearly more than chance.` +
+                      (rep.current_factor !== 1 ? ` Corrected: readings are × ${rep.current_factor.toFixed(3)}` +
+                        (rep.applied_at ? ` since ${fmt.time(rep.applied_at)} (past trays recalculated).` : ".") : "")
+                    : "No clear bias here yet: the factor's interval includes 1, so no correction is suggested." +
+                      (rep.current_factor !== 1 ? ` Readings are still × ${rep.current_factor.toFixed(3)} until it's removed.` : "")}
                   {" "}The bias is known to about ±{rep.bias_known_to_g} g
                   {rep.more_plates_for_target
                     ? `; about ${rep.more_plates_for_target} more weighed plates would pin it to ±${rep.target_g} g.`

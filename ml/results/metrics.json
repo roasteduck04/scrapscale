@@ -3282,6 +3282,22 @@
           "mean_true_g": 89.0,
           "correlation": 0.91
         },
+        "photos_150g_and_over": {
+          "n": 54,
+          "mae_g": 23.6,
+          "median_ae_g": 25.4,
+          "bias_g": 5.7,
+          "mean_true_g": 187.3,
+          "correlation": 0.19
+        },
+        "uncorrected_150g_and_over": {
+          "n": 54,
+          "mae_g": 34.1,
+          "median_ae_g": 30.2,
+          "bias_g": 25.7,
+          "mean_true_g": 187.3,
+          "correlation": 0.19
+        },
         "factor_range": [
           0.865,
           0.914

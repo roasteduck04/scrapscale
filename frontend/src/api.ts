@@ -10,7 +10,7 @@ export type ScaleCheck = {
   mae_g?: number; bias_g?: number; factor?: number; interval?: [number, number]; clear_bias?: boolean;
   suggested_factor?: number; mae_g_after?: number; bias_g_after?: number;
   bias_known_to_g?: number; target_g?: number; more_plates_for_target?: number;
-  env_factor: number; set_in_app: boolean;
+  env_factor: number; set_in_app: boolean; applied_at: string | null;
   weighed: { id: number; created_at: string; name: string; weighed_g: number; reading_g: number; outlier: boolean }[];
 };
 

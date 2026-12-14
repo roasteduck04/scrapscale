@@ -277,7 +277,12 @@ interval excludes 1.0), leaving one meal out; the factor came out 0.82–0.84 in
 Setup page differs in one way: it fits only plates it *read* under 150 g (the leftover range); that exact
 rule (`ml.scale_check.site_report`), fitted on every
 photo of the other 15 meals, gives 15.1 g per photo (factor 0.87–0.91), and 13.7 g against 17.3 g
-uncorrected on the 321 photos of plates under 150 g (`app_rule_leave_one_meal_out`). The same plate
+uncorrected on the 321 photos of plates under 150 g (`app_rule_leave_one_meal_out`). The factor is
+fitted on small readings but the app applies it to every reading, so we checked the 54 photos of plates
+of 150 g and over too: 23.6 g corrected against 34.1 g uncorrected (bias +25.7 → +5.7 g). On Nutrition5k
+large plates read *low* (regression to the mean), where a factor below 1 would push them lower still; at
+this site they read high like the small ones. One factor for all sizes avoids a jump in readings at
+150 g, and a pilot's weighed plates show which case it is (the Setup page lists each plate). The same plate
 photographed again moves the reading by about 10% (median); one random photo per meal, uncorrected, is
 off by 21.5 g (90% of draws 16–27 g).
 

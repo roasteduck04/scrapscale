@@ -606,6 +606,7 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
                    "outlier": len(lr) >= 10 and abs(v - med) > 3 * max(mad, 0.1)} for r, v in zip(rows, lr)]
         return {**rep, "current_factor": settings.grams_factor, "env_factor": env_grams_factor,
                 "set_in_app": site_setting(factor_key(mass)) is not None if mass is not None else False,
+                "applied_at": site_setting(factor_key(mass) + ":at") if mass is not None else None,
                 "model": name, "weighed_trays": weighed_any, "weighed": plates[::-1][:100]}
 
     @app.get("/api/scale-check")
@@ -639,8 +640,10 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
                          "WHERE method = 'model' AND raw_g IS NOT NULL AND model IS ?", (f, rep["model"]))
             if body.reset:
                 delete_site_setting(factor_key(mass))
+                delete_site_setting(factor_key(mass) + ":at")
             else:
                 save_site_setting(factor_key(mass), repr(f))
+                save_site_setting(factor_key(mass) + ":at", datetime.now().isoformat(timespec="seconds"))
             conn.commit()
         log.info("site scale factor for %s set to %s", rep["model"], f)
         return scale_check_report()
@@ -778,7 +781,9 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
         def spa(path: str):
             if path == "api" or path.startswith("api/"):
                 raise HTTPException(404, "no such API route")
-            return FileResponse(FRONTEND_DIST / "index.html")
+            # The page names the current hashed assets, so browsers must check it again after an update;
+            # otherwise a phone at the tray return keeps running the old app.
+            return FileResponse(FRONTEND_DIST / "index.html", headers={"Cache-Control": "no-cache"})
 
     if state["built"]:  # a model handed in (tests): apply the Setup page's choices now
         sync_site_setup(state["mass_model"])

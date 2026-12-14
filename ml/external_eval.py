@@ -150,7 +150,9 @@ def leave_one_meal_out(y: np.ndarray, p: np.ndarray, groups: np.ndarray) -> dict
 def app_rule_leave_one_meal_out(y: np.ndarray, p: np.ndarray, groups: np.ndarray) -> dict:
     """The app's own scale check (ml.scale_check.site_report: fitted on readings under 150 g, applied only
     when its 95% interval excludes 1.0) fitted on every photo of the other meals, applied to the held-out
-    meal's photos. Error per photo, on all of them and on the plates weighed under 150 g."""
+    meal's photos. Error per photo, on all of them, on the plates weighed under 150 g and on the larger ones
+    (the factor is fitted on small readings but the app applies it to every reading; this checks the large
+    plates aren't made worse)."""
     from ml.scale_check import site_report
 
     q = p.copy()
@@ -163,6 +165,8 @@ def app_rule_leave_one_meal_out(y: np.ndarray, p: np.ndarray, groups: np.ndarray
     small = y < 150
     return {"all_photos": summary(y, q), "photos_under_150g": summary(y[small], q[small]),
             "uncorrected_under_150g": summary(y[small], p[small]),
+            "photos_150g_and_over": summary(y[~small], q[~small]),
+            "uncorrected_150g_and_over": summary(y[~small], p[~small]),
             "factor_range": [round(float(min(factors)), 3), round(float(max(factors)), 3)]}
 
 

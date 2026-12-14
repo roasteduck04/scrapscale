@@ -363,7 +363,7 @@ function WeighBox({ tray, onChange }: { tray: Tray; onChange: (t: Tray) => void 
     // far from the reading: more likely a wrong plate weight or cutlery left on than a model miss
     const off = Math.abs(food - tray.leftover_g);
     if (off > 60 && (food > 2.5 * tray.leftover_g + 20 || food < 0.4 * tray.leftover_g - 20) &&
-      !window.confirm(`${fmt.g(food)} g of food is far from the model's ${fmt.g(tray.leftover_g)} g. Is the empty plate ` +
+      !window.confirm(`${fmt.g(food)} g of food is far from the model's ${fmt.g(tray.leftover_g)} g (bones included). Is the empty plate ` +
         `really ${fmt.g(Number(tare || 0))} g, and are cutlery, tissues and cups off the scale? OK to save it as it is.`)) return;
     setBusy(true);
     try {
@@ -382,8 +382,9 @@ function WeighBox({ tray, onChange }: { tray: Tray; onChange: (t: Tray) => void 
     return (
       <div className="banner ok" role="status">
         <span>
-          Weighed: {fmt.g(tray.weighed_g)} g of food on the scale; the model read {fmt.g(tray.leftover_g)} g. It counts
-          towards this week's <a href="#/setup">scale check</a>.
+          Weighed: {fmt.g(tray.weighed_g)} g of food on the scale; the model read {fmt.g(tray.leftover_g)} g
+          {tray.leftover_g !== tray.waste_g ? " (bones included, like the scale)" : ""}. It counts towards this
+          week's <a href="#/setup">scale check</a>.
         </span>
       </div>
     );

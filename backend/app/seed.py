@@ -34,7 +34,7 @@ MENU = [
 PROFILE = {
     "Chicken rice": (1.6, 0.22),
     "Economy rice (2 veg 1 meat)": (1.8, 0.18),
-    "Nasi lemak": (1.0, 0.16),
+    "Nasi lemak": (1.0, 0.21),
     "Fried rice": (0.9, 0.12),
     "Mee goreng": (0.8, 0.10),
     "Laksa": (0.7, 0.14),
@@ -58,6 +58,12 @@ LEFT_MIX = {
     "Yong tau foo": {"vegetables": 0.5, "noodles": 0.3, "sides": 0.2},
 }
 TAG_RATE = 0.6
+# Simulation only: dishes served as one fixed scoop that is simply too big for most diners, so nearly
+# everyone leaves a similar amount (appetite varies around the mean, sd APPETITE_SD_G). Other dishes'
+# leftovers are all-or-nothing (some finish, some leave half), which a smaller serving helps far less.
+FIXED_SCOOP = {"Chicken rice", "Economy rice (2 veg 1 meat)", "Nasi lemak"}
+APPETITE_SD_G = 45
+STANDARD_G = {name: portion for name, _, portion, _ in MENU}
 CHANGE_DISH, CHANGE_DAY, CHANGE_TO_G = "Chicken rice", 15, 330
 PORTION_EFFECT = 0.3   # extra grams eaten per extra gram served
 DRIFT = 0.08           # other dishes' waste falls 8% over the period for reasons unrelated to portions
@@ -71,7 +77,8 @@ def planted_effect(draws: int = 200_000, seed: int = 0) -> float:
     share_left = PROFILE[CHANGE_DISH][1]
 
     def mean_waste(portion):
-        return sum(max(0.0, portion - max(0.0, rng.gauss(old * (1 - share_left) + PORTION_EFFECT * (portion - old), 45)))
+        return sum(max(0.0, portion - max(0.0, rng.gauss(old * (1 - share_left) + PORTION_EFFECT * (portion - old),
+                                                          APPETITE_SD_G)))
                    for _ in range(draws)) / draws
 
     return mean_waste(CHANGE_TO_G) / mean_waste(old) - 1
@@ -123,8 +130,10 @@ def simulate(conn, days: int, seed: int = 7, end: datetime | None = None):
                 portion = MENU[0][2] if ts < change_at else CHANGE_TO_G
             # People eat roughly what they want, but a bit more of a bigger serving (the portion-size
             # effect), so a smaller serving removes most, not all, of the leftovers.
-            appetite = (rng.gauss(MENU[0][2] * (1 - PROFILE[name][1]) + PORTION_EFFECT * (portion - MENU[0][2]), 45)
-                        if name == CHANGE_DISH else None)
+            standard = STANDARD_G[name]
+            appetite = (rng.gauss(standard * (1 - PROFILE[name][1]) + PORTION_EFFECT * (portion - standard),
+                                  APPETITE_SD_G)
+                        if name in FIXED_SCOOP else None)
             # A mild canteen-wide drift (e.g. exam weeks), so the before/after check has to compare
             # against unchanged dishes rather than credit the portion change with everything.
             drift = 1 - DRIFT * day / max(1, days - 1)

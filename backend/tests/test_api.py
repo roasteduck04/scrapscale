@@ -262,6 +262,14 @@ def test_unknown_api_route_is_404_not_the_web_app(make_client):
     assert make_client().get("/api/does-not-exist").status_code == 404
 
 
+def test_web_page_is_rechecked_after_an_update(make_client):
+    from backend.app.main import FRONTEND_DIST
+    if not (FRONTEND_DIST / "index.html").exists():
+        pytest.skip("frontend not built")
+    r = make_client().get("/capture")
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-cache"
+
+
 def test_tray_list_limit_is_clamped(make_client):
     c = make_client(mass=FakeMass())
     dish = chicken_rice_id(c)
@@ -742,7 +750,7 @@ def test_weighed_plates_feed_the_scale_check_and_apply_corrects_past_readings(ma
     rep = c.get("/api/scale-check").json()
     assert rep["ready"] and rep["clear_bias"] and rep["suggested_factor"] == 0.8 and rep["mae_g"] == 10.0
     rep = c.post("/api/scale-check/apply", json={}).json()
-    assert rep["current_factor"] == 0.8
+    assert rep["current_factor"] == 0.8 and rep["set_in_app"] and rep["applied_at"]
     assert c.get(f"/api/trays/{ids[0]}").json()["leftover_g"] == 40.0  # past readings by this model too
     new = post_tray(c, menu_item_id=dish).json()  # and new ones
     assert new["leftover_g"] == 40.0 and new["raw_g"] == 50.0
@@ -751,7 +759,7 @@ def test_weighed_plates_feed_the_scale_check_and_apply_corrects_past_readings(ma
     again = create_app(Settings(db_path=tmp_path / "t.db", upload_dir=tmp_path / "up", model_dir=tmp_path / "m",
                                 vision_llm="off", grams_factor=1.0), mass_model=FactorMass(50.0))
     assert TestClient(again).get("/api/health").json()["grams_factor"] == 0.8
-    c.post("/api/scale-check/apply", json={"reset": True})
+    assert c.post("/api/scale-check/apply", json={"reset": True}).json()["applied_at"] is None
     assert c.get(f"/api/trays/{ids[0]}").json()["leftover_g"] == 50.0
 
 
