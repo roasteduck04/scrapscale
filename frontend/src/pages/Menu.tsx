@@ -139,7 +139,7 @@ export default function Menu() {
       <div className="card" style={{ overflowX: "auto" }}>
         <table>
           <thead>
-            <tr><th>Dish</th><th className="hide-sm">Stall</th><th className="num">Serving, g</th><th className="num">Bones/shells, g</th>
+            <tr><th>Dish</th><th className="hide-sm">Stall</th><th className="num">Serving, g</th><th className="num">Bones, shells, g</th>
               <th className="num" title="Optional: the dashboard then shows savings across every plate sold, not only the scanned ones">Sold a day</th><th /></tr>
           </thead>
           <tbody>
