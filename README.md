@@ -17,8 +17,9 @@ confirmed by 20 plates a week on a kitchen scale ([pilot plan](#pilot-plan)).
 </p>
 
 *Left: a real leftover from another team's dataset (a German care-home kitchen; the meal with the median
-error of its 16, chosen by that rule), scanned in the app and then weighed: the model read 72 g, the scale
-said 46 g. At that kitchen the model reads high on most plates, which is what the weekly scale check is
+error of its 16, and of its 40 photos the one with the median reading, chosen by that rule), scanned in the
+app and then weighed: the model read 56 g, the scale said 46 g. The "framing warning" note is the default
+framing check, which warns on 86% of that kitchen's photos until a site retrains it on its own stand. At that kitchen the model reads high on most plates, which is what the weekly scale check is
 for: the Setup page adds up such plates and corrects the bias (there, 20 g → 15 g per photo). Right: the
 dashboard on labelled simulated history.*
 
@@ -87,7 +88,7 @@ Tested on 502 weighed cafeteria plates the model never saw (Nutrition5k's offici
   is plainly wrong). A bias doesn't average out across trays, so each canteen weighs ~20 plates a week and
   the scale check on the app's Setup page adds them up: about 100–130 plates pin a site's bias to ±3 g, and one
   button applies the correction.
-- Picked from 17 candidates by a rule fixed before the round-2 results, on validation data only
+- Chosen from 17 trained candidates by a rule written down before the final experiments, on validation data only
   ([how the model was chosen](docs/MODEL.md#how-the-model-was-chosen)).
 - Where it fails, with photos: dense heaped food reads low, food in deep bowls and leafy food read high
   ([docs/MODEL.md](docs/MODEL.md#where-it-fails)).
@@ -192,7 +193,7 @@ The demo dashboard runs on simulated history, labelled as such on every screen w
 
 ## Tests
 ```
-python -m pytest -m "not slow"   # API, portion advice, calibration, framing, site set-up (110 fast tests, about a minute; 113 in all)
+python -m pytest -m "not slow"   # API, portion advice, calibration, framing, site set-up (110 fast tests, about 30 seconds; 113 in all)
 python -m pytest                 # also runs the shipped model on a photo (downloads DINOv2 once)
 ```
 GitHub Actions runs both, lints the Python (ruff), builds the web app, and builds and health-checks the Docker image on every push.

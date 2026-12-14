@@ -7,7 +7,7 @@ history (python -m backend.app.seed --simulate), and the Food Waste Dataset down
 (python scripts/download_external.py). The scan-result shot runs one real scan through the capture page
 on a real leftover: of the dataset's 16 meals, the one with the median error of the model's average
 reading (the 8th of 16 when sorted, from ml/results/external_predictions.csv; chosen by that rule, not
-for looking good), its first photo, filed under a temporary dish with the meal's own serving. Staff then
+for looking good), and of its photos the one with the median reading (lower middle), filed under a temporary dish with the meal's own serving. Staff then
 type the meal's weighed leftover into "Weighed it on the scale?", as in the weekly scale check. The
 tray and the temporary dish are removed afterwards.
 Photo: Food Waste Dataset, AI Service Centre Berlin-Brandenburg / HPI (2025), CC BY 4.0.
@@ -27,7 +27,8 @@ HF_DIR = REPO / "data" / "external" / "foodwaste_hf"
 
 
 def median_error_meal() -> dict:
-    """The Food Waste Dataset meal with the median error (lower middle of 16) and its first photo."""
+    """The Food Waste Dataset meal with the median error (lower middle of 16), with its photos sorted by the
+    model's reading, so the screenshot can use the median one (a meal's 12-40 photos read quite differently)."""
     import numpy as np
     import pandas as pd
 
@@ -41,7 +42,10 @@ def median_error_meal() -> dict:
                                                     "true_g": float(np.sum(r["Menge_Rückläufer"])), "photos": []})
             m["photos"].append((f"{split}/{r['bonid']}/{k}", r["image"]["bytes"]))
     ranked = sorted(meals.values(), key=lambda m: abs(np.mean([read[k] for k, _ in m["photos"]]) - m["true_g"]))
-    return ranked[(len(ranked) - 1) // 2]
+    meal = ranked[(len(ranked) - 1) // 2]
+    meal["photos"].sort(key=lambda kp: read[kp[0]])
+    meal["read"] = {k: read[k] for k, _ in meal["photos"]}
+    return meal
 
 
 def api(url: str, method: str = "GET", body: dict | None = None):
@@ -61,7 +65,7 @@ def main():
     from playwright.sync_api import sync_playwright
 
     meal = median_error_meal()
-    key, photo = meal["photos"][0]
+    key, photo = meal["photos"][(len(meal["photos"]) - 1) // 2]  # the median reading of that meal's photos
     name = f"{meal['dish'][:60]} (test photo)"
     dish = api(args.url + "/api/menu", "POST", {"name": name, "stall": "", "portion_g": meal["served_g"]})
     from PIL import Image
@@ -110,7 +114,7 @@ def main():
             with sqlite3.connect(args.db) as conn:
                 conn.execute("DELETE FROM menu_items WHERE id = ? AND NOT EXISTS "
                              "(SELECT 1 FROM trays WHERE menu_item_id = ?)", (dish["id"], dish["id"]))
-    print(f"wrote docs/dashboard.png and docs/scan-result.png (meal {key}: {meal['dish']}, "
+    print(f"wrote docs/dashboard.png and docs/scan-result.png (meal {key}, cached reading {meal['read'][key]} g: {meal['dish']}, "
           f"weighed {meal['true_g']:g} g left of {meal['served_g']:g} g)")
 
 
