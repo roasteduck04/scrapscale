@@ -19,9 +19,12 @@ What the model "would have read", by plate size:
 Two ways the app runs on readings: raw (with the validation bias allowance it uses before a site has
 weighed plates) and after the site's scale check (20 weighed trays, the app's rule in
 ml.scale_check.site_report, factor applied only when the bias is clear; the sampling margin stays).
-The truth side is the advice from true grams with no margin: what a perfect scale would suggest.
+Truth is the advice from every plate sold at true grams, with no sampling margin. The app sees a pilot's
+sample (SCANS_PER_WEEK per dish a week) plus each dish's plates a day, and applies its own rules, margin
+included. A third row runs the app on true grams ("perfect scale through the app"), which separates what
+the margin holds back from what the model's error changes.
 
-    python -m ml.decision_eval [--draws 150]
+    python -m ml.decision_eval [--draws 300]   # about 3 minutes on a laptop CPU
 
 Writes metrics.json["decision_agreement"] and metrics.json["external"]["foodwaste_hf"]["meal_bootstrap_95"].
 """
@@ -32,6 +35,7 @@ import csv
 import json
 import sqlite3
 import tempfile
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -44,6 +48,7 @@ EXT_CACHE = Path("ml/results/external_predictions.csv")
 TEST_PRED = Path("ml/results/test_predictions.csv")
 AGREE_G = 10  # two servings within 10 g count as the same advice (servings are rounded to 10 g)
 SITE_PLATES = 20
+SCANS_PER_WEEK = 30  # the pilot plan: at least 30 scans per dish a week
 CLEAN_G, NEAR_EMPTY_G = 5.0, 20.0
 
 
@@ -113,7 +118,8 @@ def options(summary: dict) -> dict[int, dict]:
 
 
 def lead_saving(summary: dict) -> float:
-    return sum(c["projected_saving_kg_per_week"] for c in summary["suggestions"])
+    """kg a week the dashboard's cards promise: across every plate sold where it knows the plates a day."""
+    return sum(c.get("saving_kg_per_week_all_sold") or c["projected_saving_kg_per_week"] for c in summary["suggestions"])
 
 
 def tally(truth: dict[int, dict], model: dict[int, dict], dishes: list[int]) -> dict:
@@ -165,6 +171,18 @@ def rates(ts: list[dict], ratios: list[float]) -> dict:
     }
 
 
+def pilot_sample(conn: sqlite3.Connection, rng: np.random.Generator) -> set[int]:
+    """The trays staff would scan: up to SCANS_PER_WEEK per dish per calendar week, at random."""
+    by: dict[tuple, list[int]] = {}
+    for r in conn.execute("SELECT id, menu_item_id, created_at FROM trays"):
+        wk = datetime.fromisoformat(r["created_at"]).isocalendar()[:2]
+        by.setdefault((r["menu_item_id"], wk), []).append(r["id"])
+    keep: set[int] = set()
+    for ids in by.values():
+        keep.update(ids if len(ids) <= SCANS_PER_WEEK else rng.choice(ids, SCANS_PER_WEEK, replace=False).tolist())
+    return keep
+
+
 def run(draws: int, seed_: int = 0) -> dict:
     rng = np.random.default_rng(seed_)
     name = estimators.installed_model_name(Path("models/base"))
@@ -172,52 +190,81 @@ def run(draws: int, seed_: int = 0) -> dict:
     gbias, gwithin = german_errors()
     n5k, add = n5k_errors(), near_empty_overread()
     srcs = ("german_real_leftovers", "nutrition5k_under_150g")
-    ts = {(s, v): [] for s in srcs for v in ("raw", "after_scale_check")}
-    ratios = {k: [] for k in ts}
+    arms = ["perfect_scale_through_the_app"] + [f"{s}:{v}" for s in srcs for v in ("raw", "after_scale_check")]
+    ts = {k: [] for k in arms}
+    ratios = {k: [] for k in arms}
     applied = {s: [] for s in srcs}
     for _ in range(draws):
         base = canteen(rng)
-        trays = [(r["id"], r["menu_item_id"], r["leftover_g"]) for r in base.execute("SELECT id, menu_item_id, leftover_g FROM trays")]
-        dishes = sorted({t[1] for t in trays})
+        rows = base.execute("SELECT id, menu_item_id, leftover_g, portion_g, created_at FROM trays").fetchall()
+        dishes = sorted({r["menu_item_id"] for r in rows})
+        # truth: every plate sold, true grams, no sampling margin
         truth_sum = stats.summary(base, 28)
         truth, truth_kg = options(truth_sum), lead_saving(truth_sum)
+        # what the app sees: the pilot's sample of trays, and each dish's real plates a day from the till
+        keep = pilot_sample(base, rng)
+        days = truth_sum["window"]["days_with_data"]
+        app = copy(base)
+        app.executemany("DELETE FROM trays WHERE id = ?", [(r["id"],) for r in rows if r["id"] not in keep])
+        app.executemany("UPDATE menu_items SET plates_per_day = ? WHERE id = ?",
+                        [(sum(r["menu_item_id"] == d for r in rows) / days, d) for d in dishes])
+        app.commit()
+        kept = [r for r in rows if r["id"] in keep]
+
+        def score(arm: str, summary: dict):
+            ts[arm].append(tally(truth, options(summary), dishes))
+            if truth_kg:
+                ratios[arm].append(lead_saving(summary) / truth_kg)
+
+        # a perfect scale through the app: true grams, but the app's own rules (sampling margin included)
+        score(arms[0], stats.summary(app, 28, bias_at=lambda g: 0.0))
         for src in srcs:
             dish_bias = {d: (rng.choice(gbias) if src == srcs[0] else 0.0) for d in dishes}
             photo = gwithin if src == srcs[0] else n5k
 
-            def read(g: float, d: int) -> float:
-                if g < CLEAN_G:
-                    return 0.0
+            def read(r) -> float:
+                g = r["leftover_g"]
                 if g < NEAR_EMPTY_G:
-                    return g + float(rng.choice(add))
-                return g * float(np.exp(dish_bias[d] + rng.choice(photo)))
+                    out = g + float(rng.choice(add))
+                else:
+                    out = g * float(np.exp(dish_bias[r["menu_item_id"]] + rng.choice(photo)))
+                return min(out, r["portion_g"] * 1.5)  # the app caps a reading at 1.5 servings
 
-            got = {tid: read(g, d) for tid, d, g in trays}
-            conn = copy(base)
-            conn.executemany("UPDATE trays SET leftover_g = ? WHERE id = ?", [(got[t[0]], t[0]) for t in trays])
-            raw = stats.summary(conn, 28, bias_at=bias_raw)
-            ts[(src, "raw")].append(tally(truth, options(raw), dishes))
-            if truth_kg:
-                ratios[(src, "raw")].append(lead_saving(raw) / truth_kg)
-            pick = rng.choice(len(trays), SITE_PLATES, replace=False)
-            f = site_report([trays[i][2] for i in pick], [got[trays[i][0]] for i in pick]).get("suggested_factor", 1.0)
+            got = {r["id"]: (None if r["leftover_g"] < CLEAN_G else read(r)) for r in kept}
+            conn = copy(app)
+
+            def write(f: float):
+                # a clean plate is one tap: stored as 0 g by hand, outside the model's readings
+                conn.executemany("UPDATE trays SET leftover_g = ?, method = ? WHERE id = ?",
+                                 [(0.0, "manual", i) if g is None else (min(g * f, r_portion[i] * 1.5), "model", i)
+                                  for i, g in got.items()])
+
+            r_portion = {r["id"]: r["portion_g"] for r in kept}
+            write(1.0)
+            score(f"{src}:raw", stats.summary(conn, 28, bias_at=bias_raw))
+            # the scale check: 20 weighed trays (of those read by the model), the app's rule
+            model_ids = [i for i, g in got.items() if g is not None]
+            pick = rng.choice(model_ids, SITE_PLATES, replace=False)
+            true_g = {r["id"]: r["leftover_g"] for r in kept}
+            f = site_report([true_g[i] for i in pick], [got[i] for i in pick]).get("suggested_factor", 1.0)
             applied[src].append(f != 1.0)
-            conn.executemany("UPDATE trays SET leftover_g = ? WHERE id = ?", [(got[t[0]] * f, t[0]) for t in trays])
-            fixed = stats.summary(conn, 28, bias_at=bias_raw if f == 1.0 else (lambda g: 0.0))
-            ts[(src, "after_scale_check")].append(tally(truth, options(fixed), dishes))
-            if truth_kg:
-                ratios[(src, "after_scale_check")].append(lead_saving(fixed) / truth_kg)
+            write(f)
+            score(f"{src}:after_scale_check", stats.summary(conn, 28, bias_at=bias_raw if f == 1.0 else (lambda g: 0.0)))
             conn.close()
+        app.close()
         base.close()
-    out = {s: {v: rates(ts[(s, v)], ratios[(s, v)]) for v in ("raw", "after_scale_check")} for s in srcs}
+    out: dict = {"perfect_scale_through_the_app": rates(ts[arms[0]], ratios[arms[0]])}
     for s in srcs:
+        out[s] = {v: rates(ts[f"{s}:{v}"], ratios[f"{s}:{v}"]) for v in ("raw", "after_scale_check")}
         out[s]["scale_factor_applied_share"] = round(float(np.mean(applied[s])), 3)
     return {
-        "what": "the app's portion advice on model readings vs on true grams, every option per dish (cut size, "
-                "small serving, lead or alternative), over randomly drawn simulated canteens (10 dishes, 28 days "
-                "each); readings = true grams with real model errors (see ml/decision_eval.py)",
-        "draws": draws, "agree_within_g": AGREE_G, "site_plates": SITE_PLATES,
-        "saving_estimate_vs_truth_is": "10th, 50th, 90th percentile of (model's projected kg saved, lead options) / (truth's)",
+        "what": "the app's portion advice from a pilot-sized sample (30 scans per dish a week, plates a day from the "
+                "till) vs the margin-free advice from every plate sold at true grams; every option per dish (cut "
+                "size, small serving, lead or alternative), over randomly drawn simulated canteens (10 dishes, 28 "
+                "days each); readings = true grams with real model errors (see ml/decision_eval.py)",
+        "draws": draws, "agree_within_g": AGREE_G, "site_plates": SITE_PLATES, "scans_per_dish_week": SCANS_PER_WEEK,
+        "saving_estimate_vs_truth_is": "10th, 50th, 90th percentile of (kg a week the app's cards promise across every "
+                                       "plate sold) / (truth's)",
         **out,
     }
 
@@ -265,7 +312,7 @@ def german_meal_bootstrap(draws: int = 2000, seed_: int = 0) -> dict:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--draws", type=int, default=150)
+    ap.add_argument("--draws", type=int, default=300)
     args = ap.parse_args()
     res = run(args.draws)
     m = json.loads(METRICS.read_text(encoding="utf-8"))

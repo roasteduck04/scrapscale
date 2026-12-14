@@ -562,8 +562,10 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
 
     @app.get("/api/quota")
     def quota():
-        """Real trays per dish over the last 7 days, and how many a week advice needs."""
-        return {"per_dish": stats.weekly_quota(conn), "needed_per_week": stats.MIN_TRAYS}
+        """Real trays per dish over the last 7 days, and how many a week advice needs; for dishes whose
+        serving changed in the last two weeks, today's scans against the daily target the check needs."""
+        return {"per_dish": stats.weekly_quota(conn), "needed_per_week": stats.MIN_TRAYS,
+                "after_change_today": stats.after_change_today(conn), "needed_per_day_after_change": stats.AFTER_CHANGE_PER_DAY}
 
     @app.get("/api/stalls")
     def list_stalls():

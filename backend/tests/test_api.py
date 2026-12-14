@@ -932,3 +932,31 @@ def test_a_scale_correction_keeps_the_sampling_margin():
     (kept,) = cuts(stats.suggestions([dish_with(waste)], days=7, bias_at=lambda g: 0.0))
     assert kept["bias_allowance_g"] == 0
     assert kept["suggested_portion_g"] >= point["suggested_portion_g"]
+
+
+def test_ranking_uses_every_plate_sold_only_when_all_suggested_dishes_have_it(make_client):
+    c = make_client()
+    seed.simulate(c.app.state.conn, days=28)
+    first = c.get("/api/stats?days=28").json()["suggestions"]
+    assert len(first) >= 2
+    ids = [s["menu_item_id"] for s in first]
+    # only the last card's dish has a sales count, scaled up hugely: the order must not change on that alone
+    c.patch(f"/api/menu/{ids[-1]}", json={"plates_per_day": 5000})
+    assert [s["menu_item_id"] for s in c.get("/api/stats?days=28").json()["suggestions"]] == ids
+    # once every suggested dish has one, cards rank by the saving across every plate sold
+    for i in ids[:-1]:
+        c.patch(f"/api/menu/{i}", json={"plates_per_day": 100})
+    now = c.get("/api/stats?days=28").json()["suggestions"]
+    assert now[0]["menu_item_id"] == ids[-1]
+    sold = [s["saving_kg_per_week_all_sold"] for s in now]
+    assert sold == sorted(sold, reverse=True)
+
+
+def test_scan_page_shows_a_daily_target_for_a_dish_just_changed(make_client):
+    c = make_client(mass=FakeMass())
+    dish = chicken_rice_id(c)
+    post_tray(c, menu_item_id=dish)
+    assert c.get("/api/quota").json()["after_change_today"] == {}
+    c.patch(f"/api/menu/{dish}", json={"portion_g": 300})  # has a tray, so a real change is logged
+    q = c.get("/api/quota").json()
+    assert q["after_change_today"] == {str(dish): 1} and q["needed_per_day_after_change"] == 20

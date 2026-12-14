@@ -36,6 +36,9 @@ export default function Capture({ health }: { health: Health | null }) {
   const [week, setWeek] = useState<Record<number, number>>({});
   // Trays per dish per week the dashboard needs before it gives advice (from the server: stats.MIN_TRAYS).
   const [quota, setQuota] = useState(30);
+  // dishes whose serving just changed: today's scans against the daily target of the before/after check
+  const [today, setToday] = useState<Record<number, number>>({});
+  const [perDay, setPerDay] = useState(20);
   const input = useRef<HTMLInputElement>(null);
 
   // Real trays only, counted back 7 days from now (simulated demo history doesn't count).
@@ -43,6 +46,8 @@ export default function Capture({ health }: { health: Health | null }) {
     api.quota().then((q) => {
       setWeek(Object.fromEntries(Object.entries(q.per_dish).map(([k, v]) => [Number(k), v])));
       setQuota(q.needed_per_week);
+      setToday(Object.fromEntries(Object.entries(q.after_change_today ?? {}).map(([k, v]) => [Number(k), v])));
+      setPerDay(q.needed_per_day_after_change ?? 20);
     }).catch(() => {});
   useEffect(() => {
     api.menu().then(setMenu).catch((e) => setError(e.message));
@@ -160,15 +165,22 @@ export default function Capture({ health }: { health: Health | null }) {
                 <button key={m.id} type="button" role="radio" aria-checked={dishId === String(m.id)}
                   className={dishId === String(m.id) ? "chip on" : "chip"} onClick={() => setDishId(String(m.id))}>
                   {m.name}
-                  <span className="quota" title={`Trays of this dish scanned in the last 7 days; ${quota} a week is enough for portion advice`}>
-                    {(week[m.id] ?? 0) >= quota ? `${week[m.id]} ✓` : `${week[m.id] ?? 0}/${quota}`}
-                  </span>
+                  {today[m.id] != null ? (
+                    <span className="quota" title={`Serving changed recently: scan about ${perDay} a day for two weeks so "Did it work?" can tell`}>
+                      {today[m.id]}/{perDay} today
+                    </span>
+                  ) : (
+                    <span className="quota" title={`Trays of this dish scanned in the last 7 days; ${quota} a week is enough for portion advice`}>
+                      {(week[m.id] ?? 0) >= quota ? `${week[m.id]} ✓` : `${week[m.id] ?? 0}/${quota}`}
+                    </span>
+                  )}
                 </button>
               ))}
             </div>
             <span className="fine">
-              The number is this week's scans of each dish. About {quota} a week is enough for advice, so
-              skip trays at the lunch peak and scan in quiet moments.
+              The number is this week's scans of each dish: about {quota} a week is enough for advice ("today"
+              marks a dish whose serving just changed). In today's scanning slot, scan every tray, finished
+              plates too, so the sample is typical; rotate the slot through the service on different days.
             </span>
           </div>
 

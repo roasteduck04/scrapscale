@@ -165,8 +165,10 @@ def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = Non
         else:
             grouped[a["menu_item_id"]] = {**a, "alternatives": []}
     advice = list(grouped.values())
-    # rank by the saving across every plate sold where the menu gives plates a day: that is the real size
-    advice.sort(key=lambda a: a["saving_kg_per_week_all_sold"] or a["projected_saving_kg_per_week"], reverse=True)
+    # rank by the saving across every plate sold, but only when every suggested dish has its plates a day:
+    # mixing a scaled-up saving with a sample-only one would rank by which dishes have a sales count
+    if advice and all(a["saving_kg_per_week_all_sold"] for a in advice):
+        advice.sort(key=lambda a: a["saving_kg_per_week_all_sold"], reverse=True)
     # one saving per dish (a cut and a small serving for the same dish overlap)
     per_dish_saving: dict[int, float] = {}
     per_dish_sold: dict[int, float] = {}  # across every plate sold where the menu gives plates a day
@@ -497,3 +499,21 @@ def weekly_quota(conn: sqlite3.Connection, now: datetime | None = None) -> dict[
     return {r[0]: r[1] for r in conn.execute(
         f"SELECT t.menu_item_id, COUNT(*) FROM trays t WHERE t.created_at >= ? AND {REAL_ONLY} GROUP BY t.menu_item_id",
         (since,))}
+
+
+AFTER_CHANGE_DAYS = 14  # a changed dish is scanned more for the two weeks the "Did it work?" check reads
+AFTER_CHANGE_PER_DAY = 20
+
+
+def after_change_today(conn: sqlite3.Connection, now: datetime | None = None) -> dict[int, int]:
+    """Dishes whose serving changed in the last AFTER_CHANGE_DAYS days, with today's real scans of each:
+    the scan page shows "x/20 today" for them instead of the weekly count."""
+    now = now or datetime.now()
+    since = (now - timedelta(days=AFTER_CHANGE_DAYS)).isoformat(timespec="seconds")
+    today = now.replace(hour=0, minute=0, second=0, microsecond=0).isoformat(timespec="seconds")
+    changed = [r[0] for r in conn.execute(
+        "SELECT DISTINCT COALESCE(new_item_id, menu_item_id) FROM portion_changes WHERE changed_at >= ?", (since,))]
+    counts = {r[0]: r[1] for r in conn.execute(
+        f"SELECT t.menu_item_id, COUNT(*) FROM trays t WHERE t.created_at >= ? AND {REAL_ONLY} GROUP BY t.menu_item_id",
+        (today,))}
+    return {d: counts.get(d, 0) for d in changed}

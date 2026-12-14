@@ -242,7 +242,10 @@ export const api = {
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   },
-  quota: () => request<{ per_dish: Record<string, number>; needed_per_week: number }>("/api/quota"),
+  quota: () => request<{
+    per_dish: Record<string, number>; needed_per_week: number;
+    after_change_today?: Record<string, number>; needed_per_day_after_change?: number;
+  }>("/api/quota"),
   trays: (limit = 50) => request<Tray[]>(`/api/trays?limit=${limit}`),
   deleteTray: (id: number) => request<void>(`/api/trays/${id}`, { method: "DELETE" }),
   markClean: (id: number) => request<Tray>(`/api/trays/${id}/clean`, { method: "POST" }),
