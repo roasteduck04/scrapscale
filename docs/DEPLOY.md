@@ -49,6 +49,7 @@ and the dashboard labels them as demo data.
 | `PLATE_CAMERA_ZOOM` | 1.0 | Camera calibration, from `scripts/calibrate_camera.py`. |
 | `PLATE_EMPTY_G` | unset | What the model reads for this site's empty plate (also from the calibration); readings near it offer "record as clean". |
 | `PLATE_GRAMS_FACTOR` | 1.0 | Site scale correction, from `scripts/check_scale.py`. |
+| `PLATE_FRAMING_HEAD` | unset | This stand's own framing check, from `python -m ml.framing --site photos/`. Unset: the check trained on Nutrition5k's camera rig, which warns too often at a new site. |
 | `PLATE_FOOD_COST_PER_KG` | unset | Average ingredient cost per kg of cooked food; savings are then also shown in dollars. |
 | `PLATE_DEMO` | 1 (Docker only) | `1`: on every start, reset to the menu plus simulated history (visitors' scans too), photos off, in a separate `data/demo.db`. `0`: a real canteen, data kept in `data/app.db`. A forgotten `0` shows the demo but never resets the real database; outside Docker, `seed --reset` refuses while real trays exist unless given `--force`. |
 | `PLATE_MODEL_CONCURRENCY` | 1 | Scans the model reads at the same time; the rest wait their turn. |
@@ -95,15 +96,21 @@ and copy `data/backup.db` off the machine.
    `python scripts/calibrate_camera.py empty.jpg` and set the `PLATE_CAMERA_ZOOM` and `PLATE_EMPTY_G` it
    prints. The first matches the camera's framing to the training photos; the second is what the model
    reads for the empty plate, used to flag possible clean plates. Re-run it if the stand moves.
-3. **Menu:** enter each dish's standard serving and any inedible weight (bones, shells) on the Menu page.
-4. **Scan:** for each returned plate, pick the dish and tap **Analyse tray**, or **Clean plate** if nothing is
+3. **Framing check for this stand:** on the first day, photograph about 50 normal returned plates from the
+   stand (any dishes, whole plate in frame), put the photos in a folder and run
+   `python -m ml.framing --site photos/`. It retrains the "retake this photo?" check on this camera and
+   prints the `PLATE_FRAMING_HEAD` to set (about 15 minutes on a laptop CPU). Without it, the check
+   trained on the dataset's camera rig warns far too often at a new site (86% of normal photos at one
+   test site; 8% after retraining).
+4. **Menu:** enter each dish's standard serving and any inedible weight (bones, shells) on the Menu page.
+5. **Scan:** for each returned plate, pick the dish and tap **Analyse tray**, or **Clean plate** if nothing is
    left (recorded as exactly zero, no photo needed). Optionally tap what's mostly left.
-5. **Weekly scale check:** weigh about 20 returned plates on a kitchen scale (food only), photograph each
+6. **Weekly scale check:** weigh about 20 returned plates on a kitchen scale (food only), photograph each
    from the stand, list them in a CSV per week (`photo,weighed_g`) and run
    `python scripts/check_scale.py week1.csv week2.csv …` with every week so far. It shows how far off the
    model is at this site, how well that is known yet (20 plates: about ±7 g; 100 plates: about ±3 g), and,
    once the bias is clear, the `PLATE_GRAMS_FACTOR` to set.
-6. **Mistakes at the tray return:** a wrong dish or a bad photo can be undone from the scan result for 15
+7. **Mistakes at the tray return:** a wrong dish or a bad photo can be undone from the scan result for 15
    minutes with the scan key; older trays are deleted from the Tray log (admin token).
 
 **You don't need every tray.** Portion decisions rest on per-dish averages, and the error of an average

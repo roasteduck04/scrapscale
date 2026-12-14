@@ -44,6 +44,9 @@ class Settings:
     # Site scale correction: every reading is multiplied by this. Measure it from ~20 photos of plates
     # weighed on a kitchen scale (scripts/check_scale.py); 1.0 = no correction.
     grams_factor: float = field(default_factory=lambda: float(os.environ.get("PLATE_GRAMS_FACTOR", "1.0")))
+    # The site's own framing check (python -m ml.framing --site photos/), retrained on ~50 photos of normal
+    # plates from this stand. Unset: the check trained on Nutrition5k's camera rig.
+    framing_head: str | None = field(default_factory=lambda: os.environ.get("PLATE_FRAMING_HEAD") or None)
     # The canteen's average ingredient cost per kg of cooked food (local currency). When set, the
     # dashboard also shows savings in money. Unset: kilograms and CO2e only.
     food_cost_per_kg: float | None = field(default_factory=lambda: (

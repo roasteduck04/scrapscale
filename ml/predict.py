@@ -36,7 +36,7 @@ class MassEstimator:
     framing = None  # ml.framing.FramingHead when the fine-tuned model has one
 
     def __init__(self, model_dir: str | Path, camera_zoom: float = 1.0, rotations=ROTATIONS,
-                 grams_factor: float = 1.0, calibrated: bool = True):
+                 grams_factor: float = 1.0, calibrated: bool = True, framing_head: str | Path | None = None):
         model_dir = Path(model_dir)
         self.crop = "none"
         self.path: Path | None = None  # the weights file in use, reported by the app's /api/health
@@ -48,7 +48,10 @@ class MassEstimator:
             self._load_finetuned(self.path)
             from ml.framing import HEAD_FILE, FramingHead
 
-            self.framing = FramingHead.load(model_dir / HEAD_FILE, lambda im: self._predict([im])[1])
+            # a site's own check (python -m ml.framing --site) replaces the one trained on Nutrition5k
+            head = Path(framing_head) if framing_head else model_dir / HEAD_FILE
+            self.framing = FramingHead.load(head, lambda im: self._predict([im])[1])
+            self.framing_source = "site" if framing_head and self.framing is not None else "default"
             if calibrated and (model_dir / CALIBRATION).exists():
                 import json
 

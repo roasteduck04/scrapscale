@@ -43,6 +43,10 @@ Tested on 502 weighed cafeteria plates the model never saw (Nutrition5k's offici
 | **Platewise: DINOv2-base, fine-tuned end to end, from an ordinary photo** | **25 g** |
 
 - **15 g** on leftover-sized plates (under 150 g).
+- **On real leftovers it never trained on** (a German care-home kitchen's after-meal photos, weighed by
+  that team): **19 g** per meal, **10 g** after a scale check on the other meals. From a 45° angle instead
+  of overhead it is badly off (52 g), which is why it needs the stand
+  ([details](docs/MODEL.md#on-real-leftovers-weighed-by-other-teams)).
 - Shown the same plate with more and with less food, it says which has more **98%** of the time.
 - On test it reads leftover-sized plates about **6 g high** (3.6 g without two plates whose dataset label
   is plainly wrong). A bias doesn't average out across trays, so each canteen weighs ~20 plates a week and
@@ -78,14 +82,15 @@ measured on Nutrition5k (US cafeteria food, full plates). On public photos of Si
 weighed) it gives full-plate-sized readings when the photo is framed like the stand, and fails when the
 camera is too close or too far ([MODEL.md](docs/MODEL.md#robustness-same-plate-different-photo)). The
 framing check flagged all seven badly framed ones and passed the well-framed one, but it can't fix a
-stand that's set up wrong. Deep bowls (noodles, soups) read high. Accuracy on Singapore leftovers is
+stand that's set up wrong. At a new site it must be retrained on ~50 photos of normal plates from the stand
+(no labels; one command), or it warns far too often. Deep bowls (noodles, soups) read high. Accuracy on Singapore leftovers is
 unmeasured until a pilot weighs about 20 plates a week on a kitchen scale.
 
 The demo dashboard runs on simulated history, labelled as such on every screen where it appears.
 
 ## Tests
 ```
-python -m pytest -m "not slow"   # API, portion advice, calibration, framing (89 fast tests, about a minute; 92 in all)
+python -m pytest -m "not slow"   # API, portion advice, calibration, framing (90 fast tests, about two minutes; 93 in all)
 python -m pytest                 # also runs the shipped model on a photo (downloads DINOv2 once)
 ```
 GitHub Actions runs both, lints the Python (ruff), builds the web app, and builds and health-checks the Docker image on every push.
@@ -102,6 +107,16 @@ Source: https://github.com/google-research-datasets/Nutrition5k
 We use the overhead RGB images and per-dish total mass (grams). Apart from the example photos in
 `docs/model-examples.png` and `docs/model-failures.png`, the one in `docs/scan-result.png`, one test photo in
 `backend/tests/fixtures/` and the per-dish predictions in `ml/results/`, no dataset files are redistributed here.
+
+The evaluation on real leftovers ([MODEL.md](docs/MODEL.md#on-real-leftovers-weighed-by-other-teams)) uses two
+more CC BY 4.0 datasets, unchanged and not redistributed (only our model's readings are in
+`ml/results/external_predictions.csv`):
+- **Food Waste Dataset**: AI Service Centre Berlin-Brandenburg, Hasso-Plattner-Institut für Digital
+  Engineering gGmbH (2025). Photos of Plate Leftovers with Per-Ingredient Returned Weights.
+  https://huggingface.co/datasets/AI-ServicesBB/food-waste-dataset
+- **LeFood-Set**: Sari, Y. A., Nakazawa, A., Wani, Y. A. (2025). LeFood-set: Baseline performance of
+  predicting level of leftovers food dataset in a hospital using MT learning. PLOS ONE 20(5): e0320426.
+  Data: https://doi.org/10.17632/cchsk79jkt.1
 
 ## Repository layout
 - `ml/` – model training and evaluation (food mass estimation from a top-down photo)

@@ -150,3 +150,28 @@ def test_framing_head_is_only_used_with_the_model_it_was_trained_on(tmp_path):
     assert FramingHead.load(tmp_path / "missing.npz", lambda im: ref) is None
     head = FramingHead(tmp_path / "framing_head.npz")
     assert head.check(np.zeros(8)).ok
+
+
+def test_framing_check_can_be_retrained_on_a_sites_own_photos():
+    """ml.framing.fit_site runs end to end on a handful of photos (a stand-in embedder, no model)."""
+    from PIL import Image
+
+    from ml.framing import fit_site, warns
+
+    def embed(ims):  # coarse grey thumbnails stand in for the model's embedding
+        x = np.stack([np.asarray(im.convert("L").resize((12, 12)), dtype=np.float32).ravel() / 255 for im in ims])
+        return x, np.zeros(len(ims))
+
+    rng = np.random.default_rng(0)
+    photos = []
+    for _ in range(8):  # a light plate with some food on a darker table
+        a = np.full((96, 128, 3), 60, np.uint8)
+        yy, xx = np.mgrid[:96, :128]
+        a[(yy - 48) ** 2 + (xx - 64) ** 2 < 40 ** 2] = 230
+        a[(yy - 48 - rng.integers(-8, 8)) ** 2 + (xx - 64 - rng.integers(-8, 8)) ** 2 < 15 ** 2] = (150, 90, 40)
+        photos.append(Image.fromarray(a))
+    mean, scale, ridge, limits, oof = fit_site(embed, photos, [str(i) for i in range(8)], augs=4, folds=2)
+    assert set(limits) == {"max_log_zoom", "max_tilt", "max_shift"}
+    assert oof["untouched"]["warned"] <= 0.05 + 1e-9  # the false-warning budget holds out of fold
+    pred = ((embed(photos)[0] - mean) / scale) @ ridge.coef_.T + ridge.intercept_
+    assert pred.shape == (8, 3) and warns(pred, **limits).dtype == bool

@@ -243,6 +243,66 @@ augmentation). It was just as clearly worse on validation (58.2 g vs 35.8 g), so
 on the test split. Plates and bowls differ in size, so how big the food looks to a
 fixed camera is real information. We kept the fixed camera and calibrate it once per site instead.
 
+## On real leftovers, weighed by other teams
+Nutrition5k has full plates. Two public datasets have plates *after* a meal, weighed on a scale and
+photographed by other teams with their own cameras and plates. We ran the shipped model on them
+unchanged: no training, no tuning (`python scripts/download_external.py`, then
+`python -m ml.external_eval`; every reading in `ml/results/external_predictions.csv`).
+
+**Leftovers photographed from above (German care-home kitchen, 16 meals, 375 photos).** Each meal was
+photographed 12–40 times after eating, then the leftovers were scraped off and weighed (26–218 g, mean
+103 g; Food Waste Dataset, AI Service Centre Berlin-Brandenburg / HPI, CC BY 4.0).
+
+| | Error | Bias | Correlation with the scale |
+|---|---|---|---|
+| Per photo (375) | **19.7 g** | +15.5 g | 0.93 |
+| Per meal, its photos averaged (16) | **18.8 g** | +17.8 g | 0.97 |
+| Per meal, after a scale check on the other 15 meals | **10.4 g** | −2.9 g | |
+
+That is close to its 14.6 g on Nutrition5k's leftover-sized plates, on food, plates and a camera it has
+never seen. It reads this site about 18 g high, a steady bias of exactly the kind the scale check
+exists for: a correction factor fitted on the other 15 meals (leave one meal out) cuts the error to
+10.4 g. The same plate photographed again moves the reading by about 10% (median).
+
+**Single items photographed at 45° (Indonesian hospital, 524 plates before and after eating).**
+LeFood-Set (Sari, Nakazawa & Wani, PLOS ONE 2025, CC BY 4.0): one item per plate (rice, porridge, tofu,
+vegetables), weighed before and after eating, photographed from the side at 45° rather than from above.
+This is outside the supported setup, and it shows:
+
+- After eating (mean 29 g left): error **52 g**, reading 43 g high; 207 fully eaten plates read 23 g
+  (median). With a 20-plate scale check the error falls to 29 g, still poor.
+- It does tell more from less: on the 416 plates where at least 5 g was eaten, the "after" photo reads
+  lower than the "before" photo **90%** of the time.
+- Against a person: the dataset includes a trained observer's 7-level visual rating of how much was
+  left (a version of the quarter-waste method used in plate-waste research). On the share of the serving
+  left, the observer is off by 7 percentage points and the model by 21 (rank correlation with the scale
+  0.95 vs 0.81). From a 45° photo of one item, a trained eye beats the model.
+
+So: from the stand's overhead view, real leftovers read to about 20 g (10 g once a site's scale check has
+run); from an angle, grams are unreliable even though more-vs-less still holds. This is why the app
+needs the fixed overhead stand and why the framing check exists.
+
+**The framing check on a new site, and how a site retrains it.** On the German photos, which are
+well framed from above, the check trained on Nutrition5k warned on 86% of them: it had partly learned
+"looks like the Nutrition5k camera rig", and a different camera, plate and table look unfamiliar to it.
+Shifting its limits by the site's average reading didn't help (84%). But the check is self-supervised,
+so a site can retrain it on its own photos of normal plates, with no labels: `python -m ml.framing --site
+photos/` re-frames each photo synthetically, refits the check and picks its limits out-of-fold with the
+same 5% budget. Retrained on the photos of 12 meals and scored once on the 4 meals it hadn't seen:
+
+| Photo of an unseen meal | Check trained on Nutrition5k | Retrained on 12 of the site's meals |
+|---|---|---|
+| Normal (false warnings) | 86% | **8%** |
+| Camera 1.5× closer | 90% | 86% |
+| Camera further (0.6×) | 100% | 100% |
+| Tilted 35° | 100% | 94% |
+| Plate 25% off centre | 100% | 99% |
+
+(The bad framings here are synthetic, made the same way as in training; the normal photos are real.
+`framing_site_adaptation` in `metrics.json`.) So the setup at a new canteen includes photographing
+about 50 normal plates from the stand on day one and running that command; the app then uses the site's
+check (`PLATE_FRAMING_HEAD`).
+
 ## How the model was chosen
 Every model choice below was made on the validation split, by a rule fixed before the results it judged.
 (The test split was reported after each round, so round 2's list of experiments was drawn up knowing
@@ -343,6 +403,7 @@ python -m ml.experiments  # apply the round-2 selection rule to ml/results/exper
 python -m ml.analysis --near-empty   # session intervals, label issues, the app's 80% range, failures
 python -m ml.framing      # train the framing check on the shipped model (~1 h on a CPU)
 python scripts/make_failure_figure.py
+python scripts/download_external.py && python -m ml.external_eval   # real leftovers, ~1 h on a CPU
 ```
 
 **No GPU?** `notebooks/finetune_gpu.ipynb` runs the fine-tune on a free Kaggle or Colab GPU. It carries its

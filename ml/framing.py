@@ -269,6 +269,68 @@ def _embed_all(embed, items, batch=16):
     return np.concatenate(feats), np.concatenate(logs)
 
 
+def save_head(path: Path, mean, scale, ridge, limits: dict, embed):
+    np.savez(path, mean=mean.astype(np.float32), scale=scale.astype(np.float32),
+             weights=ridge.coef_.T.astype(np.float32), bias=ridge.intercept_.astype(np.float32),
+             pattern_embedding=embed([test_pattern()])[0][0].astype(np.float32),
+             **{k: np.array(v) for k, v in limits.items()})
+
+
+def fit_site(embed, images: list[Image.Image], groups: list[str], augs: int = 3, seed: int = 11, folds: int = 3):
+    """Retrain the check on one site's own photos of normally framed plates (no labels needed: the
+    re-framings are the labels). The warning limits are chosen on out-of-fold predictions, folds by
+    plate, with the same false-warning budget. Returns (mean, scale, ridge, limits, out-of-fold summary)."""
+    from sklearn.linear_model import Ridge
+
+    rng = random.Random(seed)
+    tr_ims, tr_y, tr_g, pr_ims, pr_names, pr_g = [], [], [], [], [], []
+    for im, g in zip(images, groups):
+        im = im.convert("RGB")
+        for _ in range(augs):
+            a, t = random_reframe(im, rng)
+            tr_ims.append(a)
+            tr_y.append(t)
+            tr_g.append(g)
+        for name, p in PROBES.items():
+            pr_ims.append(reframe(im, **p))
+            pr_names.append(name)
+            pr_g.append(g)
+    x, y, tg = _embed_all(embed, tr_ims)[0], np.array(tr_y), np.array(tr_g)
+    xp, names, pg = _embed_all(embed, pr_ims)[0], np.array(pr_names), np.array(pr_g)
+    fold = {g: i % folds for i, g in enumerate(sorted(set(groups)))}
+    oof = np.zeros((len(xp), 3))
+    for f in range(folds):
+        fit_m = np.array([fold[g] != f for g in tg])
+        out_m = np.array([fold[g] == f for g in pg])
+        m_, s_ = x[fit_m].mean(0), x[fit_m].std(0) + 1e-6
+        r = Ridge(alpha=10.0).fit((x[fit_m] - m_) / s_, y[fit_m])
+        oof[out_m] = ((xp[out_m] - m_) / s_) @ r.coef_.T + r.intercept_
+    limits = choose_limits(oof, names)
+    mean, scale = x.mean(0), x.std(0) + 1e-6
+    ridge = Ridge(alpha=10.0).fit((x - mean) / scale, y)
+    return mean, scale, ridge, limits, summarise(oof, names, limits)
+
+
+def site_main(args):
+    """python -m ml.framing --site DIR: retrain the check on a canteen's own photos (see fit_site)."""
+    photos = sorted(p for p in Path(args.site).iterdir() if p.suffix.lower() in (".jpg", ".jpeg", ".png"))
+    if len(photos) < 20:
+        raise SystemExit(f"only {len(photos)} photos in {args.site}; take at least 20 (about 50 is better), "
+                         "each a normal returned plate photographed from the stand")
+    embed = _embedder(Path(args.model_dir) / "mass_finetuned.pt")
+    from PIL import ImageOps
+
+    images = [ImageOps.exif_transpose(Image.open(p)) for p in photos]
+    mean, scale, ridge, limits, oof = fit_site(embed, images, [p.name for p in photos])
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    save_head(out, mean, scale, ridge, limits, embed)
+    print(f"{len(photos)} photos. Out-of-fold: {oof['untouched']['warned']:.0%} of your normal photos would get a "
+          f"warning; caught: closer {oof['closer_1.5x']['warned']:.0%}, further {oof['further_0.6x']['warned']:.0%}, "
+          f"tilted {oof['tilted_35deg']['warned']:.0%}, off centre {oof['off_centre_25pct']['warned']:.0%}.")
+    print(f"Wrote {out}. Set:  PLATE_FRAMING_HEAD={out}")
+
+
 def main():
     from sklearn.linear_model import Ridge
 
@@ -279,7 +341,11 @@ def main():
     ap.add_argument("--train", type=int, default=800, help="training photos to re-frame")
     ap.add_argument("--augs", type=int, default=3, help="random re-framings per training photo")
     ap.add_argument("--eval-limit", type=int, default=0, help="validation/test plates to use (0 = all; for a smoke test)")
+    ap.add_argument("--site", help="a folder of this canteen's own photos of normal plates: retrain the check on them")
+    ap.add_argument("--out", default="data/framing_head.site.npz", help="with --site: where to write the site's check")
     args = ap.parse_args()
+    if args.site:
+        return site_main(args)
 
     model_path = Path(args.model_dir) / "mass_finetuned.pt"
     sha = hashlib.sha256(model_path.read_bytes()).hexdigest()[:12]
@@ -330,10 +396,7 @@ def main():
     test = summarise(p_test, n_test, limits, np.abs(g_test - m_test))
     print("test", test)
 
-    np.savez(Path(args.model_dir) / HEAD_FILE, mean=mean.astype(np.float32), scale=scale.astype(np.float32),
-             weights=ridge.coef_.T.astype(np.float32), bias=ridge.intercept_.astype(np.float32),
-             pattern_embedding=embed([test_pattern()])[0][0].astype(np.float32),
-             **{k: np.array(v) for k, v in limits.items()})
+    save_head(Path(args.model_dir) / HEAD_FILE, mean, scale, ridge, limits, embed)
     metrics = Path(args.metrics)
     report = json.loads(metrics.read_text()) if metrics.exists() else {}
     report["framing_check"] = {

@@ -3166,5 +3166,151 @@
         "warned": 0.94
       }
     }
+  },
+  "external": {
+    "what": "the shipped model, unchanged, on leftovers weighed by other teams (four-turn average, no site calibration unless stated)",
+    "model_dir": "models/base",
+    "foodwaste_hf": {
+      "source": "AI Service Centre Berlin-Brandenburg / HPI (2025), Food Waste Dataset, CC BY 4.0",
+      "what": "after-meal photos from above; truth = grams scraped off the plate and weighed",
+      "per_photo": {
+        "n": 375,
+        "mae_g": 19.7,
+        "median_ae_g": 15.3,
+        "bias_g": 15.5,
+        "mean_true_g": 103.2,
+        "correlation": 0.93
+      },
+      "per_meal": {
+        "n": 16,
+        "mae_g": 18.8,
+        "median_ae_g": 12.5,
+        "bias_g": 17.8,
+        "mean_true_g": 103.1,
+        "correlation": 0.97,
+        "what": "readings of all photos of a meal averaged; 16 meals"
+      },
+      "same_plate_spread": {
+        "median_relative_sd": 0.105,
+        "what": "how much the reading moves between photos of the same plate"
+      },
+      "framing_warned": 0.864,
+      "per_photo_framing_ok_only": {
+        "n": 51,
+        "mae_g": 23.2,
+        "median_ae_g": 17.1,
+        "bias_g": 20.2,
+        "mean_true_g": 104.7,
+        "correlation": 0.84
+      },
+      "site_correction": null
+    },
+    "lefood": {
+      "source": "Sari, Nakazawa & Wani (2025), LeFood-Set, PLOS ONE 20(5): e0320426, CC BY 4.0",
+      "what": "Indonesian hospital food, one item per plate, photographed at 45 degrees before and after eating",
+      "pairs": 524,
+      "after_meal": {
+        "n": 524,
+        "mae_g": 51.8,
+        "median_ae_g": 31.7,
+        "bias_g": 43.4,
+        "mean_true_g": 28.6,
+        "correlation": 0.51
+      },
+      "before_meal": {
+        "n": 524,
+        "mae_g": 85.6,
+        "median_ae_g": 77.5,
+        "bias_g": 48.0,
+        "mean_true_g": 73.2,
+        "correlation": -0.24
+      },
+      "less_after_than_before": {
+        "pairs_with_5g_or_more_eaten": 416,
+        "model_right": 0.897
+      },
+      "share_left": {
+        "what": "share of the serving left (after / before): the model's two readings vs a trained observer's 7-level visual rating, against the scale",
+        "model_mae": 0.212,
+        "observer_mae": 0.068,
+        "model_spearman": 0.81,
+        "observer_spearman": 0.95
+      },
+      "clean_plates": {
+        "n": 207,
+        "median_read_g": 23.3,
+        "what": "fully eaten plates (0 g left): what the model still reads"
+      },
+      "framing_warned_after_photos": 0.532,
+      "framing_problems": {
+        "off_centre": 19,
+        "ok": 245,
+        "tilted": 1,
+        "too_close": 258,
+        "too_far": 1
+      },
+      "pairs_framing_ok": 141,
+      "after_meal_site_correction": {
+        "plates_weighed": 20,
+        "mae_g_after_correction": 28.9,
+        "mae_g_range_90pct": [
+          27.8,
+          32.9
+        ],
+        "factor_median": 0.302
+      }
+    },
+    "framing_site_adaptation": {
+      "what": "the framing check retrained on 12 meals' photos from the new site (no labels), limits chosen out-of-fold on those; scored once on the 4 test meals (160 photos)",
+      "limits": {
+        "max_log_zoom": 0.24000000000000002,
+        "max_tilt": 14.0,
+        "max_shift": 0.1
+      },
+      "train_out_of_fold": {
+        "untouched": {
+          "n": 215,
+          "warned": 0.042
+        },
+        "closer_1.5x": {
+          "n": 215,
+          "warned": 0.972
+        },
+        "further_0.6x": {
+          "n": 215,
+          "warned": 0.995
+        },
+        "tilted_35deg": {
+          "n": 215,
+          "warned": 0.726
+        },
+        "off_centre_25pct": {
+          "n": 215,
+          "warned": 0.967
+        }
+      },
+      "test": {
+        "untouched": {
+          "n": 160,
+          "warned": 0.081
+        },
+        "closer_1.5x": {
+          "n": 160,
+          "warned": 0.863
+        },
+        "further_0.6x": {
+          "n": 160,
+          "warned": 1.0
+        },
+        "tilted_35deg": {
+          "n": 160,
+          "warned": 0.944
+        },
+        "off_centre_25pct": {
+          "n": 160,
+          "warned": 0.988
+        }
+      }
+    }
   }
 }

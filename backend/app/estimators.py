@@ -184,7 +184,9 @@ class MassModel:
                 return None
             log.info("loading mass model from %s", settings.model_dir)
             est = MassEstimator(settings.model_dir, camera_zoom=settings.camera_zoom,
-                                grams_factor=settings.grams_factor)
+                                grams_factor=settings.grams_factor, framing_head=settings.framing_head)
+            if settings.framing_head and est.framing is None:
+                log.warning("PLATE_FRAMING_HEAD=%s wasn't used: missing, or trained on another model", settings.framing_head)
             est.sha256_prefix = est.fingerprint()
             log.info("mass model: %s, %s (sha256 %s...)", est.name, est.path, est.sha256_prefix)
             cls._instance = est
