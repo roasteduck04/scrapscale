@@ -5,23 +5,22 @@ which portions to cut, and checks whether the cut worked. Cutting portions stops
 all, which beats composting it afterwards. Built for Arbiter Hacks V1 (Theme track: Rethinking Waste).
 
 **Why it matters:** Chinese university canteens bin about 143 g of food per meal (9,192 weighed meals; Qian et al.
-2022). For one canteen serving 1,000 plates a day, a 20% cut on the dishes that carry a fifth to a half
-of that waste avoids **1.7–4.3 tonnes of food a year** (2.8–7 t CO₂e; S$7,000–17,000 at an example
+2022). For one canteen serving 1,000 plates a day, if waste falls 20% on the dishes that carry a fifth to a
+half of it, the canteen avoids **1.7–4.3 tonnes of food a year** (2.8–7 t CO₂e; S$7,000–17,000 at an example
 S$4/kg).
 Success is measured the same way in a pilot: waste per tray on changed dishes against unchanged ones,
 confirmed by 20 plates a week on a kitchen scale ([pilot plan](#pilot-plan)).
 
 <p>
-<img src="docs/scan-result.png" width="31%" alt="Scan result on the phone for a real leftover: the model read 72 g, the kitchen scale said 46 g">
+<img src="docs/scan-result.png" width="31%" alt="Scan result on the phone for a real leftover: the model read 56 g, the kitchen scale said 46 g">
 <img src="docs/dashboard.png" width="67%" alt="Dashboard: waste by dish, one suggested change per dish, and the before/after check with a 95% range">
 </p>
 
-*Left: a real leftover from another team's dataset (a German care-home kitchen; the meal with the median
-error of its 16, and of its 40 photos the one with the median reading, chosen by that rule), scanned in the
-app and then weighed: the model read 56 g, the scale said 46 g. The "framing warning" note is the default
-framing check, which warns on 86% of that kitchen's photos until a site retrains it on its own stand. At that kitchen the model reads high on most plates, which is what the weekly scale check is
-for: the Setup page adds up such plates and corrects the bias (there, 20 g → 15 g per photo). Right: the
-dashboard on labelled simulated history.*
+*Left: a real leftover from another team's dataset (a German care-home kitchen; picked by rule as the
+median case: the median-error meal, its median-reading photo). The model read 56 g; the scale said 46 g.
+The framing warning comes from the default check, which a site retrains on its own stand. At that kitchen
+the model reads high, which the weekly scale check corrects (20 g → 15 g per photo). Right: the dashboard
+on labelled simulated history.*
 
 ## How it works
 1. **Photo in.** A phone at the tray-return point photographs the plate from above.
@@ -61,7 +60,7 @@ Tested on 502 weighed cafeteria plates the model never saw (Nutrition5k's offici
 |---|---|
 | Always guess the typical plate | 115 g |
 | Count food pixels (classic image processing) | 69 g |
-| The dataset authors' colour-image model (Thames et al. 2021, same test dishes) | 40 g |
+| The dataset authors' colour-image model (Thames et al. 2021, as published; filtering differs slightly) | 40 g |
 | The dataset authors' depth-camera model (same paper) | 29 g |
 | **ScrapScale: DINOv2-base, fine-tuned end to end, from the colour image alone (no depth)** | **25 g** |
 
