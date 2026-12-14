@@ -68,7 +68,12 @@ Tested on 502 weighed cafeteria plates the model never saw (Nutrition5k's offici
   weighed by that team; 16 meals, 375 photos): **20 g** per photo (19 g per meal, where guessing from the other meals is off by 49 g), **15 g** after a scale
   check on the other meals; weighing 5 meals fixed most of the bias. From a 45° angle on single small
   items it is barely better than a constant guess, which is why it needs the overhead stand
-  ([details](docs/MODEL.md#on-real-leftovers-weighed-by-other-teams)).
+  ([details](docs/MODEL.md#on-real-leftovers-weighed-by-other-teams)). With 16 meals the intervals are
+  wide: 15–26 g raw, 12–18 g after the check (95%, resampling meals).
+- **Does the error change the advice?** Run on the simulated canteen with these real errors, the app's
+  portion advice is cautious, not harmful: it invents a cut nobody needs in 0.3–2% of dishes and almost
+  never cuts too deep, but raw it gives the same cut in only 57% of dishes that need one (77% after the
+  scale check) ([details](docs/MODEL.md#does-the-error-change-the-advice)).
 - Shown the same plate with more and with less food, it says which has more **98%** of the time (90% when the two differ by only 5–20 g, 21 pairs).
 - On test it reads leftover-sized plates about **6 g high** (3.6 g without two plates whose dataset label
   is plainly wrong). A bias doesn't average out across trays, so each canteen weighs ~20 plates a week and

@@ -3353,6 +3353,39 @@
         "ok": 51,
         "tilted": 124,
         "too_close": 195
+      },
+      "meal_bootstrap_95": {
+        "what": "95% interval resampling whole meals (16), per photo as the app runs",
+        "photos": 375,
+        "meals": 16,
+        "mae_raw_g": {
+          "value": 19.727,
+          "ci95": [
+            15.156,
+            25.846
+          ]
+        },
+        "mae_after_scale_check_g": {
+          "value": 15.133,
+          "ci95": [
+            12.108,
+            18.35
+          ]
+        },
+        "range_coverage_as_shipped": {
+          "value": 0.643,
+          "ci95": [
+            0.469,
+            0.777
+          ]
+        },
+        "range_coverage_after_scale_check": {
+          "value": 0.707,
+          "ci95": [
+            0.599,
+            0.801
+          ]
+        }
       }
     },
     "lefood": {
@@ -3873,6 +3906,71 @@
           }
         }
       }
+    }
+  },
+  "decision_agreement": {
+    "what": "the app's portion advice (cuts) on model readings vs on true grams, dish by dish, in the simulated canteen (10 dishes, 28 days); readings = true grams x real model errors",
+    "draws": 200,
+    "agree_within_g": 10,
+    "site_plates": 20,
+    "truth_cuts": {
+      "Economy rice (2 veg 1 meat)": 420,
+      "Nasi lemak": 370
+    },
+    "saving_estimate_vs_truth_is": "10th, 50th, 90th percentile of (model's projected kg saved) / (truth's)",
+    "german_real_leftovers": {
+      "raw": {
+        "advice_agrees": 0.911,
+        "same_cut_where_one_is_needed": 0.57,
+        "cut_nobody_needs": 0.003,
+        "needed_cut_missed": 0.086,
+        "cut_too_deep_by_over_10g": 0.0,
+        "saving_estimate_vs_truth": [
+          0.0,
+          0.64,
+          1.01
+        ]
+      },
+      "after_scale_check": {
+        "advice_agrees": 0.934,
+        "same_cut_where_one_is_needed": 0.77,
+        "cut_nobody_needs": 0.019,
+        "needed_cut_missed": 0.045,
+        "cut_too_deep_by_over_10g": 0.001,
+        "saving_estimate_vs_truth": [
+          0.36,
+          1.0,
+          1.2
+        ]
+      },
+      "scale_factor_applied_share": 0.79
+    },
+    "nutrition5k_under_150g": {
+      "raw": {
+        "advice_agrees": 0.975,
+        "same_cut_where_one_is_needed": 0.873,
+        "cut_nobody_needs": 0.0,
+        "needed_cut_missed": 0.025,
+        "cut_too_deep_by_over_10g": 0.0,
+        "saving_estimate_vs_truth": [
+          0.37,
+          1.0,
+          1.0
+        ]
+      },
+      "after_scale_check": {
+        "advice_agrees": 0.973,
+        "same_cut_where_one_is_needed": 0.87,
+        "cut_nobody_needs": 0.001,
+        "needed_cut_missed": 0.026,
+        "cut_too_deep_by_over_10g": 0.0,
+        "saving_estimate_vs_truth": [
+          0.37,
+          1.0,
+          1.0
+        ]
+      },
+      "scale_factor_applied_share": 0.055
     }
   }
 }

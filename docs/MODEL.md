@@ -292,6 +292,32 @@ this site they read high like the small ones. One factor for all sizes avoids a 
 photographed again moves the reading by about 10% (median); one random photo per meal, uncorrected, is
 off by 21.5 g (90% of draws 16–27 g).
 
+**Sixteen meals is a small sample**, so here are 95% intervals that resample whole meals (a meal's
+photos aren't independent; `meal_bootstrap_95` in `metrics.json`, from `python -m ml.decision_eval`):
+19.7 g per photo raw (15.2–25.8), 15.1 g after the app's own scale check (12.1–18.4); the 80% range held
+for 64% of photos as shipped (47–78%) and 71% after the check (60–80%).
+
+### Does the error change the advice?
+Grams per plate are a means; the product is the portion advice. `python -m ml.decision_eval` runs the
+app's own pipeline on the simulated canteen twice per draw: once on the true grams, as if every tray were
+weighed, and once on what the model would have read. The readings are the true grams times real errors.
+For the German leftovers, each simulated dish takes one meal's bias for all its trays, so a dish can read
+high every time, as real food does. Then the photo-to-photo error goes on top. Over 200 draws (10 dishes;
+on true grams the app cuts 2 of them, Economy rice to 420 g and Nasi lemak to 370 g):
+
+| Errors from | Same advice (all dishes) | Same cut where one is needed | A cut nobody needs | Cut > 10 g too deep |
+|---|---|---|---|---|
+| German real leftovers, raw | 91% | 57% | 0.3% | 0% |
+| German real leftovers, after the scale check (20 weighed trays) | 93% | 77% | 1.9% | 0.1% |
+| Nutrition5k test plates under 150 g, raw | 98% | 87% | 0% | 0% |
+
+The model's errors make the advice *cautious*, not harmful: where they change it, the app mostly misses or
+softens a needed cut (raw, on the German errors, the median projected saving is 64% of the true one). It
+almost never invents a cut or cuts too deep, because it sets the new serving from the upper end of what
+diners ate. The scale check recovers most of the gap (median saving 100% of the true one). The
+Nutrition5k row has no per-dish bias, so its errors average out over the trays; the German rows are the
+realistic case.
+
 **How many weighed plates the correction needs, on this site.** Fit the factor on *k* random meals and
 score the meals not weighed (per meal, 500 draws):
 
@@ -461,6 +487,7 @@ python -m ml.calibrate    # after a new fine-tuned model: fit its calibration on
 python -m ml.compare --split val   # validation comparison + the app's error tables
 python -m ml.experiments  # apply the round-2 selection rule to ml/results/experiments/
 python -m ml.analysis --near-empty   # session intervals, label issues, the app's 80% range, failures
+python -m ml.decision_eval           # does the model error change the portion advice? (CPU, ~10 min)
 python -m ml.framing      # train the framing check on the shipped model (~1 h on a CPU)
 python scripts/make_failure_figure.py
 python scripts/download_external.py && python -m ml.external_eval   # real leftovers, ~1 h on a CPU
