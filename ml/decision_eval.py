@@ -25,7 +25,7 @@ included. A third row runs the app on true grams ("perfect scale through the app
 the margin holds back from what the model's error changes. (In the app, the 20 weighed plates' scale grams
 could also replace those trays' readings; here they keep the model reading, which is slightly pessimistic.)
 
-    python -m ml.decision_eval [--draws 300]   # about 3 minutes on a laptop CPU
+    python -m ml.decision_eval [--draws 300]   # about 4 minutes on a laptop CPU
 
 Writes metrics.json["decision_agreement"] and metrics.json["external"]["foodwaste_hf"]["meal_bootstrap_95"].
 """

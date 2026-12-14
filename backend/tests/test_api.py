@@ -971,3 +971,25 @@ def test_a_dish_picked_for_the_pilot_gets_the_daily_target_before_any_change(mak
     assert c.get("/api/menu").json()[0]["watch_since"] is not None
     c.patch(f"/api/menu/{dish}", json={"watch": False})
     assert c.get("/api/quota").json()["daily_target_today"] == {}
+
+
+def test_making_the_change_ends_watch_first(make_client):
+    c = make_client(mass=FakeMass())
+    dish = chicken_rice_id(c)
+    post_tray(c, menu_item_id=dish)
+    c.patch(f"/api/menu/{dish}", json={"watch": True})
+    # a real change: the flag goes, and the 14-day after-change target takes over
+    m = c.patch(f"/api/menu/{dish}", json={"portion_g": 300}).json()
+    assert m["logged_change"] and m["watch_since"] is None
+    assert c.get("/api/quota").json()["daily_target_today"] == {str(dish): 1}
+    # a small serving added for a watched dish ends it too; so does taking a dish off the menu
+    other = next(x for x in c.get("/api/menu").json() if x["id"] != dish)
+    c.patch(f"/api/menu/{other['id']}", json={"watch": True})
+    small = c.post("/api/menu", json={"name": f"{other['name']} (small)", "portion_g": other["portion_g"] / 2,
+                                      "small_of": other["id"]})
+    assert small.status_code == 201
+    assert next(x for x in c.get("/api/menu").json() if x["id"] == other["id"])["watch_since"] is None
+    third = next(x for x in c.get("/api/menu").json() if x["id"] not in (dish, other["id"], small.json()["id"]))
+    c.patch(f"/api/menu/{third['id']}", json={"watch": True})
+    c.delete(f"/api/menu/{third['id']}")
+    assert str(third["id"]) not in c.get("/api/quota").json()["daily_target_today"]

@@ -325,6 +325,8 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
                         "VALUES (?, ?, ?, ?, 'small_option', ?)",
                         (parent["id"], datetime.now().isoformat(timespec="seconds"), parent["portion_g"],
                          item.portion_g, item_id))
+                    # the change is made: the 14-day after-change target takes over from "watch first"
+                    conn.execute("UPDATE menu_items SET watch_since = NULL WHERE id = ?", (parent["id"],))
                 conn.commit()
         except db.sqlite3.IntegrityError:
             conn.rollback()
@@ -353,6 +355,8 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
                     conn.execute("INSERT INTO portion_changes (menu_item_id, changed_at, old_g, new_g) VALUES (?, ?, ?, ?)",
                                  (item_id, datetime.now().isoformat(timespec="seconds"), row["portion_g"], patch.portion_g))
                     logged = True
+                    # the change is made: the 14-day after-change target takes over from "watch first"
+                    conn.execute("UPDATE menu_items SET watch_since = NULL WHERE id = ?", (item_id,))
                 conn.execute("UPDATE menu_items SET portion_g = ? WHERE id = ?", (patch.portion_g, item_id))
             if patch.inedible_g is not None:
                 conn.execute("UPDATE menu_items SET inedible_g = ? WHERE id = ?", (patch.inedible_g, item_id))
@@ -370,7 +374,7 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
     def archive_menu_item(item_id: int):
         """Take a dish off the menu. It is archived, not deleted: its trays and history keep their dish."""
         with write_lock:
-            cur = conn.execute("UPDATE menu_items SET archived = 1 WHERE id = ?", (item_id,))
+            cur = conn.execute("UPDATE menu_items SET archived = 1, watch_since = NULL WHERE id = ?", (item_id,))
             conn.commit()
         if cur.rowcount == 0:
             raise HTTPException(404, "no such dish")

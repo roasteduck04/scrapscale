@@ -428,8 +428,8 @@ One week of scans is not enough to commit:
 - 40% of the cuts it does justify would go too deep.
 
 So the pilot treats week 1 as a shortlist. It corrects the scale first, taps **Watch first** on the 1–2
-dishes, and scans about 20 a day of them in weeks 2–3. At the end of week 3, with roughly four times the
-data, it re-reads the suggestion before fixing the new serving. "Did it work?" then checks the change
+dishes, and scans about 20 a day of them in weeks 2–3. At the end of week 3, with about ten times the
+scans of week 1 (more than the four-week rows above), it re-reads the suggestion before fixing the new serving. "Did it work?" then checks the change
 against the unchanged dishes.
 
 Limits: the canteens are simulated, the near-empty over-read comes from 16 Nutrition5k plates, and the

@@ -85,6 +85,16 @@ export default function Menu() {
     }
   }
 
+  async function unwatch(m: MenuItem) {
+    try {
+      const updated = await api.updateMenu(m.id, { watch: false });
+      setMenu((ms) => (ms ?? []).map((x) => (x.id === m.id ? updated : x)));
+      setSaved(`${m.name}: no longer watched; the scan page counts it per week again.`);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
   async function remove(m: MenuItem) {
     if (!window.confirm(`Take ${m.name} off the menu? Its past trays stay in the dashboard.`)) return;
     try {
@@ -140,7 +150,15 @@ export default function Menu() {
             )}
             {(menu ?? []).map((m) => (
               <tr key={m.id}>
-                <td>{m.name}</td>
+                <td>
+                  {m.name}
+                  {m.watch_since && (
+                    <>
+                      {" "}<span className="fine" title="Picked for a pilot change: the scan page asks for about 20 a day">· watching</span>{" "}
+                      <button className="linkbtn" onClick={() => unwatch(m)} aria-label={`Stop watching ${m.name}`}>stop</button>
+                    </>
+                  )}
+                </td>
                 <td className="hide-sm" style={{ color: "var(--ink-2)" }}>{m.stall}</td>
                 <td className="num">
                   <input

@@ -63,6 +63,7 @@ TAG_RATE = 0.6
 # leftovers are all-or-nothing (some finish, some leave half), which a smaller serving helps far less.
 FIXED_SCOOP = {"Chicken rice", "Economy rice (2 veg 1 meat)", "Nasi lemak"}
 APPETITE_SD_G = 45
+DEMO_PLATES_PER_DAY = 300  # simulation only: Nasi lemak's plates a day in the demo
 STANDARD_G = {name: portion for name, _, portion, _ in MENU}
 CHANGE_DISH, CHANGE_DAY, CHANGE_TO_G = "Chicken rice", 15, 330
 PORTION_EFFECT = 0.3   # extra grams eaten per extra gram served
@@ -188,6 +189,10 @@ def main():
             print("simulated trays already present; use --reset to regenerate")
         else:
             print(f"added {simulate(conn, args.days)} simulated trays over {args.days} days")
+            # demo only: one dish's plates sold a day (as if from the till), so the dashboard shows the
+            # "across every plate sold" saving next to the scanned one
+            conn.execute("UPDATE menu_items SET plates_per_day = ? WHERE name = ?", (DEMO_PLATES_PER_DAY, "Nasi lemak"))
+            conn.commit()
 
 
 if __name__ == "__main__":
