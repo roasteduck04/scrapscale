@@ -205,6 +205,8 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
             "empty_plate_g": settings.empty_plate_g,
             "grams_factor": settings.grams_factor,
             "framing_check": getattr(mass, "framing", None) is not None,
+            # "site": retrained on this canteen's photos (python -m ml.framing --site); "default": Nutrition5k's
+            "framing_source": getattr(mass, "framing_source", None) if getattr(mass, "framing", None) is not None else None,
         }
 
     # ------------------------------------------------------------ menu

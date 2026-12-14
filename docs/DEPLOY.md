@@ -97,11 +97,13 @@ and copy `data/backup.db` off the machine.
    prints. The first matches the camera's framing to the training photos; the second is what the model
    reads for the empty plate, used to flag possible clean plates. Re-run it if the stand moves.
 3. **Framing check for this stand:** on the first day, photograph about 50 normal returned plates from the
-   stand (any dishes, whole plate in frame), put the photos in a folder and run
+   stand (any dishes, whole plate in frame; several photos of one plate go in a sub-folder per plate),
+   put the photos in a folder and run
    `python -m ml.framing --site photos/`. It retrains the "retake this photo?" check on this camera and
    prints the `PLATE_FRAMING_HEAD` to set (about 15 minutes on a laptop CPU). Without it, the check
    trained on the dataset's camera rig warns far too often at a new site (86% of normal photos at one
-   test site; 8% after retraining).
+   test site; 4% after retraining on 50 photos, but 22% on only 20, so take the 50). `/api/health` shows
+   `framing_source: "site"` once it is in use.
 4. **Menu:** enter each dish's standard serving and any inedible weight (bones, shells) on the Menu page.
 5. **Scan:** for each returned plate, pick the dish and tap **Analyse tray**, or **Clean plate** if nothing is
    left (recorded as exactly zero, no photo needed). Optionally tap what's mostly left.

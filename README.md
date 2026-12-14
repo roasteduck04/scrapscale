@@ -43,17 +43,16 @@ Tested on 502 weighed cafeteria plates the model never saw (Nutrition5k's offici
 | **Platewise: DINOv2-base, fine-tuned end to end, from an ordinary photo** | **25 g** |
 
 - **15 g** on leftover-sized plates (under 150 g).
-- **On real leftovers it never trained on** (a German care-home kitchen's after-meal photos, weighed by
-  that team): **19 g** per meal, **10 g** after a scale check on the other meals. From a 45° angle instead
-  of overhead it is badly off (52 g), which is why it needs the stand
+- **On real leftovers it never trained on** (a German care-home kitchen's after-meal photos from above,
+  weighed by that team; 16 meals, 375 photos): **20 g** per photo (no model: 49 g), **15 g** after a scale
+  check on the other meals; weighing 5 meals fixed most of the bias. From a 45° angle on single small
+  items it is barely better than a constant guess, which is why it needs the overhead stand
   ([details](docs/MODEL.md#on-real-leftovers-weighed-by-other-teams)).
 - Shown the same plate with more and with less food, it says which has more **98%** of the time.
 - On test it reads leftover-sized plates about **6 g high** (3.6 g without two plates whose dataset label
   is plainly wrong). A bias doesn't average out across trays, so each canteen weighs ~20 plates a week and
   the scale check adds them up: about 100 plates pin a site's bias to ±3 g (`scripts/check_scale.py`).
-- The model was picked from 17 candidates by a rule written before any result, on validation data
-  only. It beats a simpler frozen-feature model per plate (by 7.6 g, 95% interval 4.5–10.7 g, resampling
-  whole capture sessions) and ties it on dish averages, where bias dominates
+- Picked from 17 candidates by a rule written before any result, on validation data only
   ([how the model was chosen](docs/MODEL.md#how-the-model-was-chosen)).
 - Where it fails, with photos: dense heaped food reads low, food in deep bowls and leafy food read high
   ([docs/MODEL.md](docs/MODEL.md#where-it-fails)).
@@ -78,11 +77,12 @@ setting, deploying for a real canteen, and setting one up (camera, calibration, 
 One dish per photo, so a tray with plates from two stalls needs two photos. Soups and gravies
 (laksa, yong tau foo soup) can't be weighed from above: the model sees the noodles and toppings, not the
 broth, so a pilot should start with dry dishes or weigh soup bowls separately. Accuracy has been
-measured on Nutrition5k (US cafeteria food, full plates). On public photos of Singapore dishes (not
+measured on Nutrition5k (US cafeteria food) and on one site's real leftovers (a German care-home
+kitchen, 16 meals, from above). On public photos of Singapore dishes (not
 weighed) it gives full-plate-sized readings when the photo is framed like the stand, and fails when the
 camera is too close or too far ([MODEL.md](docs/MODEL.md#robustness-same-plate-different-photo)). The
 framing check flagged all seven badly framed ones and passed the well-framed one, but it can't fix a
-stand that's set up wrong. At a new site it must be retrained on ~50 photos of normal plates from the stand
+stand that's set up wrong (it misses real camera tilt). At a new site it must be retrained on ~50 photos of normal plates from the stand
 (no labels; one command), or it warns far too often. Deep bowls (noodles, soups) read high. Accuracy on Singapore leftovers is
 unmeasured until a pilot weighs about 20 plates a week on a kitchen scale.
 

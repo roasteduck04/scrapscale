@@ -205,6 +205,9 @@ export default function Capture({ health }: { health: Health | null }) {
               <div className="stack" style={{ gap: 8 }}>
                 <strong>Retake this photo?</strong>
                 <span>{framing.message} Not saved yet: a photo like this can be read far off (it read {fmt.g(framing.reading_g)} g).</span>
+                {health?.framing_source === "default" && (
+                  <span className="fine">This check hasn't been set up for this camera yet (setup step 3), so it may also warn on normal photos.</span>
+                )}
                 <div className="btn-row">
                   <button className="btn primary small" onClick={() => input.current?.click()}>Retake photo</button>
                   <button className="btn small" disabled={busy} onClick={() => submit(false, true)}>Save anyway</button>

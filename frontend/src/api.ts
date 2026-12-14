@@ -1,6 +1,6 @@
 export type Health = {
   ok: boolean; vision_llm: boolean; mass_model: string | null; admin_token_required?: boolean; empty_plate_g?: number | null;
-  framing_check?: boolean; loading?: boolean;
+  framing_check?: boolean; framing_source?: "site" | "default" | null; loading?: boolean;
 };
 
 /** The scan was refused because the photo looks badly framed (server: ml.framing). */

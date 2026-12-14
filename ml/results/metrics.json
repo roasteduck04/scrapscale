@@ -3203,7 +3203,102 @@
         "mean_true_g": 104.7,
         "correlation": 0.84
       },
-      "site_correction": null
+      "site_correction": null,
+      "one_photo_per_meal_raw": {
+        "mae_g_median": 21.5,
+        "mae_g_range_90pct": [
+          16.3,
+          26.8
+        ]
+      },
+      "leave_one_meal_out": {
+        "fit_factor": {
+          "per_meal": {
+            "n": 16,
+            "mae_g": 10.4,
+            "median_ae_g": 8.5,
+            "bias_g": -2.9,
+            "mean_true_g": 103.1,
+            "correlation": 0.97
+          },
+          "per_photo": {
+            "n": 375,
+            "mae_g": 14.8,
+            "median_ae_g": 12.7,
+            "bias_g": -4.9,
+            "mean_true_g": 103.2,
+            "correlation": 0.93
+          },
+          "factor_range": [
+            0.823,
+            0.836
+          ]
+        },
+        "site_factor_gated": {
+          "per_meal": {
+            "n": 16,
+            "mae_g": 10.4,
+            "median_ae_g": 8.5,
+            "bias_g": -2.9,
+            "mean_true_g": 103.1,
+            "correlation": 0.97
+          },
+          "per_photo": {
+            "n": 375,
+            "mae_g": 14.8,
+            "median_ae_g": 12.7,
+            "bias_g": -4.9,
+            "mean_true_g": 103.2,
+            "correlation": 0.93
+          },
+          "factor_range": [
+            0.823,
+            0.836
+          ]
+        }
+      },
+      "plates_needed": {
+        "no_correction": 18.8,
+        "3": {
+          "mae_g_median": 11.6,
+          "mae_g_range_90pct": [
+            8.9,
+            21.9
+          ]
+        },
+        "5": {
+          "mae_g_median": 11.3,
+          "mae_g_range_90pct": [
+            7.9,
+            14.2
+          ]
+        },
+        "8": {
+          "mae_g_median": 11.1,
+          "mae_g_range_90pct": [
+            7.0,
+            14.6
+          ]
+        },
+        "12": {
+          "mae_g_median": 10.0,
+          "mae_g_range_90pct": [
+            5.2,
+            19.8
+          ]
+        },
+        "what": "per-meal error on the meals not weighed, after a factor fitted on k weighed meals (500 random draws)"
+      },
+      "baseline_mean_of_other_meals": {
+        "per_meal_mae_g": 49.1,
+        "what": "no model: guess each meal's leftover as the average of the other 15 meals"
+      },
+      "framing_problems": {
+        "off_centre": 5,
+        "ok": 51,
+        "tilted": 124,
+        "too_close": 195
+      }
     },
     "lefood": {
       "source": "Sari, Nakazawa & Wani (2025), LeFood-Set, PLOS ONE 20(5): e0320426, CC BY 4.0",
@@ -3258,57 +3353,198 @@
           32.9
         ],
         "factor_median": 0.302
-      }
+      },
+      "after_meal_baseline_median_of_20": {
+        "mae_g": 32.1,
+        "what": "no model: the median of 20 weighed plates guessed for every other plate"
+      },
+      "share_left_baseline_constant_mae": 0.369
     },
     "framing_site_adaptation": {
-      "what": "the framing check retrained on 12 meals' photos from the new site (no labels), limits chosen out-of-fold on those; scored once on the 4 test meals (160 photos)",
-      "limits": {
-        "max_log_zoom": 0.24000000000000002,
-        "max_tilt": 14.0,
-        "max_shift": 0.1
-      },
-      "train_out_of_fold": {
-        "untouched": {
-          "n": 215,
-          "warned": 0.042
+      "what": "the framing check retrained on photos of the 12 training meals from the new site (no labels), limits chosen out-of-fold by meal; scored once on the 4 test meals (160 photos, each also re-framed 4 ways). mae_g_* compare the model's error on normal test photos the check warns on vs passes.",
+      "runs": {
+        "215": {
+          "photos": 215,
+          "meals": 12,
+          "limits": {
+            "max_log_zoom": 0.24000000000000002,
+            "max_tilt": 14.0,
+            "max_shift": 0.1
+          },
+          "train_out_of_fold": {
+            "untouched": {
+              "n": 215,
+              "warned": 0.042
+            },
+            "closer_1.5x": {
+              "n": 215,
+              "warned": 0.972
+            },
+            "further_0.6x": {
+              "n": 215,
+              "warned": 0.995
+            },
+            "tilted_35deg": {
+              "n": 215,
+              "warned": 0.726
+            },
+            "off_centre_25pct": {
+              "n": 215,
+              "warned": 0.967
+            }
+          },
+          "test": {
+            "untouched": {
+              "n": 160,
+              "warned": 0.081,
+              "mae_g_warned": 9.0,
+              "mae_g_not_warned": 13.0
+            },
+            "closer_1.5x": {
+              "n": 160,
+              "warned": 0.863
+            },
+            "further_0.6x": {
+              "n": 160,
+              "warned": 1.0
+            },
+            "tilted_35deg": {
+              "n": 160,
+              "warned": 0.944
+            },
+            "off_centre_25pct": {
+              "n": 160,
+              "warned": 0.988
+            }
+          },
+          "test_false_alarms_per_meal": {
+            "538369": 0.2,
+            "538642": 0.0,
+            "539002": 0.1,
+            "539006": 0.025
+          }
         },
-        "closer_1.5x": {
-          "n": 215,
-          "warned": 0.972
+        "50": {
+          "photos": 50,
+          "meals": 12,
+          "limits": {
+            "max_log_zoom": 0.23,
+            "max_tilt": 19.0,
+            "max_shift": 0.09
+          },
+          "train_out_of_fold": {
+            "untouched": {
+              "n": 50,
+              "warned": 0.04
+            },
+            "closer_1.5x": {
+              "n": 50,
+              "warned": 0.96
+            },
+            "further_0.6x": {
+              "n": 50,
+              "warned": 1.0
+            },
+            "tilted_35deg": {
+              "n": 50,
+              "warned": 0.6
+            },
+            "off_centre_25pct": {
+              "n": 50,
+              "warned": 0.84
+            }
+          },
+          "test": {
+            "untouched": {
+              "n": 160,
+              "warned": 0.037,
+              "mae_g_warned": 8.6,
+              "mae_g_not_warned": 12.8
+            },
+            "closer_1.5x": {
+              "n": 160,
+              "warned": 1.0
+            },
+            "further_0.6x": {
+              "n": 160,
+              "warned": 1.0
+            },
+            "tilted_35deg": {
+              "n": 160,
+              "warned": 0.794
+            },
+            "off_centre_25pct": {
+              "n": 160,
+              "warned": 0.95
+            }
+          },
+          "test_false_alarms_per_meal": {
+            "538369": 0.0,
+            "538642": 0.025,
+            "539002": 0.125,
+            "539006": 0.0
+          }
         },
-        "further_0.6x": {
-          "n": 215,
-          "warned": 0.995
-        },
-        "tilted_35deg": {
-          "n": 215,
-          "warned": 0.726
-        },
-        "off_centre_25pct": {
-          "n": 215,
-          "warned": 0.967
-        }
-      },
-      "test": {
-        "untouched": {
-          "n": 160,
-          "warned": 0.081
-        },
-        "closer_1.5x": {
-          "n": 160,
-          "warned": 0.863
-        },
-        "further_0.6x": {
-          "n": 160,
-          "warned": 1.0
-        },
-        "tilted_35deg": {
-          "n": 160,
-          "warned": 0.944
-        },
-        "off_centre_25pct": {
-          "n": 160,
-          "warned": 0.988
+        "20": {
+          "photos": 20,
+          "meals": 9,
+          "limits": {
+            "max_log_zoom": 0.21000000000000002,
+            "max_tilt": 11.0,
+            "max_shift": 0.12
+          },
+          "train_out_of_fold": {
+            "untouched": {
+              "n": 20,
+              "warned": 0.05
+            },
+            "closer_1.5x": {
+              "n": 20,
+              "warned": 0.95
+            },
+            "further_0.6x": {
+              "n": 20,
+              "warned": 1.0
+            },
+            "tilted_35deg": {
+              "n": 20,
+              "warned": 0.85
+            },
+            "off_centre_25pct": {
+              "n": 20,
+              "warned": 0.55
+            }
+          },
+          "test": {
+            "untouched": {
+              "n": 160,
+              "warned": 0.219,
+              "mae_g_warned": 8.5,
+              "mae_g_not_warned": 13.8
+            },
+            "closer_1.5x": {
+              "n": 160,
+              "warned": 0.869
+            },
+            "further_0.6x": {
+              "n": 160,
+              "warned": 1.0
+            },
+            "tilted_35deg": {
+              "n": 160,
+              "warned": 0.95
+            },
+            "off_centre_25pct": {
+              "n": 160,
+              "warned": 0.887
+            }
+          },
+          "test_false_alarms_per_meal": {
+            "538369": 0.0,
+            "538642": 0.15,
+            "539002": 0.675,
+            "539006": 0.05
+          }
         }
       }
     }

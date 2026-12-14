@@ -313,21 +313,31 @@ def fit_site(embed, images: list[Image.Image], groups: list[str], augs: int = 3,
 
 def site_main(args):
     """python -m ml.framing --site DIR: retrain the check on a canteen's own photos (see fit_site)."""
-    photos = sorted(p for p in Path(args.site).iterdir() if p.suffix.lower() in (".jpg", ".jpeg", ".png"))
+    root = Path(args.site)
+    photos = sorted(p for p in root.rglob("*") if p.suffix.lower() in (".jpg", ".jpeg", ".png"))
     if len(photos) < 20:
-        raise SystemExit(f"only {len(photos)} photos in {args.site}; take at least 20 (about 50 is better), "
+        raise SystemExit(f"only {len(photos)} photos in {args.site}; take about 50, "
                          "each a normal returned plate photographed from the stand")
+    if len(photos) < 50:
+        print(f"Warning: {len(photos)} photos. Tested on a new site, 20 photos gave an unstable check (22% false "
+              "warnings) and 50 gave 4%; take about 50 for real use.")
     embed = _embedder(Path(args.model_dir) / "mass_finetuned.pt")
     from PIL import ImageOps
 
     images = [ImageOps.exif_transpose(Image.open(p)) for p in photos]
-    mean, scale, ridge, limits, oof = fit_site(embed, images, [p.name for p in photos])
+    # Folds are by plate: one sub-folder per plate if you took several photos of it, else one photo = one plate.
+    groups = [p.parent.name if p.parent != root else p.name for p in photos]
+    if len(set(groups)) == len(photos):
+        print("Note: each photo is treated as a different plate. If some photos show the same plate, put each "
+              "plate's photos in its own sub-folder, or the out-of-fold rates below will look better than they are.")
+    mean, scale, ridge, limits, oof = fit_site(embed, images, groups)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     save_head(out, mean, scale, ridge, limits, embed)
     print(f"{len(photos)} photos. Out-of-fold: {oof['untouched']['warned']:.0%} of your normal photos would get a "
           f"warning; caught: closer {oof['closer_1.5x']['warned']:.0%}, further {oof['further_0.6x']['warned']:.0%}, "
-          f"tilted {oof['tilted_35deg']['warned']:.0%}, off centre {oof['off_centre_25pct']['warned']:.0%}.")
+          f"tilted {oof['tilted_35deg']['warned']:.0%}, off centre {oof['off_centre_25pct']['warned']:.0%} "
+          f"({len(set(groups))} plates).")
     print(f"Wrote {out}. Set:  PLATE_FRAMING_HEAD={out}")
 
 

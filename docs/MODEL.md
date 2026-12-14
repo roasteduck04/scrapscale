@@ -236,6 +236,11 @@ camera looks too close…") and offers **Retake photo** or **Save anyway** (save
 tray log shows it). The head stores the model's embedding of a fixed test pattern and is only used with
 the model that produced it (`python -m ml.framing` retrains it for a new model, about an hour on a CPU).
 
+**What it misses: real tilt.** The catch rates above are for *synthetic* re-framings. On LeFood-Set's
+524 real after-meal photos taken at 45° (below), it called only **1 "tilted"**; it warned on 53% of
+them, mostly as "too close" (258), and passed 47% as fine. A real oblique camera doesn't look like our
+synthetic tilt, so the check is not a substitute for mounting the camera straight down; the stand is.
+
 ### An experiment that didn't work
 Cropping every photo to its own plate (`--crop plate`) should remove camera distance. Instead it almost
 doubled the test error (34.5 g to 64.5 g, measured on the earlier single-view model, before turn
@@ -251,57 +256,88 @@ unchanged: no training, no tuning (`python scripts/download_external.py`, then
 
 **Leftovers photographed from above (German care-home kitchen, 16 meals, 375 photos).** Each meal was
 photographed 12–40 times after eating, then the leftovers were scraped off and weighed (26–218 g, mean
-103 g; Food Waste Dataset, AI Service Centre Berlin-Brandenburg / HPI, CC BY 4.0).
+103 g; Food Waste Dataset, AI Service Centre Berlin-Brandenburg / HPI, CC BY 4.0). The app reads one
+photo per tray, so the per-photo rows are the ones that match it:
 
-| | Error | Bias | Correlation with the scale |
-|---|---|---|---|
-| Per photo (375) | **19.7 g** | +15.5 g | 0.93 |
-| Per meal, its photos averaged (16) | **18.8 g** | +17.8 g | 0.97 |
-| Per meal, after a scale check on the other 15 meals | **10.4 g** | −2.9 g | |
+| n = 16 meals | Error | Bias |
+|---|---|---|
+| No model: guess the average of the other 15 meals | 49 g | |
+| **Per photo, as the app runs it** (375 photos) | **19.7 g** | +15.5 g |
+| **Per photo, after a scale check on the other 15 meals** | **14.8 g** | −4.9 g |
+| Per meal, all its photos averaged | 18.8 g | +17.8 g |
+| Per meal, averaged, after the scale check | 10.4 g | −2.9 g |
 
 That is close to its 14.6 g on Nutrition5k's leftover-sized plates, on food, plates and a camera it has
-never seen. It reads this site about 18 g high, a steady bias of exactly the kind the scale check
-exists for: a correction factor fitted on the other 15 meals (leave one meal out) cuts the error to
-10.4 g. The same plate photographed again moves the reading by about 10% (median).
+never seen; readings track the scale closely (correlation 0.93 per photo, 0.97 per meal). It reads this
+site about 16–18 g high, a steady bias of the kind the scale check exists for. The scale check here is
+the app's own rule (`ml.scale_check.site_factor`, which only applies a factor when its 95% interval
+excludes 1.0), fitted leaving one meal out; the factor came out 0.82–0.84 in every fold. The same plate
+photographed again moves the reading by about 10% (median); one random photo per meal, uncorrected, is
+off by 21.5 g (90% of draws 16–27 g).
+
+**How many weighed plates the correction needs, on this site.** Fit the factor on *k* random meals and
+score the meals not weighed (per meal, 500 draws):
+
+| Meals weighed | 0 | 3 | 5 | 8 | 12 |
+|---|---|---|---|---|---|
+| Error on the rest (median) | 18.8 g | 11.6 g | 11.3 g | 11.1 g | 10.0 g |
+| 90% of draws | | 8.9–21.9 g | 7.9–14.2 g | 7.0–14.6 g | 5.2–19.8 g |
+
+Five weighed plates fixed most of this site's bias. That is one site with one consistent bias and
+16 meals; the ~20 plates a week the setup asks for leaves room for sites with noisier biases.
+(`leave_one_meal_out`, `plates_needed` in `metrics.json` under `external.foodwaste_hf`.)
 
 **Single items photographed at 45° (Indonesian hospital, 524 plates before and after eating).**
-LeFood-Set (Sari, Nakazawa & Wani, PLOS ONE 2025, CC BY 4.0): one item per plate (rice, porridge, tofu,
-vegetables), weighed before and after eating, photographed from the side at 45° rather than from above.
-This is outside the supported setup, and it shows:
+LeFood-Set (Sari, Nakazawa & Wani, PLOS ONE 2025, CC BY 4.0): one small item per plate (rice, porridge,
+tofu, vegetables), weighed before and after eating, photographed by a DSLR on a tripod at 45° rather than
+from above. The angle, the food, the plates and the site all differ from Nutrition5k, and it shows:
 
-- After eating (mean 29 g left): error **52 g**, reading 43 g high; 207 fully eaten plates read 23 g
-  (median). With a 20-plate scale check the error falls to 29 g, still poor.
-- It does tell more from less: on the 416 plates where at least 5 g was eaten, the "after" photo reads
-  lower than the "before" photo **90%** of the time.
-- Against a person: the dataset includes a trained observer's 7-level visual rating of how much was
-  left (a version of the quarter-waste method used in plate-waste research). On the share of the serving
-  left, the observer is off by 7 percentage points and the model by 21 (rank correlation with the scale
-  0.95 vs 0.81). From a 45° photo of one item, a trained eye beats the model.
+- **Grams are barely better than no model.** After eating (mean 29 g left) the error is 52 g, reading 43 g
+  high; 207 fully eaten plates still read 23 g (median). With a 20-plate scale check it falls to 29 g,
+  but guessing the median of those 20 weighed plates for every plate is off by 32 g. Before eating it is
+  worse: 86 g error and **no correlation with the scale (−0.24)**, so from this angle it can't tell a
+  146 g plate of rice from an 18 g tofu ball.
+- **It still tells more from less:** on the 416 plates where at least 5 g was eaten, the "after" photo
+  reads lower than the "before" photo **90%** of the time.
+- **A trained observer beats it.** The dataset includes a trained observer's 7-level visual rating of how
+  much was left (a version of the quarter-waste method used in plate-waste research; the paper doesn't say
+  whether it was made at the plate or from the photo). On the share of the serving left, the observer is
+  off by 7 percentage points, the model by 21, and a constant guess by 37 (rank correlation with the
+  scale 0.95 vs 0.81). Levels 2 and 6 are defined as "one bite" eaten or left; mapping them to 90% and
+  5% was our choice.
 
-So: from the stand's overhead view, real leftovers read to about 20 g (10 g once a site's scale check has
-run); from an angle, grams are unreliable even though more-vs-less still holds. This is why the app
-needs the fixed overhead stand and why the framing check exists.
+So: from the stand's overhead view, a real leftover reads to about 20 g per photo (15 g once a site's
+scale check has run); at 45° on single small items, grams are unreliable even though more-vs-less still
+holds. This is why the app needs the fixed overhead stand. (The framing check doesn't replace it: it
+called only one of these 524 oblique photos "tilted", see above.)
 
 **The framing check on a new site, and how a site retrains it.** On the German photos, which are
 well framed from above, the check trained on Nutrition5k warned on 86% of them: it had partly learned
 "looks like the Nutrition5k camera rig", and a different camera, plate and table look unfamiliar to it.
 Shifting its limits by the site's average reading didn't help (84%). But the check is self-supervised,
 so a site can retrain it on its own photos of normal plates, with no labels: `python -m ml.framing --site
-photos/` re-frames each photo synthetically, refits the check and picks its limits out-of-fold with the
-same 5% budget. Retrained on the photos of 12 meals and scored once on the 4 meals it hadn't seen:
+photos/` re-frames each photo synthetically, refits the check and picks its limits out-of-fold (folds by
+plate) with the same 5% budget. In effect it learns what *this stand's* normal view looks like, so it
+becomes a "has the camera moved?" check. Retrained on photos of the 12 training meals and scored once on
+the 4 meals it never saw (160 photos):
 
-| Photo of an unseen meal | Check trained on Nutrition5k | Retrained on 12 of the site's meals |
-|---|---|---|
-| Normal (false warnings) | 86% | **8%** |
-| Camera 1.5× closer | 90% | 86% |
-| Camera further (0.6×) | 100% | 100% |
-| Tilted 35° | 100% | 94% |
-| Plate 25% off centre | 100% | 99% |
+| Photo of an unseen meal | Nutrition5k check | Site: 215 photos | Site: 50 photos | Site: 20 photos |
+|---|---|---|---|---|
+| Normal (false warnings) | 86% | **8%** | **4%** | 22% |
+| Camera 1.5× closer | 90% | 86% | 100% | 87% |
+| Camera further (0.6×) | 100% | 100% | 100% | 100% |
+| Tilted 35° | 100% | 94% | 79% | 95% |
+| Plate 25% off centre | 100% | 99% | 95% | 89% |
 
-(The bad framings here are synthetic, made the same way as in training; the normal photos are real.
-`framing_site_adaptation` in `metrics.json`.) So the setup at a new canteen includes photographing
-about 50 normal plates from the stand on day one and running that command; the app then uses the site's
-check (`PLATE_FRAMING_HEAD`).
+Caveats: the bad framings are synthetic (made the same way as in training), only 4 test meals were
+held out (false warnings per meal ranged 0–20% with 215 photos and 0–68% with 20), and the
+out-of-fold tilt catch rate on the training meals was lower than on test (73% with 215 photos). With 20
+photos the check is unstable, so **about 50 is the real minimum** and the command warns below that.
+Unlike the Nutrition5k check, the site check's warnings on normal photos are not on harder plates (model
+error 9 g on warned vs 13 g on passed photos), so "Save anyway" costs nothing there.
+(`framing_site_adaptation` in `metrics.json`.) The setup at a new canteen therefore includes
+photographing about 50 normal plates from the stand on day one and running that command; the app then
+uses the site's check (`PLATE_FRAMING_HEAD`, shown as `framing_source: "site"` in `/api/health`).
 
 ## How the model was chosen
 Every model choice below was made on the validation split, by a rule fixed before the results it judged.
