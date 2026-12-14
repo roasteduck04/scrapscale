@@ -137,7 +137,7 @@ export type Stats = {
   };
   by_dish: DishStat[];
   daily: DayStat[];
-  daily_focus?: { menu_item_id: number; name: string; changed_at: string } | null;
+  daily_focus?: { menu_item_id: number; name: string; changed_at: string; before_share: number | null; after_share: number | null } | null;
   suggestions: Suggestion[];
   held_back?: HeldBack[];
   portion_changes: PortionChange[];

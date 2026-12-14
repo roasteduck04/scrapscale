@@ -781,6 +781,11 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
         def spa(path: str):
             if path == "api" or path.startswith("api/"):
                 raise HTTPException(404, "no such API route")
+            # files at the build's top level (favicon.svg and the like), but nothing outside it
+            root = FRONTEND_DIST.resolve()
+            target = (root / path).resolve()
+            if path and target.is_file() and root in target.parents:
+                return FileResponse(target)
             # The page names the current hashed assets, so browsers must check it again after an update;
             # otherwise a phone at the tray return keeps running the old app.
             return FileResponse(FRONTEND_DIST / "index.html", headers={"Cache-Control": "no-cache"})

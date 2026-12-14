@@ -93,8 +93,8 @@ export default function Dashboard() {
               </div>
               <div className="note">bones and shells excluded</div>
               {totals.per_year_kg != null ? (
-                <div className="note" title={`Scanned trays only, scaled to a year. CO2e: ${totals.co2e_per_kg.toFixed(1)} kg per kg of food wasted, from Qian et al. (2022).`}>
-                  thrown away: ≈ {fmt.kg(totals.per_year_kg / 1000)} t a year at this rate · ≈ {fmt.kg((totals.per_year_kg * totals.co2e_per_kg) / 1000)} t CO₂e
+                <div className="note" title={`Scanned trays only, scaled to 365 days. CO2e: ${totals.co2e_per_kg.toFixed(1)} kg per kg of food wasted, from Qian et al. (2022).`}>
+                  ≈ {fmt.kg(totals.per_year_kg / 1000)} t a year binned at this rate · ≈ {fmt.kg((totals.per_year_kg * totals.co2e_per_kg) / 1000)} t CO₂e
                 </div>
               ) : (
                 <div className="note">A yearly estimate appears after a week of scans.</div>
@@ -124,7 +124,7 @@ export default function Dashboard() {
             <h2>Daily waste rate</h2>
             <p className="card-sub">Share of food served that came back uneaten, per day</p>
             <WithTable table={<DayTable rows={stats.daily} focus={focusName(stats)} />}>
-              <DailyChart rows={stats.daily} focus={focusName(stats)}
+              <DailyChart rows={stats.daily} focus={focusName(stats)} focusInfo={stats.daily_focus ?? null}
                 changes={stats.portion_changes.map((c) => c.changed_at.slice(0, 10))} />
             </WithTable>
           </section>
@@ -218,17 +218,28 @@ function focusName(stats: Stats): string | null {
   return stats.daily_focus && stats.daily.some((d) => d.focus_waste_share != null) ? stats.daily_focus.name : null;
 }
 
-function DailyChart({ rows, changes, focus }: { rows: DayStat[]; changes: string[]; focus: string | null }) {
+function DailyChart({ rows, changes, focus, focusInfo }: {
+  rows: DayStat[]; changes: string[]; focus: string | null; focusInfo: Stats["daily_focus"] | null;
+}) {
   const data = rows.map((r) => ({
     ...r, pct: r.waste_share * 100, focusPct: r.focus_waste_share == null ? null : r.focus_waste_share * 100,
   }));
   const dates = new Set(data.map((d) => d.date));
+  // the changed dish's average before and after, as dashed steps: the same comparison as "Did it work?"
+  const at = focusInfo?.changed_at.slice(0, 10);
+  const steps = focus && at && dates.has(at) && data.length ? [
+    focusInfo!.before_share != null && data[0].date < at ? [data[0].date, at, focusInfo!.before_share * 100] : null,
+    focusInfo!.after_share != null && at < data[data.length - 1].date ? [at, data[data.length - 1].date, focusInfo!.after_share * 100] : null,
+  ].filter((x): x is [string, string, number] => x != null) : [];
   return (
     <>
     {focus && (
       <div className="legend" aria-hidden="true">
         <span className="key"><span className="swatch" style={{ background: "var(--series-1)" }} />All dishes</span>
         <span className="key"><span className="swatch" style={{ background: "var(--series-2)" }} />{focus} (the dish that changed)</span>
+        {steps.length > 0 && (
+          <span className="key"><span className="swatch dashed" style={{ borderColor: "var(--series-2)" }} />its average before and after</span>
+        )}
       </div>
     )}
     <div style={{ width: "100%", height: 260 }} role="img"
@@ -256,6 +267,10 @@ function DailyChart({ rows, changes, focus }: { rows: DayStat[]; changes: string
             type="monotone" dataKey="pct" stroke="var(--series-1)" strokeWidth={2} fill="var(--series-1-wash)" fillOpacity={1}
             activeDot={{ r: 5, stroke: "var(--surface)", strokeWidth: 2, fill: "var(--series-1)" }} dot={false} isAnimationActive={false}
           />
+          {steps.map(([x1, x2, y]) => (
+            <ReferenceLine key={x1} segment={[{ x: x1, y }, { x: x2, y }]} stroke="var(--series-2)" strokeWidth={2}
+              strokeDasharray="6 4" ifOverflow="extendDomain" />
+          ))}
           {focus && (
             <Line type="monotone" dataKey="focusPct" stroke="var(--series-2)" strokeWidth={2} dot={false} connectNulls={false}
               activeDot={{ r: 5, stroke: "var(--surface)", strokeWidth: 2, fill: "var(--series-2)" }} isAnimationActive={false} />
@@ -464,7 +479,7 @@ function SuggestionText({ s, cost }: { s: Suggestion; cost?: number | null }) {
           {" "}·{" "}
           {s.kind === "cut"
             ? `still enough for ${fmt.pct(1 - s.share_wanting_more)} of diners; the rest ask for a top-up`
-            : `${fmt.pct(s.small_takers_share ?? 0)} of diners eat no more than this`}
+            : `${fmt.pct(s.small_takers_share ?? 0)} of diners eat ${s.suggested_portion_g} g or less, so would likely take it (the saving assumes they do)`}
           {" "}· from {s.trays} trays
           {(s.bias_allowance_g ?? 0) >= 1 && ` · allows for the model reading ~${fmt.g(s.bias_allowance_g!)} g high`}
         </span>
@@ -480,7 +495,8 @@ function PartAdvice({ m, servingCutG }: { m: NonNullable<Suggestion["mostly_left
   if (servingCutG != null) {
     return (
       <div className="part-advice">
-        <strong>Mostly {part} comes back</strong> ({fmt.pct(m.share)} of {m.tagged} tagged plates), so take the{" "}
+        <strong>Mostly {part} comes back</strong> ({fmt.pct(m.share)} of {m.tagged} tagged plates), so take{" "}
+        {m.median_left_g != null && servingCutG > m.median_left_g ? "most of the" : "the"}{" "}
         {fmt.g(servingCutG)} g from the {m.kind === "sides" ? "side" : part}
         {m.kind === "sides" ? ", or make it optional" : ", with more on request"}.
         {m.median_left_g != null && (

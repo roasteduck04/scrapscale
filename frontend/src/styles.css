@@ -238,3 +238,4 @@ input.inline { width: 84px; padding: 5px 8px; border: 1px solid var(--line); bor
 .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2); margin: 0 0 6px; }
 .legend .key { display: inline-flex; align-items: center; gap: 6px; }
 .legend .swatch { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+.legend .swatch.dashed { height: 0; background: none; border-top: 2px dashed; }

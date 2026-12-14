@@ -23,8 +23,9 @@ matter); that is what's scored here.
 same 507 test dishes (Thames et al., CVPR 2021, Table 3): **40.7 g** for RGB plus a depth channel and
 **29.4 g** for a volume estimate from the depth camera. Ours reads plain RGB, no depth camera, and scores
 24.6 g (24.5 g on all 507, including the 5 tiny plates). Their training recipe differs and their models
-predate DINOv2, so read this as "a phone camera and a modern backbone now beat a depth camera from
-2021", not as a like-for-like contest.
+predate DINOv2, so read this as "a colour image and a modern backbone now beat a depth camera from
+2021", not as a like-for-like contest. (These test photos come from the dataset's fixed camera rig, not a
+phone; the real leftovers below are the test of other cameras.)
 
 The app's model was chosen on validation by a rule written down before any result
 ([How the model was chosen](#how-the-model-was-chosen)); the test split was then scored once. What it

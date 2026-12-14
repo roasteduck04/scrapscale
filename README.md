@@ -12,14 +12,15 @@ Success is measured the same way in a pilot: waste per tray on changed dishes ag
 confirmed by 20 plates a week on a kitchen scale ([pilot plan](#pilot-plan)).
 
 <p>
-<img src="docs/scan-result.png" width="31%" alt="Scan result on the phone: 75 g left, likely 59–95 g, 17% of a 450 g serving">
+<img src="docs/scan-result.png" width="31%" alt="Scan result on the phone for a real leftover: the model read 72 g, the kitchen scale said 46 g">
 <img src="docs/dashboard.png" width="67%" alt="Dashboard: waste by dish, one suggested change per dish, and the before/after check with a 95% range">
 </p>
 
-*Left: a scan, run on a Nutrition5k test photo, chosen by a rule and not for accuracy (the test plate
-closest to 100 g with rice and at least three ingredients). It was weighed at 100 g and read 75 g: just
-outside the 80% range shown (59–95 g), as happens for 1 plate in 5. Right: the dashboard on labelled
-simulated history. The model numbers below are real.*
+*Left: a real leftover from another team's dataset (a German care-home kitchen; the meal with the median
+error of its 16, chosen by that rule), scanned in the app and then weighed: the model read 72 g, the scale
+said 46 g. At that kitchen the model reads high on most plates, which is what the weekly scale check is
+for: the Setup page adds up such plates and corrects the bias (there, 20 g → 15 g per photo). Right: the
+dashboard on labelled simulated history.*
 
 ## How it works
 1. **Photo in.** A phone at the tray-return point photographs the plate from above.
@@ -58,7 +59,7 @@ Tested on 502 weighed cafeteria plates the model never saw (Nutrition5k's offici
 | Always guess the typical plate | 115 g |
 | Count food pixels (classic image processing) | 69 g |
 | The dataset authors' depth-camera model (Thames et al. 2021, same test dishes) | 29 g |
-| **Platewise: DINOv2-base, fine-tuned end to end, from an ordinary photo** | **25 g** |
+| **Platewise: DINOv2-base, fine-tuned end to end, from the colour image alone (no depth)** | **25 g** |
 
 - **15 g** on leftover-sized plates (under 150 g).
 - **On real leftovers it never trained on** (a German care-home kitchen's after-meal photos from above,
@@ -139,18 +140,17 @@ stand that's set up wrong (it misses real camera tilt). At a new site it must be
 (no labels; one button on the Setup page), or it warns far too often. Deep bowls (noodles, soups) read high. Accuracy on Singapore leftovers is
 unmeasured until a pilot weighs about 20 plates a week on a kitchen scale.
 
-**Why not have staff judge it by eye?** On one public dataset a trained observer's rating of the share
-left beat the model (off by 7 percentage points against 21), but that test was at 45°, where the model is
-weakest, and the observer was trained for a study. At a tray return the person changes every shift, by-eye
-ratings can't be checked afterwards, and they give shares, not grams. The camera gives the same reading on
-every shift and a photo record that the weekly scale check audits. The scan page keeps a by-eye slider
-("how much of the serving is left?") for when the model is off.
+**Why a camera and not staff judging by eye?** By-eye ratings change with whoever is on shift, can't be
+checked afterwards and give shares, not grams; the camera gives the same reading on every shift and a
+record the weekly scale check audits. (A trained study observer did beat the model on photos taken at 45°:
+[MODEL.md](docs/MODEL.md#on-real-leftovers-weighed-by-other-teams).) The scan page keeps a by-eye slider
+as a fallback.
 
 The demo dashboard runs on simulated history, labelled as such on every screen where it appears.
 
 ## Tests
 ```
-python -m pytest -m "not slow"   # API, portion advice, calibration, framing, site set-up (99 fast tests, about a minute; 102 in all)
+python -m pytest -m "not slow"   # API, portion advice, calibration, framing, site set-up (101 fast tests, about a minute; 104 in all)
 python -m pytest                 # also runs the shipped model on a photo (downloads DINOv2 once)
 ```
 GitHub Actions runs both, lints the Python (ruff), builds the web app, and builds and health-checks the Docker image on every push.
@@ -165,12 +165,13 @@ Source: https://github.com/google-research-datasets/Nutrition5k
 > IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR), pp. 8903–8911.
 
 We use the overhead RGB images and per-dish total mass (grams). Apart from the example photos in
-`docs/model-examples.png` and `docs/model-failures.png`, the one in `docs/scan-result.png`, one test photo in
+`docs/model-examples.png` and `docs/model-failures.png`, one test photo in
 `backend/tests/fixtures/` and the per-dish predictions in `ml/results/`, no dataset files are redistributed here.
 
 The evaluation on real leftovers ([MODEL.md](docs/MODEL.md#on-real-leftovers-weighed-by-other-teams)) uses two
-more CC BY 4.0 datasets, unchanged and not redistributed (only our model's readings are in
-`ml/results/external_predictions.csv`; `docs/setup.png` shows numbers from Food Waste Dataset photos):
+more CC BY 4.0 datasets, unchanged. Only our model's readings are in `ml/results/external_predictions.csv`;
+`docs/setup.png` shows numbers from Food Waste Dataset photos, and `docs/scan-result.png` shows one of its
+photos (meal 539006, unchanged):
 - **Food Waste Dataset**: AI Service Centre Berlin-Brandenburg, Hasso-Plattner-Institut für Digital
   Engineering gGmbH (2025). Photos of Plate Leftovers with Per-Ingredient Returned Weights.
   https://huggingface.co/datasets/AI-ServicesBB/food-waste-dataset

@@ -209,6 +209,20 @@ def test_stats_and_suggestions_on_simulated_data(make_client):
     before = [d["focus_waste_share"] for d in s["daily"] if d["date"] < at and d["focus_waste_share"] is not None]
     after = [d["focus_waste_share"] for d in s["daily"] if d["date"] > at and d["focus_waste_share"] is not None]
     assert before and after and sum(after) / len(after) < 0.8 * sum(before) / len(before)
+    assert s["daily_focus"]["after_share"] < s["daily_focus"]["before_share"]
+
+
+def test_daily_chart_dish_follows_the_view_and_keeps_a_judged_change(make_client):
+    c = make_client()
+    conn = c.app.state.conn
+    seed.simulate(conn, days=28)
+    # a change applied just now (no trays after it yet) doesn't replace the one that has a result
+    nasi = conn.execute("SELECT id FROM menu_items WHERE name = 'Nasi lemak'").fetchone()[0]
+    assert c.patch(f"/api/menu/{nasi}", json={"portion_g": 370}).status_code == 200
+    assert c.get("/api/stats?days=28").json()["daily_focus"]["name"] == "Chicken rice"
+    # another stall's view plots its own change (just made, so it is the fallback), never Chicken rice
+    assert c.get("/api/stats?days=28&stall=Malay Food").json()["daily_focus"]["name"] == "Nasi lemak"
+    assert c.get("/api/stats?days=28&stall=Western").json()["daily_focus"] is None
 
 
 def dish_with(waste: list[float], portion=400.0, trays=None, tags=None, tagged=None):
@@ -274,6 +288,16 @@ def test_web_page_is_rechecked_after_an_update(make_client):
         pytest.skip("frontend not built")
     r = make_client().get("/capture")
     assert r.status_code == 200 and r.headers["cache-control"] == "no-cache"
+
+
+def test_top_level_build_files_are_served_but_nothing_outside(make_client):
+    from backend.app.main import FRONTEND_DIST
+    if not (FRONTEND_DIST / "favicon.svg").exists():
+        pytest.skip("frontend not built")
+    c = make_client()
+    r = c.get("/favicon.svg")
+    assert r.status_code == 200 and "svg" in r.headers["content-type"]
+    assert "text/html" in c.get("/..%2f..%2fREADME.md").headers["content-type"]  # the app page, not the file
 
 
 def test_tray_list_limit_is_clamped(make_client):

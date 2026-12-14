@@ -17,7 +17,8 @@ MIN_CUT_G = 20
 MIN_CUT_SHARE = 0.05
 # Below this many days of data a yearly figure would be a guess from a single day or two.
 MIN_DAYS_FOR_YEARLY = 7
-MIN_FOCUS_TRAYS_PER_DAY = 5  # the daily chart plots the changed dish only on days with this many of its trays
+MIN_FOCUS_TRAYS_PER_DAY = 10  # the daily chart plots the changed dish only on days with this many of its trays
+FOCUS_MIN_DAYS_AFTER, FOCUS_MIN_TRAYS_AFTER = 3, 5  # as the dashboard's "Did it work?" verdict
 MIN_WASTE_SHARE = 0.15
 # Suggested serving: enough for this share of diners (a percentile of the amount actually eaten),
 # rounded up to 10 g. The rest can ask for a free top-up, so nobody goes hungry.
@@ -90,13 +91,9 @@ def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = Non
 
     dishes: dict[int, dict] = {}
     daily: dict[str, dict] = {}
-    # The latest portion change in view: the daily chart also plots that dish on its own, since one dish's
-    # drop barely moves the canteen-wide line.
-    last = conn.execute(
-        "SELECT p.menu_item_id, p.new_item_id, p.changed_at, m.name FROM portion_changes p "
-        "JOIN menu_items m ON m.id = p.menu_item_id WHERE p.changed_at >= ? AND p.changed_at < ? "
-        "ORDER BY p.changed_at DESC LIMIT 1", (since, until)).fetchone()
+    last = _focus_change(conn, rows, since, until)
     focus_ids = {i for i in (last["menu_item_id"], last["new_item_id"]) if i is not None} if last else set()
+    focus_split = {"before": [0.0, 0.0], "after": [0.0, 0.0]}  # waste, served
     for r in rows:
         w = _avoidable(r["leftover_g"], r["bones_g"])
         d = dishes.setdefault(r["menu_item_id"], {
@@ -133,6 +130,9 @@ def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = Non
             day["focus_trays"] += 1
             day["focus_waste_g"] += w
             day["focus_served_g"] += r["portion_g"]
+            side = focus_split["before" if r["created_at"] < last["changed_at"] else "after"]
+            side[0] += w
+            side[1] += r["portion_g"]
 
     by_dish = []
     for d in dishes.values():
@@ -193,8 +193,10 @@ def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = Non
         "by_dish": by_dish,
         "daily": days_list,
         # the dish plotted on its own in the daily chart (the latest portion change in view), if any
-        "daily_focus": ({"menu_item_id": last["menu_item_id"], "name": last["name"],
-                         "changed_at": last["changed_at"]} if last else None),
+        "daily_focus": ({"menu_item_id": last["menu_item_id"], "name": last["name"], "changed_at": last["changed_at"],
+                         # its waste rate before and after the change, inside this window
+                         **{f"{k}_share": (v[0] / v[1] if v[1] else None) for k, v in focus_split.items()}}
+                        if last else None),
         "suggestions": advice,
         # cuts the data points to but that are smaller than the model's typical error at these readings
         "held_back": held_back,
@@ -205,6 +207,30 @@ def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = Non
         "min_trays": MIN_TRAYS,
         "methods": methods,
     }
+
+
+def _focus_change(conn: sqlite3.Connection, rows, since: str, until: str):
+    """The portion change the daily chart plots on its own (one dish's drop barely moves the canteen-wide
+    line): the latest one in view that can already be judged (as the dashboard's "Did it work?" card: at
+    least FOCUS_MIN_DAYS_AFTER days and FOCUS_MIN_TRAYS_AFTER trays since), else the latest one with trays
+    in view. Only dishes in `rows`, so a stall filter or the real-only view picks from what is shown; a
+    change just applied doesn't replace the one that already has a result."""
+    changes = conn.execute(
+        "SELECT p.menu_item_id, p.new_item_id, p.changed_at, m.name FROM portion_changes p "
+        "JOIN menu_items m ON m.id = p.menu_item_id WHERE p.changed_at >= ? AND p.changed_at < ? "
+        "ORDER BY p.changed_at DESC", (since, until)).fetchall()
+    end = datetime.fromisoformat(until)
+    fallback = None
+    for c in changes:
+        ids = {i for i in (c["menu_item_id"], c["new_item_id"]) if i is not None}
+        mine = [r for r in rows if r["menu_item_id"] in ids]
+        if not mine:
+            continue
+        after = sum(r["created_at"] >= c["changed_at"] for r in mine)
+        if after >= FOCUS_MIN_TRAYS_AFTER and end - datetime.fromisoformat(c["changed_at"]) >= timedelta(days=FOCUS_MIN_DAYS_AFTER):
+            return c
+        fallback = fallback or c
+    return fallback
 
 
 def _percentile(values: list[float], q: float) -> float:
