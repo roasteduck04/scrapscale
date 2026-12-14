@@ -41,7 +41,7 @@ export class ApiError extends Error {
   }
 }
 
-export type MenuItem = { id: number; name: string; stall: string; portion_g: number; inedible_g: number; plates_per_day?: number | null };
+export type MenuItem = { id: number; name: string; stall: string; portion_g: number; inedible_g: number; plates_per_day?: number | null; watch_since?: string | null };
 
 export type Tray = {
   id: number;
@@ -106,6 +106,8 @@ export type Suggestion = {
   projected_saving_kg_per_week: number;
   // across every plate sold, when the menu gives the dish's plates a day
   saving_kg_per_week_all_sold?: number | null;
+  // picked for a pilot change: the scan page asks for about 20 a day of it
+  watching?: boolean;
   bias_allowance_g?: number;
   alternatives?: Suggestion[];
 };
@@ -217,7 +219,7 @@ export const api = {
   health: () => request<Health>("/api/health"),
   menu: () => request<MenuItem[]>("/api/menu"),
   addMenu: (item: Omit<MenuItem, "id">) => request<MenuItem>("/api/menu", json("POST", item)),
-  updateMenu: (id: number, patch: Partial<Pick<MenuItem, "portion_g" | "inedible_g" | "plates_per_day">> & { correction?: boolean }) =>
+  updateMenu: (id: number, patch: Partial<Pick<MenuItem, "portion_g" | "inedible_g" | "plates_per_day">> & { correction?: boolean; watch?: boolean }) =>
     request<MenuItem & { logged_change?: boolean }>(`/api/menu/${id}`, json("PATCH", patch)),
   archiveMenu: (id: number) => request<void>(`/api/menu/${id}`, { method: "DELETE" }),
   addSmallOption: async (id: number, portion: number) => {
@@ -244,7 +246,7 @@ export const api = {
   },
   quota: () => request<{
     per_dish: Record<string, number>; needed_per_week: number;
-    after_change_today?: Record<string, number>; needed_per_day_after_change?: number;
+    daily_target_today?: Record<string, number>; needed_per_day?: number;
   }>("/api/quota"),
   trays: (limit = 50) => request<Tray[]>(`/api/trays?limit=${limit}`),
   deleteTray: (id: number) => request<void>(`/api/trays/${id}`, { method: "DELETE" }),

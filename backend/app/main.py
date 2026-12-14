@@ -101,6 +101,8 @@ class MenuPatch(BaseModel):
     inedible_g: float | None = Field(default=None, ge=0, le=1000)
     # plates of this dish sold a day, for savings across every plate sold; 0 clears it
     plates_per_day: float | None = Field(default=None, ge=0, le=20000)
+    # True: picked for a pilot change, so scan ~20 a day of it before and after; False: stop
+    watch: bool | None = None
     # True: fixing a wrong number, not changing what the kitchen serves, so nothing is logged
     correction: bool = False
 
@@ -242,7 +244,7 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
                                                       "so the default check is back in use. Retrain it below.")
 
     def menu() -> list[estimators.MenuItem]:
-        rows = conn.execute("SELECT id, name, stall, portion_g, inedible_g, plates_per_day FROM menu_items "
+        rows = conn.execute("SELECT id, name, stall, portion_g, inedible_g, plates_per_day, watch_since FROM menu_items "
                             "WHERE archived = 0 ORDER BY name")
         return [estimators.MenuItem(**dict(r)) for r in rows]
 
@@ -354,6 +356,9 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
                 conn.execute("UPDATE menu_items SET portion_g = ? WHERE id = ?", (patch.portion_g, item_id))
             if patch.inedible_g is not None:
                 conn.execute("UPDATE menu_items SET inedible_g = ? WHERE id = ?", (patch.inedible_g, item_id))
+            if patch.watch is not None:
+                conn.execute("UPDATE menu_items SET watch_since = ? WHERE id = ?",
+                             (datetime.now().isoformat(timespec="seconds") if patch.watch else None, item_id))
             if patch.plates_per_day is not None:
                 conn.execute("UPDATE menu_items SET plates_per_day = ? WHERE id = ?",
                              (patch.plates_per_day or None, item_id))
@@ -562,10 +567,11 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
 
     @app.get("/api/quota")
     def quota():
-        """Real trays per dish over the last 7 days, and how many a week advice needs; for dishes whose
-        serving changed in the last two weeks, today's scans against the daily target the check needs."""
+        """Real trays per dish over the last 7 days, and how many a week advice needs; for dishes picked for
+        a pilot change or changed in the last two weeks, today's scans against the daily target the
+        before/after check needs."""
         return {"per_dish": stats.weekly_quota(conn), "needed_per_week": stats.MIN_TRAYS,
-                "after_change_today": stats.after_change_today(conn), "needed_per_day_after_change": stats.AFTER_CHANGE_PER_DAY}
+                "daily_target_today": stats.daily_target_today(conn), "needed_per_day": stats.DAILY_TARGET}
 
     @app.get("/api/stalls")
     def list_stalls():
@@ -578,9 +584,11 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
         name = getattr(mass, "name", None) if mass is not None else estimators.installed_model_name(settings.model_dir)
         # once the site's own scale check has set a factor, the test-set bias no longer applies; the
         # readings are still a model's, so the advice keeps its sampling margin (a zero bias, not None)
-        bias_at = None
-        if name:
-            bias_at = (lambda g: estimators.typical_bias_g(g, name)) if settings.grams_factor == 1.0 else (lambda g: 0.0)
+        # the sampling margin is about how few trays there are, not the model, so it always applies (a zero
+        # bias without a model or after a site correction; the validation bias only before one)
+        bias_at = lambda g: 0.0  # noqa: E731
+        if name and settings.grams_factor == 1.0:
+            bias_at = lambda g: estimators.typical_bias_g(g, name)  # noqa: E731
         return stats.summary(conn, max(1, min(days, 365)), bias_at=bias_at, real_only=real_only,
                              cost_per_kg=food_cost_per_kg(), stall=stall or None)
 

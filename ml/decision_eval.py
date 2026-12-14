@@ -22,7 +22,8 @@ ml.scale_check.site_report, factor applied only when the bias is clear; the samp
 Truth is the advice from every plate sold at true grams, with no sampling margin. The app sees a pilot's
 sample (SCANS_PER_WEEK per dish a week) plus each dish's plates a day, and applies its own rules, margin
 included. A third row runs the app on true grams ("perfect scale through the app"), which separates what
-the margin holds back from what the model's error changes.
+the margin holds back from what the model's error changes. (In the app, the 20 weighed plates' scale grams
+could also replace those trays' readings; here they keep the model reading, which is slightly pessimistic.)
 
     python -m ml.decision_eval [--draws 300]   # about 3 minutes on a laptop CPU
 
@@ -183,6 +184,43 @@ def pilot_sample(conn: sqlite3.Connection, rng: np.random.Generator) -> set[int]
     return keep
 
 
+def pick_score(truth: dict[int, dict], summary: dict, n: int = 2) -> dict:
+    """The pilot's week-1 decision: the app's top n cards are the dishes it would change. For each, does
+    truth (every plate sold, true grams) suggest the same kind of change, and is a cut more than 10 g too deep?"""
+    out = {"picks": 0, "justified": 0, "unneeded": 0, "cut_picks_justified": 0, "too_deep": 0}
+    for card in summary["suggestions"][:n]:
+        t = truth.get(card["menu_item_id"], {"cut": None, "small": False})
+        out["picks"] += 1
+        if card["kind"] == "cut":
+            if t["cut"] is None:
+                out["unneeded"] += 1
+            else:
+                out["justified"] += 1
+                out["cut_picks_justified"] += 1
+                out["too_deep"] += card["suggested_portion_g"] < t["cut"] - AGREE_G
+        elif t["small"]:
+            out["justified"] += 1
+        else:
+            out["unneeded"] += 1
+    return out
+
+
+def week1(app: sqlite3.Connection, rng: np.random.Generator) -> sqlite3.Connection:
+    """What the app has at the end of the pilot's week 1: SCANS_PER_WEEK random scans per dish from the
+    first 7 days of the pilot's sample, plus plates a day."""
+    rows = app.execute("SELECT id, menu_item_id, created_at FROM trays").fetchall()
+    start = min(datetime.fromisoformat(r["created_at"]) for r in rows).replace(hour=0, minute=0, second=0)
+    first = [r for r in rows if (datetime.fromisoformat(r["created_at"]) - start).days < 7]
+    keep: set[int] = set()
+    for d in {r["menu_item_id"] for r in first}:
+        ids = [r["id"] for r in first if r["menu_item_id"] == d]
+        keep.update(ids if len(ids) <= SCANS_PER_WEEK else rng.choice(ids, SCANS_PER_WEEK, replace=False).tolist())
+    conn = copy(app)
+    conn.executemany("DELETE FROM trays WHERE id = ?", [(r["id"],) for r in rows if r["id"] not in keep])
+    conn.commit()
+    return conn
+
+
 def run(draws: int, seed_: int = 0) -> dict:
     rng = np.random.default_rng(seed_)
     name = estimators.installed_model_name(Path("models/base"))
@@ -194,6 +232,8 @@ def run(draws: int, seed_: int = 0) -> dict:
     ts = {k: [] for k in arms}
     ratios = {k: [] for k in arms}
     applied = {s: [] for s in srcs}
+    w1_arms = ("perfect_scale", "german_raw", "german_after_scale_check")
+    w1 = {k: [] for k in w1_arms}
     for _ in range(draws):
         base = canteen(rng)
         rows = base.execute("SELECT id, menu_item_id, leftover_g, portion_g, created_at FROM trays").fetchall()
@@ -210,6 +250,8 @@ def run(draws: int, seed_: int = 0) -> dict:
                         [(sum(r["menu_item_id"] == d for r in rows) / days, d) for d in dishes])
         app.commit()
         kept = [r for r in rows if r["id"] in keep]
+        by_id = {r["id"]: r for r in rows}
+        true_all = {r["id"]: r["leftover_g"] for r in rows}
 
         def score(arm: str, summary: dict):
             ts[arm].append(tally(truth, options(summary), dishes))
@@ -251,12 +293,42 @@ def run(draws: int, seed_: int = 0) -> dict:
             write(f)
             score(f"{src}:after_scale_check", stats.summary(conn, 28, bias_at=bias_raw if f == 1.0 else (lambda g: 0.0)))
             conn.close()
+            if src != srcs[0]:
+                continue
+            # the pilot's actual decision point: end of week 1, 30 scans per dish, 20 weighed plates from them
+            wk = week1(app, rng)
+            w1["perfect_scale"].append(pick_score(truth, stats.summary(wk, 7, bias_at=lambda g: 0.0)))
+            ids = [r[0] for r in wk.execute("SELECT id FROM trays")]
+            g1 = {i: (None if true_all[i] < CLEAN_G else read(by_id[i])) for i in ids}
+            wk.executemany("UPDATE trays SET leftover_g = ?, method = ? WHERE id = ?",
+                           [(0.0, "manual", i) if g is None else (g, "model", i) for i, g in g1.items()])
+            w1["german_raw"].append(pick_score(truth, stats.summary(wk, 7, bias_at=bias_raw)))
+            m_ids = [i for i, g in g1.items() if g is not None]
+            pick1 = rng.choice(m_ids, min(SITE_PLATES, len(m_ids)), replace=False)
+            f1 = site_report([true_all[i] for i in pick1], [g1[i] for i in pick1]).get("suggested_factor", 1.0)
+            wk.executemany("UPDATE trays SET leftover_g = ? WHERE id = ?",
+                           [(min(g * f1, by_id[i]["portion_g"] * 1.5), i) for i, g in g1.items() if g is not None])
+            w1["german_after_scale_check"].append(
+                pick_score(truth, stats.summary(wk, 7, bias_at=bias_raw if f1 == 1.0 else (lambda g: 0.0))))
+            wk.close()
         app.close()
         base.close()
     out: dict = {"perfect_scale_through_the_app": rates(ts[arms[0]], ratios[arms[0]])}
     for s in srcs:
         out[s] = {v: rates(ts[f"{s}:{v}"], ratios[f"{s}:{v}"]) for v in ("raw", "after_scale_check")}
         out[s]["scale_factor_applied_share"] = round(float(np.mean(applied[s])), 3)
+
+    def w1rates(xs: list[dict]) -> dict:
+        t = {k: sum(x[k] for x in xs) for k in xs[0]}
+        return {"picks": t["picks"], "justified": round(t["justified"] / t["picks"], 3) if t["picks"] else None,
+                "unneeded": round(t["unneeded"] / t["picks"], 3) if t["picks"] else None,
+                "cut_too_deep_by_over_10g": round(t["too_deep"] / t["cut_picks_justified"], 3) if t["cut_picks_justified"] else None}
+
+    out["week1_pick"] = {
+        "what": "the pilot's decision point: the app's top 2 cards after week 1 (30 scans per dish, 20 weighed plates "
+                "from them), scored against truth from every plate sold over 28 days: justified = truth suggests the "
+                "same kind of change for that dish; unneeded = it doesn't; too deep = a justified cut over 10 g deeper",
+        **{k: w1rates(v) for k, v in w1.items()}}
     return {
         "what": "the app's portion advice from a pilot-sized sample (30 scans per dish a week, plates a day from the "
                 "till) vs the margin-free advice from every plate sold at true grams; every option per dish (cut "

@@ -956,7 +956,18 @@ def test_scan_page_shows_a_daily_target_for_a_dish_just_changed(make_client):
     c = make_client(mass=FakeMass())
     dish = chicken_rice_id(c)
     post_tray(c, menu_item_id=dish)
-    assert c.get("/api/quota").json()["after_change_today"] == {}
+    assert c.get("/api/quota").json()["daily_target_today"] == {}
     c.patch(f"/api/menu/{dish}", json={"portion_g": 300})  # has a tray, so a real change is logged
     q = c.get("/api/quota").json()
-    assert q["after_change_today"] == {str(dish): 1} and q["needed_per_day_after_change"] == 20
+    assert q["daily_target_today"] == {str(dish): 1} and q["needed_per_day"] == 20
+
+
+def test_a_dish_picked_for_the_pilot_gets_the_daily_target_before_any_change(make_client):
+    c = make_client(mass=FakeMass())
+    menu = c.get("/api/menu").json()
+    dish = menu[0]["id"]
+    assert c.patch(f"/api/menu/{dish}", json={"watch": True}).json()["watch_since"]
+    assert c.get("/api/quota").json()["daily_target_today"] == {str(dish): 0}
+    assert c.get("/api/menu").json()[0]["watch_since"] is not None
+    c.patch(f"/api/menu/{dish}", json={"watch": False})
+    assert c.get("/api/quota").json()["daily_target_today"] == {}

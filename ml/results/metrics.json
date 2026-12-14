@@ -3916,100 +3916,121 @@
     "scans_per_dish_week": 30,
     "saving_estimate_vs_truth_is": "10th, 50th, 90th percentile of (kg a week the app's cards promise across every plate sold) / (truth's)",
     "perfect_scale_through_the_app": {
-      "needed_cuts": 629,
-      "same_cut_where_one_is_needed": 0.579,
-      "needed_cut_missed": 0.335,
+      "needed_cuts": 597,
+      "same_cut_where_one_is_needed": 0.621,
+      "needed_cut_missed": 0.288,
       "cut_too_deep_by_over_10g": 0.0,
-      "cut_too_shallow_by_over_10g": 0.086,
-      "dishes_needing_no_cut": 2371,
-      "cut_nobody_needs": 0.001,
-      "small_serving_needed": 427,
-      "small_serving_also_suggested": 0.939,
-      "small_serving_nobody_needs": 0.01,
-      "lead_option_same_kind": 0.932,
+      "cut_too_shallow_by_over_10g": 0.09,
+      "dishes_needing_no_cut": 2403,
+      "cut_nobody_needs": 0.0,
+      "small_serving_needed": 378,
+      "small_serving_also_suggested": 0.929,
+      "small_serving_nobody_needs": 0.011,
+      "lead_option_same_kind": 0.939,
       "saving_estimate_vs_truth": [
-        0.55,
-        0.91,
-        1.04
+        0.54,
+        0.93,
+        1.08
       ]
     },
     "german_real_leftovers": {
       "raw": {
-        "needed_cuts": 629,
-        "same_cut_where_one_is_needed": 0.828,
-        "needed_cut_missed": 0.064,
-        "cut_too_deep_by_over_10g": 0.086,
-        "cut_too_shallow_by_over_10g": 0.022,
-        "dishes_needing_no_cut": 2371,
-        "cut_nobody_needs": 0.133,
-        "small_serving_needed": 427,
-        "small_serving_also_suggested": 0.977,
-        "small_serving_nobody_needs": 0.125,
-        "lead_option_same_kind": 0.806,
+        "needed_cuts": 597,
+        "same_cut_where_one_is_needed": 0.871,
+        "needed_cut_missed": 0.037,
+        "cut_too_deep_by_over_10g": 0.062,
+        "cut_too_shallow_by_over_10g": 0.03,
+        "dishes_needing_no_cut": 2403,
+        "cut_nobody_needs": 0.123,
+        "small_serving_needed": 378,
+        "small_serving_also_suggested": 0.979,
+        "small_serving_nobody_needs": 0.112,
+        "lead_option_same_kind": 0.818,
         "saving_estimate_vs_truth": [
-          1.14,
-          1.54,
-          2.79
+          1.07,
+          1.46,
+          2.85
         ]
       },
       "after_scale_check": {
-        "needed_cuts": 629,
-        "same_cut_where_one_is_needed": 0.633,
-        "needed_cut_missed": 0.21,
-        "cut_too_deep_by_over_10g": 0.016,
-        "cut_too_shallow_by_over_10g": 0.141,
-        "dishes_needing_no_cut": 2371,
-        "cut_nobody_needs": 0.035,
-        "small_serving_needed": 427,
-        "small_serving_also_suggested": 0.796,
-        "small_serving_nobody_needs": 0.03,
-        "lead_option_same_kind": 0.897,
+        "needed_cuts": 597,
+        "same_cut_where_one_is_needed": 0.695,
+        "needed_cut_missed": 0.156,
+        "cut_too_deep_by_over_10g": 0.015,
+        "cut_too_shallow_by_over_10g": 0.134,
+        "dishes_needing_no_cut": 2403,
+        "cut_nobody_needs": 0.042,
+        "small_serving_needed": 378,
+        "small_serving_also_suggested": 0.823,
+        "small_serving_nobody_needs": 0.033,
+        "lead_option_same_kind": 0.9,
         "saving_estimate_vs_truth": [
-          0.45,
-          0.9,
-          1.55
-        ]
-      },
-      "scale_factor_applied_share": 0.917
-    },
-    "nutrition5k_under_150g": {
-      "raw": {
-        "needed_cuts": 629,
-        "same_cut_where_one_is_needed": 0.851,
-        "needed_cut_missed": 0.095,
-        "cut_too_deep_by_over_10g": 0.002,
-        "cut_too_shallow_by_over_10g": 0.052,
-        "dishes_needing_no_cut": 2371,
-        "cut_nobody_needs": 0.075,
-        "small_serving_needed": 427,
-        "small_serving_also_suggested": 0.984,
-        "small_serving_nobody_needs": 0.044,
-        "lead_option_same_kind": 0.885,
-        "saving_estimate_vs_truth": [
-          0.91,
-          1.09,
+          0.53,
+          0.93,
           1.61
         ]
       },
-      "after_scale_check": {
-        "needed_cuts": 629,
-        "same_cut_where_one_is_needed": 0.771,
-        "needed_cut_missed": 0.132,
+      "scale_factor_applied_share": 0.84
+    },
+    "nutrition5k_under_150g": {
+      "raw": {
+        "needed_cuts": 597,
+        "same_cut_where_one_is_needed": 0.851,
+        "needed_cut_missed": 0.082,
         "cut_too_deep_by_over_10g": 0.002,
-        "cut_too_shallow_by_over_10g": 0.095,
-        "dishes_needing_no_cut": 2371,
-        "cut_nobody_needs": 0.064,
-        "small_serving_needed": 427,
-        "small_serving_also_suggested": 0.92,
-        "small_serving_nobody_needs": 0.034,
-        "lead_option_same_kind": 0.892,
+        "cut_too_shallow_by_over_10g": 0.065,
+        "dishes_needing_no_cut": 2403,
+        "cut_nobody_needs": 0.069,
+        "small_serving_needed": 378,
+        "small_serving_also_suggested": 0.984,
+        "small_serving_nobody_needs": 0.043,
+        "lead_option_same_kind": 0.884,
         "saving_estimate_vs_truth": [
-          0.71,
-          1.03,
-          1.48
+          0.9,
+          1.09,
+          1.59
         ]
       },
-      "scale_factor_applied_share": 0.23
+      "after_scale_check": {
+        "needed_cuts": 597,
+        "same_cut_where_one_is_needed": 0.787,
+        "needed_cut_missed": 0.112,
+        "cut_too_deep_by_over_10g": 0.002,
+        "cut_too_shallow_by_over_10g": 0.099,
+        "dishes_needing_no_cut": 2403,
+        "cut_nobody_needs": 0.057,
+        "small_serving_needed": 378,
+        "small_serving_also_suggested": 0.937,
+        "small_serving_nobody_needs": 0.035,
+        "lead_option_same_kind": 0.893,
+        "saving_estimate_vs_truth": [
+          0.7,
+          1.04,
+          1.49
+        ]
+      },
+      "scale_factor_applied_share": 0.253
+    },
+    "week1_pick": {
+      "what": "the pilot's decision point: the app's top 2 cards after week 1 (30 scans per dish, 20 weighed plates from them), scored against truth from every plate sold over 28 days: justified = truth suggests the same kind of change for that dish; unneeded = it doesn't; too deep = a justified cut over 10 g deeper",
+      "perfect_scale": {
+        "picks": 455,
+        "justified": 0.785,
+        "unneeded": 0.215,
+        "cut_too_deep_by_over_10g": 0.026
+      },
+      "german_raw": {
+        "picks": 569,
+        "justified": 0.538,
+        "unneeded": 0.462,
+        "cut_too_deep_by_over_10g": 0.397
+      },
+      "german_after_scale_check": {
+        "picks": 475,
+        "justified": 0.72,
+        "unneeded": 0.28,
+        "cut_too_deep_by_over_10g": 0.094
+      }
     }
   }
 }

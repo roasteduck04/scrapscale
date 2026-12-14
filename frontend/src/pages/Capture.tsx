@@ -46,8 +46,8 @@ export default function Capture({ health }: { health: Health | null }) {
     api.quota().then((q) => {
       setWeek(Object.fromEntries(Object.entries(q.per_dish).map(([k, v]) => [Number(k), v])));
       setQuota(q.needed_per_week);
-      setToday(Object.fromEntries(Object.entries(q.after_change_today ?? {}).map(([k, v]) => [Number(k), v])));
-      setPerDay(q.needed_per_day_after_change ?? 20);
+      setToday(Object.fromEntries(Object.entries(q.daily_target_today ?? {}).map(([k, v]) => [Number(k), v])));
+      setPerDay(q.needed_per_day ?? 20);
     }).catch(() => {});
   useEffect(() => {
     api.menu().then(setMenu).catch((e) => setError(e.message));
@@ -166,7 +166,7 @@ export default function Capture({ health }: { health: Health | null }) {
                   className={dishId === String(m.id) ? "chip on" : "chip"} onClick={() => setDishId(String(m.id))}>
                   {m.name}
                   {today[m.id] != null ? (
-                    <span className="quota" title={`Serving changed recently: scan about ${perDay} a day for two weeks so "Did it work?" can tell`}>
+                    <span className="quota" title={`Picked for a pilot change, or its serving just changed: scan about ${perDay} a day so "Did it work?" can tell`}>
                       {today[m.id]}/{perDay} today
                     </span>
                   ) : (
@@ -179,7 +179,7 @@ export default function Capture({ health }: { health: Health | null }) {
             </div>
             <span className="fine">
               The number is this week's scans of each dish: about {quota} a week is enough for advice ("today"
-              marks a dish whose serving just changed). In today's scanning slot, scan every tray, finished
+              marks a dish picked for a change or just changed: about 20 a day of it). In today's scanning slot, scan every tray, finished
               plates too, so the sample is typical; rotate the slot through the service on different days.
             </span>
           </div>

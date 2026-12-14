@@ -48,7 +48,7 @@ def _rows(conn: sqlite3.Connection, since: str, until: str, real_only: bool = Fa
     return conn.execute(
         f"""SELECT t.*, m.name, m.stall, m.archived, COALESCE(t.inedible_g, m.inedible_g) AS bones_g,
                   m.inedible_g AS menu_inedible_g, m.portion_g AS current_portion_g,
-                  m.plates_per_day
+                  m.plates_per_day, m.watch_since
            FROM trays t JOIN menu_items m ON m.id = t.menu_item_id
            WHERE t.created_at >= ? AND t.created_at < ? {"AND " + REAL_ONLY if real_only else ""}
                  {"AND m.stall = ?" if stall else ""}
@@ -101,6 +101,7 @@ def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = Non
             "menu_item_id": r["menu_item_id"], "name": r["name"], "stall": r["stall"],
             "portion_g": r["current_portion_g"], "inedible_g": r["menu_inedible_g"],
             "archived": bool(r["archived"]), "plates_per_day": r["plates_per_day"],
+            "watching": r["watch_since"] is not None,
             "trays": 0, "waste_g": 0.0, "served_g": 0.0,
             # trays served at today's portion: the only fair basis for a new suggestion
             "current_trays": 0, "current_waste_g": 0.0, "_eaten": [], "_waste": [], "_reading": [], "_tagged": {},
@@ -355,7 +356,7 @@ def suggestions(by_dish: list[dict], days: int, bias_at: Callable[[float], float
         eaten_adj = [e + shift for e in eaten]
         waste_adj = [max(0.0, w - shift) for w in waste]
         common = {"menu_item_id": d["menu_item_id"], "name": d["name"], "current_portion_g": d["portion_g"],
-                  "waste_share": share, "trays": n, "bias_allowance_g": shift,
+                  "waste_share": share, "trays": n, "bias_allowance_g": shift, "watching": bool(d.get("watching")),
                   "mostly_left": _top_leftover(d, per_week / n, shift)}
 
         # 1. a smaller standard serving that still covers most diners
@@ -502,17 +503,19 @@ def weekly_quota(conn: sqlite3.Connection, now: datetime | None = None) -> dict[
 
 
 AFTER_CHANGE_DAYS = 14  # a changed dish is scanned more for the two weeks the "Did it work?" check reads
-AFTER_CHANGE_PER_DAY = 20
+DAILY_TARGET = 20
 
 
-def after_change_today(conn: sqlite3.Connection, now: datetime | None = None) -> dict[int, int]:
-    """Dishes whose serving changed in the last AFTER_CHANGE_DAYS days, with today's real scans of each:
-    the scan page shows "x/20 today" for them instead of the weekly count."""
+def daily_target_today(conn: sqlite3.Connection, now: datetime | None = None) -> dict[int, int]:
+    """Dishes picked for a pilot change ("watched", the before weeks) or whose serving changed in the last
+    AFTER_CHANGE_DAYS days (the after weeks), with today's real scans of each: the scan page shows
+    "x/20 today" for them instead of the weekly count."""
     now = now or datetime.now()
     since = (now - timedelta(days=AFTER_CHANGE_DAYS)).isoformat(timespec="seconds")
     today = now.replace(hour=0, minute=0, second=0, microsecond=0).isoformat(timespec="seconds")
     changed = [r[0] for r in conn.execute(
-        "SELECT DISTINCT COALESCE(new_item_id, menu_item_id) FROM portion_changes WHERE changed_at >= ?", (since,))]
+        "SELECT DISTINCT COALESCE(new_item_id, menu_item_id) FROM portion_changes WHERE changed_at >= ? "
+        "UNION SELECT id FROM menu_items WHERE watch_since IS NOT NULL AND archived = 0", (since,))]
     counts = {r[0]: r[1] for r in conn.execute(
         f"SELECT t.menu_item_id, COUNT(*) FROM trays t WHERE t.created_at >= ? AND {REAL_ONLY} GROUP BY t.menu_item_id",
         (today,))}

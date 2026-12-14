@@ -355,6 +355,18 @@ function Suggestions({ items, held, onApplied, totals, dishes, minTrays }: {
   const [error, setError] = useState<string | null>(null);
   const keyOf = (s: Suggestion) => `${s.menu_item_id}-${s.kind}`;
 
+  async function watch(s: Suggestion) {
+    setBusy(`${keyOf(s)}-watch`);
+    try {
+      await api.updateMenu(s.menu_item_id, { watch: !s.watching });
+      onApplied();
+    } catch (e) {
+      setError(String((e as Error).message));
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function apply(s: Suggestion) {
     if (s.kind === "cut") {
       const more = Math.round(s.share_wanting_more * 100);
@@ -394,7 +406,8 @@ function Suggestions({ items, held, onApplied, totals, dishes, minTrays }: {
           {totals.suggested_saving_kg_per_year_all_sold ? (
             <>Across every plate sold: about <strong>{fmt.int(Math.round(totals.suggested_saving_kg_per_year_all_sold))} kg</strong> a
               year ({totals.suggestions_with_plates_sold} of {items.length} dishes have plates a day on the{" "}
-              <a href="#/menu">menu</a>; the rest count scanned trays only). This assumes the scanned trays are
+              <a href="#/menu">menu</a>; the rest count scanned trays only, and the cards stay ranked by scanned trays
+              until every suggested dish has one). This assumes the scanned trays are
               typical: in each scanning slot, scan every tray, finished plates too.</>
           ) : (
             <>Staff scan a sample, so across every plate sold the saving is larger: add each dish's plates
@@ -452,9 +465,16 @@ function Suggestions({ items, held, onApplied, totals, dishes, minTrays }: {
                 </details>
               ))}
             </div>
-            <button className="btn small" onClick={() => apply(s)} disabled={busy === keyOf(s)}>
-              {s.kind === "cut" ? "Apply" : "Add"}
-            </button>
+            <div className="stack" style={{ gap: 6, alignItems: "stretch" }}>
+              <button className="btn small" onClick={() => apply(s)} disabled={busy === keyOf(s)}>
+                {s.kind === "cut" ? "Apply" : "Add"}
+              </button>
+              <button className={s.watching ? "btn small primary" : "btn small"} onClick={() => watch(s)}
+                disabled={busy === `${keyOf(s)}-watch`} aria-pressed={!!s.watching}
+                title="For a pilot: measure this dish more closely before changing it (the scan page asks for about 20 a day)">
+                {s.watching ? "Watching ✓" : "Watch first"}
+              </button>
+            </div>
           </div>
         ))
       )}

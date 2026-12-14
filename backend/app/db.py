@@ -76,7 +76,10 @@ def connect(path: Path) -> sqlite3.Connection:
         "menu_items": [("archived", "INTEGER NOT NULL DEFAULT 0"), ("plate_g", "REAL"),
                        # plates_per_day: plates of the dish sold a day (optional), so savings can be
                        # shown for every plate sold, not only the sample staff scan
-                       ("plates_per_day", "REAL")],
+                       ("plates_per_day", "REAL"),
+                       # watch_since: when the operator picked the dish for a pilot change; the scan
+                       # page then asks for about 20 scans a day of it (the "before" weeks)
+                       ("watch_since", "TEXT")],
         "portion_changes": [("kind", "TEXT NOT NULL DEFAULT 'portion'"),
                             ("new_item_id", "INTEGER REFERENCES menu_items(id)")],
     }

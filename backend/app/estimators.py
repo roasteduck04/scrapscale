@@ -37,6 +37,7 @@ class MenuItem:
     portion_g: float
     inedible_g: float = 0.0
     plates_per_day: float | None = None
+    watch_since: str | None = None
 
 
 @dataclass

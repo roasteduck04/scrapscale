@@ -71,13 +71,17 @@ Tested on 502 weighed cafeteria plates the model never saw (Nutrition5k's offici
   items it is barely better than a constant guess, which is why it needs the overhead stand
   ([details](docs/MODEL.md#on-real-leftovers-weighed-by-other-teams)). With 16 meals the intervals are
   wide: 15–26 g raw, 12–18 g after the check (95%, resampling meals).
-- **Does the error change the advice?** Over 300 simulated canteens scanned at the pilot's rate (30 per dish
-  a week), with these real errors. After the weekly scale check the advice is nearly as safe as a perfect
-  scale: 1.6% of needed cuts more than 10 g too deep (perfect scale 0%), 3.5% cuts nobody needs (0.1%),
-  savings right on the median. Most missed cuts come from the app's sampling margin, which holds back a
-  third of them even with perfect weights. Before any plates are weighed, the over-read makes the advice
-  over-eager (13% unneeded cuts, savings about 1.5×), so the pilot corrects the scale before picking a dish
-  to change ([details](docs/MODEL.md#does-the-error-change-the-advice)).
+- **Does the error change the advice?** Over 300 simulated canteens scanned at the pilot's rate (30 per
+  dish a week), with these real errors:
+  - **After four weeks and the scale check**, cuts are rarely too deep: 1.5% of needed cuts, against 0%
+    for a perfect scale. But 4.2% of dishes that need nothing get a cut (perfect scale: none), and in 1
+    canteen in 10 the promised saving is over 1.6× the true one.
+  - **Uncorrected**, the advice is over-eager: 12% unneeded cuts, and savings promised at about 1.5×.
+  - **After only week 1**, 28% of the top picks are not borne out by the full month (21% even with
+    perfect weights).
+
+  So the pilot corrects the scale first, treats week 1 as a shortlist, and confirms in week 3
+  ([details](docs/MODEL.md#does-the-error-change-the-advice)).
 - Shown the same plate with more and with less food, it says which has more **98%** of the time (90% when the two differ by only 5–20 g, 21 pairs).
 - On test it reads leftover-sized plates about **6 g high** (3.6 g without two plates whose dataset label
   is plainly wrong). A bias doesn't average out across trays, so each canteen weighs ~20 plates a week and
@@ -128,8 +132,8 @@ the cleaning contractor whose staff clear the trays, since they do the scanning.
 
 | Week | What happens | Who |
 |---|---|---|
-| 1 | Scan at least 30 plates per dish; weigh 20 on a kitchen scale and type the grams in. End of week 1: apply the scale correction on the Setup page once it's clear, then pick the 1–2 dishes from the *corrected* advice (uncorrected advice is over-eager: [MODEL.md](docs/MODEL.md#does-the-error-change-the-advice)) | Canteen staff; operator |
-| 2–3 | **Before:** scan about 20 plates a day of the picked dishes (other dishes stay at 30 a week, as the comparison); keep weighing 20 a week. Retrain the framing check. End of week 3: re-read the suggestion before fixing the new serving | Staff; operator with the stall |
+| 1 | Days 1–2: scan about 50 plates and retrain the framing check on the Setup page (the default one asks "retake?" on most photos from a new stand). Scan at least 30 plates per dish; weigh 20 on a kitchen scale and type the grams in. End of week 1: apply the scale correction on the Setup page once it's clear, then pick the 1–2 dishes from the *corrected* advice (uncorrected advice is over-eager: [MODEL.md](docs/MODEL.md#does-the-error-change-the-advice)) and tap **Watch first** on their cards, so the scan page asks for 20 a day of them | Canteen staff; operator |
+| 2–3 | **Before:** scan about 20 plates a day of the picked dishes (other dishes stay at 30 a week, as the comparison); keep weighing 20 a week. End of week 3: re-read the suggestion before fixing the new serving | Staff; operator with the stall |
 | 4–5 | **After:** the stall serves the new portions; same scanning | Stall, staff |
 | 6 | Read **Did it work?** Success: waste per tray on the changed dishes falls at least 20% net of the unchanged dishes, with its 95% range below zero, and their sales (from the stall's till; the app doesn't track sales) stay within 10% | Operator |
 
@@ -146,7 +150,7 @@ only 30 a week (60 a side) it is about ±16, and a 20% fall barely does.
   per dish a week, about 45 scans a day in one short slot; during the before/after weeks about 75 a
   day. At an assumed 5 s a scan (not yet timed with canteen staff) that is 4–6 minutes a day, plus about
   20 plates a week weighed. The scan page shows each dish's count against its 30, and "x/20 today" for a
-  dish whose serving changed in the last two weeks.
+  dish picked for a change (**Watch first** on its card) or changed in the last two weeks.
 - Set-up: calibrate the stand once from a photo of an empty plate; after about 50 scans, retrain the
   framing check with one button on the Setup page ([DEPLOY.md](docs/DEPLOY.md)).
 - Habits that keep it cheap: scan in short fixed slots rather than through the whole lunch peak, so
@@ -188,7 +192,7 @@ The demo dashboard runs on simulated history, labelled as such on every screen w
 
 ## Tests
 ```
-python -m pytest -m "not slow"   # API, portion advice, calibration, framing, site set-up (108 fast tests, about a minute; 111 in all)
+python -m pytest -m "not slow"   # API, portion advice, calibration, framing, site set-up (109 fast tests, about a minute; 112 in all)
 python -m pytest                 # also runs the shipped model on a photo (downloads DINOv2 once)
 ```
 GitHub Actions runs both, lints the Python (ruff), builds the web app, and builds and health-checks the Docker image on every push.

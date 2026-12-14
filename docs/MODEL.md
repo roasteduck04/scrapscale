@@ -369,48 +369,68 @@ in the tail, the Setup page keeps count: the share of scans since the retrain th
 warning. Above 15% it suggests retraining on more photos or checking that the stand hasn't moved.
 
 ## Does the error change the advice?
-Grams per plate are a means; the product is the portion advice. `python -m ml.decision_eval` (about 3
-minutes on a laptop) builds 300 different simulated canteens: each dish's share left, which dishes are one
-fixed scoop, and the random stream are all redrawn, giving 3,000 dish decisions, 629 of which need a cut.
+Grams per plate are a means; the product is the portion advice. `python -m ml.decision_eval` (about 4
+minutes on a laptop) builds 300 different simulated canteens. Each dish's share left, which dishes are one
+fixed scoop, and the random stream are all redrawn, giving 3,000 dish decisions, 597 of which need a cut.
 **Truth** is the advice from every plate sold at true grams, with no sampling margin. **The app** sees
-what a pilot gives it: 30 scans per dish a week, at random, plus each dish's plates a day from the till.
-It applies its own rules, sampling margin included. Every option per dish is compared: the cut and its
-size, and whether a small serving is suggested, wherever it sits on the card.
+what a pilot gives it: 30 scans per dish a week at random, plus each dish's plates a day from the till. It
+applies its own rules, sampling margin included. Every option per dish is compared: the cut and its size,
+and whether a small serving is suggested, wherever it sits on the card.
 
 What the model "reads" depends on the plate:
 - under 5 g, staff tap "Clean plate", which is stored by hand as 0 g;
-- 5–20 g gets an additive over-read drawn from Nutrition5k's 16 near-empty test plates (1–9 g of food
-  read as 11–88 g);
-- from 20 g it is the true grams times a real error, capped at 1.5 servings as in the app.
+- 5–20 g gets an additive over-read drawn from Nutrition5k's 16 near-empty test plates (1–9 g of food read
+  as 11–88 g);
+- from 20 g, the true grams times a real error, capped at 1.5 servings as in the app.
 
-For the German leftovers, each simulated dish takes one meal's bias for all its trays (the same food reads
+For the German leftovers each simulated dish takes one meal's bias for all its trays (the same food reads
 high every time), with the photo-to-photo error on top. The Nutrition5k rows draw each plate's error
 independently.
 
+**After four weeks of scans** (the advice a canteen acts on once a pilot is running):
+
 | What the app reads | Same cut where one is needed | Missed | > 10 g too deep | A cut nobody needs | A small serving nobody needs | Needed small serving also suggested | Promised saving ÷ true (median, 10–90%) |
 |---|---|---|---|---|---|---|---|
-| **A perfect scale** (true grams, the app's own rules) | 58% | 34% | 0% | 0.1% | 1.0% | 94% | 0.9× (0.6–1.0) |
-| German real leftovers, raw | 83% | 6.4% | 8.6% | 13% | 13% | 98% | 1.5× (1.1–2.8) |
-| **German real leftovers, after the scale check** (20 weighed trays) | 63% | 21% | 1.6% | 3.5% | 3.0% | 80% | 0.9× (0.5–1.6) |
-| Nutrition5k plates 10–150 g, raw | 85% | 9.5% | 0.2% | 7.5% | 4.4% | 98% | 1.1× (0.9–1.6) |
-| Nutrition5k plates 10–150 g, after the scale check | 77% | 13% | 0.2% | 6.4% | 3.4% | 92% | 1.0× (0.7–1.5) |
+| **A perfect scale** (true grams, the app's own rules) | 62% | 29% | 0% | 0% | 1.1% | 93% | 0.9× (0.5–1.1) |
+| German real leftovers, raw | 87% | 3.7% | 6.2% | 12% | 11% | 98% | 1.5× (1.1–2.9) |
+| **German real leftovers, after the scale check** (20 weighed trays) | 70% | 16% | 1.5% | 4.2% | 3.3% | 82% | 0.9× (0.5–1.6) |
+| Nutrition5k plates 10–150 g, raw | 85% | 8.2% | 0.2% | 6.9% | 4.3% | 98% | 1.1× (0.9–1.6) |
+| Nutrition5k plates 10–150 g, after the scale check | 79% | 11% | 0.2% | 5.7% | 3.5% | 94% | 1.0× (0.7–1.5) |
 
-**After the weekly scale check, model readings give advice nearly as safe as a perfect scale.** A cut is
-more than 10 g too deep for 1.6% of the dishes that need one (perfect scale: 0%), and a cut nobody needs
-goes to 3.5% of the rest (0.1%). The promised saving is right on the median.
+After the weekly scale check, **cuts are rarely too deep**: 1.5% of needed cuts go more than 10 g too
+deep, against 0% for a perfect scale. On other counts it is clearly short of a perfect scale:
+- 4.2% of dishes that need nothing get a cut (perfect scale: none);
+- a fifth of needed small servings are lost (82% kept, against 93%);
+- in 1 canteen in 10 the promised saving is more than 1.6× the true one (perfect scale: 1.1×).
 
-**Most missed cuts are the sampling margin, not the model.** With 30 scans a week even a perfect scale
-misses a third of the cuts that every plate sold would justify. The model misses fewer (21%), because
-its leftover over-read partly offsets the margin. The same over-read also loses a fifth of the needed
-small servings (80% kept). More scans of a dish, or more weeks, find the cuts the margin holds back.
+Most missed cuts come from the sampling margin, not the model. With 30 scans a week even a perfect scale
+misses 29% of the cuts that every plate sold would justify. The model misses fewer (16%) because its
+leftover over-read partly offsets the margin.
 
-**Before any plates are weighed, the advice is over-eager:**
-- a cut for 13% of dishes that don't need one;
-- 8.6% of needed cuts too deep;
-- savings promised at about 1.5×.
+Before any plates are weighed, the advice is over-eager:
+- 12% of dishes that need nothing get a cut;
+- 6.2% of needed cuts go too deep;
+- savings are promised at about 1.5×.
 
-That is why the pilot applies the scale correction at the end of week 1, before it picks any dish to
-change. Every change is still checked afterwards by "Did it work?" against the unchanged dishes.
+**At the pilot's decision point, the end of week 1** (30 scans per dish and 20 weighed plates, all from
+that week), the app's top two cards are the dishes a pilot would pick. Scored against truth from all
+28 days of plates sold:
+
+| What the app reads | Picks justified | Picks not needed | Justified cuts > 10 g too deep |
+|---|---|---|---|
+| A perfect scale | 79% | 21% | 2.6% |
+| German real leftovers, raw | 54% | 46% | 40% |
+| German real leftovers, after the week-1 scale check | 72% | 28% | 9.4% |
+
+One week of scans is not enough to commit:
+- even with perfect weights, 1 pick in 5 is not borne out by the full month;
+- without the scale check, almost half are not;
+- 40% of the cuts it does justify would go too deep.
+
+So the pilot treats week 1 as a shortlist. It corrects the scale first, taps **Watch first** on the 1–2
+dishes, and scans about 20 a day of them in weeks 2–3. At the end of week 3, with roughly four times the
+data, it re-reads the suggestion before fixing the new serving. "Did it work?" then checks the change
+against the unchanged dishes.
 
 Limits: the canteens are simulated, the near-empty over-read comes from 16 Nutrition5k plates, and the
 German biases come from 16 meals.
@@ -513,7 +533,7 @@ python -m ml.calibrate    # after a new fine-tuned model: fit its calibration on
 python -m ml.compare --split val   # validation comparison + the app's error tables
 python -m ml.experiments  # apply the round-2 selection rule to ml/results/experiments/
 python -m ml.analysis --near-empty   # session intervals, label issues, the app's 80% range, failures
-python -m ml.decision_eval           # does the model error change the portion advice? (CPU, ~3 min)
+python -m ml.decision_eval           # does the model error change the portion advice? (CPU, ~4 min)
 python -m ml.framing      # train the framing check on the shipped model (~1 h on a CPU)
 python scripts/make_failure_figure.py
 python scripts/download_external.py && python -m ml.external_eval   # real leftovers, ~1 h on a CPU
