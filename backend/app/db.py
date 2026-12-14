@@ -73,7 +73,10 @@ def connect(path: Path) -> sqlite3.Connection:
         # archived: removed from the menu, kept so its trays and history still have a dish
         # plate_g: the empty plate or bowl the dish is served on, for the weighing box (kept on the server,
         # so every phone at the tray return uses the same value)
-        "menu_items": [("archived", "INTEGER NOT NULL DEFAULT 0"), ("plate_g", "REAL")],
+        "menu_items": [("archived", "INTEGER NOT NULL DEFAULT 0"), ("plate_g", "REAL"),
+                       # plates_per_day: plates of the dish sold a day (optional), so savings can be
+                       # shown for every plate sold, not only the sample staff scan
+                       ("plates_per_day", "REAL")],
         "portion_changes": [("kind", "TEXT NOT NULL DEFAULT 'portion'"),
                             ("new_item_id", "INTEGER REFERENCES menu_items(id)")],
     }

@@ -5,6 +5,8 @@ export default function Menu() {
   const [menu, setMenu] = useState<MenuItem[] | null>(null);
   const [drafts, setDrafts] = useState<Record<number, string>>({});
   const [inedible, setInedible] = useState<Record<number, string>>({});
+  // plates of the dish sold a day (optional): the dashboard then shows savings across every plate sold
+  const [sold, setSold] = useState<Record<number, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   // a serving edit waiting for "real change or correction?" (three answers, so not window.confirm)
@@ -22,16 +24,22 @@ export default function Menu() {
 
   const changed = (m: MenuItem) =>
     (drafts[m.id] != null && Number(drafts[m.id]) !== m.portion_g) ||
-    (inedible[m.id] != null && Number(inedible[m.id]) !== m.inedible_g);
+    (inedible[m.id] != null && Number(inedible[m.id]) !== m.inedible_g) ||
+    (sold[m.id] != null && Number(sold[m.id] || 0) !== (m.plates_per_day ?? 0));
 
   async function save(m: MenuItem, correction?: boolean) {
     const portion = drafts[m.id] != null ? Number(drafts[m.id]) : m.portion_g;
     const bones = inedible[m.id] != null ? Number(inedible[m.id]) : m.inedible_g;
+    const perDay = sold[m.id] != null ? Number(sold[m.id] || 0) : (m.plates_per_day ?? 0);
     if (!portion || portion < 1 || bones < 0 || bones >= portion) {
       setError(`${m.name}: the serving must be at least 1 g and more than the bones and shells.`);
       return;
     }
-    const patch: { portion_g?: number; inedible_g?: number; correction?: boolean } = {};
+    if (!Number.isFinite(perDay) || perDay < 0) {
+      setError(`${m.name}: plates sold a day can't be negative (leave it blank if you don't know).`);
+      return;
+    }
+    const patch: { portion_g?: number; inedible_g?: number; plates_per_day?: number; correction?: boolean } = {};
     if (portion !== m.portion_g) {
       if (correction == null) {  // a typo fix must not show up on the dashboard as a portion change
         setAsk({ m, portion });
@@ -42,14 +50,18 @@ export default function Menu() {
     }
     setAsk(null);
     if (bones !== m.inedible_g) patch.inedible_g = bones;
+    if (perDay !== (m.plates_per_day ?? 0)) patch.plates_per_day = perDay;
     if (!Object.keys(patch).length) return;
     try {
       const updated = await api.updateMenu(m.id, patch);
       setMenu((ms) => (ms ?? []).map((x) => (x.id === m.id ? updated : x)));
       setDrafts(({ [m.id]: _, ...rest }) => rest);
       setInedible(({ [m.id]: _, ...rest }) => rest);
+      setSold(({ [m.id]: _, ...rest }) => rest);
       setSaved(patch.portion_g == null
-        ? `${m.name}: bones and shells set to ${bones} g.`
+        ? patch.inedible_g == null
+          ? `${m.name}: ${perDay ? `${perDay} plates sold a day` : "plates sold a day cleared"}.`
+          : `${m.name}: bones and shells set to ${bones} g.`
         : updated.logged_change
           ? `${m.name}: serving changed to ${portion} g. The dashboard will compare waste before and after.`
           : `${m.name}: serving set to ${portion} g (not tracked as a portion change).`);
@@ -94,7 +106,8 @@ export default function Menu() {
         <h1>Menu & portions</h1>
         <p className="sub">
           Standard servings are what leftovers are measured against. Once a dish has trays, a real change of serving is
-          logged, so its effect on waste shows up on the dashboard; setting up the menu and fixing typos log nothing.
+          logged, so its effect on waste shows up on the dashboard; setting up the menu and fixing typos log nothing. "Sold a day" is optional: with it, the dashboard
+          shows savings across every plate sold, not only the ones staff scan.
         </p>
       </div>
       {error && <div className="banner error" role="alert">{error}</div>}
@@ -115,14 +128,15 @@ export default function Menu() {
       <div className="card" style={{ overflowX: "auto" }}>
         <table>
           <thead>
-            <tr><th>Dish</th><th className="hide-sm">Stall</th><th className="num">Serving, g</th><th className="num">Bones/shells, g</th><th /></tr>
+            <tr><th>Dish</th><th className="hide-sm">Stall</th><th className="num">Serving, g</th><th className="num">Bones/shells, g</th>
+              <th className="num hide-sm" title="Optional: the dashboard then shows savings across every plate sold, not only the scanned ones">Sold a day</th><th /></tr>
           </thead>
           <tbody>
             {menu === null && (
-              <tr><td colSpan={5} style={{ color: "var(--ink-2)" }}>Loading the menu…</td></tr>
+              <tr><td colSpan={6} style={{ color: "var(--ink-2)" }}>Loading the menu…</td></tr>
             )}
             {menu?.length === 0 && (
-              <tr><td colSpan={5} style={{ color: "var(--ink-2)" }}>No dishes yet. Add the first one below.</td></tr>
+              <tr><td colSpan={6} style={{ color: "var(--ink-2)" }}>No dishes yet. Add the first one below.</td></tr>
             )}
             {(menu ?? []).map((m) => (
               <tr key={m.id}>
@@ -140,6 +154,13 @@ export default function Menu() {
                     className="inline" type="number" min={0} aria-label={`${m.name} bones and shells in grams`}
                     value={inedible[m.id] ?? String(m.inedible_g)} onKeyDown={onEnter(m)}
                     onChange={(e) => setInedible((d) => ({ ...d, [m.id]: e.target.value }))}
+                  />
+                </td>
+                <td className="num hide-sm">
+                  <input
+                    className="inline" type="number" min={0} placeholder="–" aria-label={`${m.name} plates sold a day`}
+                    value={sold[m.id] ?? (m.plates_per_day ? String(m.plates_per_day) : "")} onKeyDown={onEnter(m)}
+                    onChange={(e) => setSold((d) => ({ ...d, [m.id]: e.target.value }))}
                   />
                 </td>
                 <td className="num">

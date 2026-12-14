@@ -899,3 +899,26 @@ def test_weekday_note_only_for_a_clear_pattern():
     notes = stats.weekday_notes([dish(25)])
     assert notes and notes[0]["day"] == "Friday" and notes[0]["excess"] > 0.4
     assert stats.weekday_notes([dish(0)]) == []  # no pattern, no note
+
+
+def test_plates_sold_a_day_scale_the_saving_to_every_plate(make_client):
+    c = make_client()
+    conn = c.app.state.conn
+    seed.simulate(conn, days=28)
+    s = c.get("/api/stats?days=28").json()
+    assert s["totals"]["suggested_saving_kg_per_year_all_sold"] is None  # no dish has plates a day yet
+    sug = s["suggestions"][0]
+    assert sug["saving_kg_per_week_all_sold"] is None
+    # the scanned sample is ~tens of trays a day; the stall sells 400 plates of it a day
+    m = c.patch(f"/api/menu/{sug['menu_item_id']}", json={"plates_per_day": 400}).json()
+    assert m["plates_per_day"] == 400 and m["logged_change"] is False
+    s2 = c.get("/api/stats?days=28").json()
+    sug2 = next(x for x in s2["suggestions"] if x["menu_item_id"] == sug["menu_item_id"])
+    per_tray = sug2["projected_saving_kg_per_week"] / (sug2["trays"] / 28 * 7)
+    assert sug2["saving_kg_per_week_all_sold"] == pytest.approx(per_tray * 400 * 7, rel=0.05)
+    t = s2["totals"]
+    assert t["suggestions_with_plates_sold"] == 1
+    assert t["suggested_saving_kg_per_year_all_sold"] > t["suggested_saving_kg_per_year"]
+    # 0 clears it
+    assert c.patch(f"/api/menu/{sug['menu_item_id']}", json={"plates_per_day": 0}).json()["plates_per_day"] is None
+    assert any(x["plates_per_day"] is None for x in c.get("/api/menu").json())

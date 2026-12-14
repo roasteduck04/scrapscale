@@ -99,6 +99,8 @@ class MenuPatch(BaseModel):
 
     portion_g: float | None = Field(default=None, gt=0, le=3000)
     inedible_g: float | None = Field(default=None, ge=0, le=1000)
+    # plates of this dish sold a day, for savings across every plate sold; 0 clears it
+    plates_per_day: float | None = Field(default=None, ge=0, le=20000)
     # True: fixing a wrong number, not changing what the kitchen serves, so nothing is logged
     correction: bool = False
 
@@ -240,7 +242,8 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
                                                       "so the default check is back in use. Retrain it below.")
 
     def menu() -> list[estimators.MenuItem]:
-        rows = conn.execute("SELECT id, name, stall, portion_g, inedible_g FROM menu_items WHERE archived = 0 ORDER BY name")
+        rows = conn.execute("SELECT id, name, stall, portion_g, inedible_g, plates_per_day FROM menu_items "
+                            "WHERE archived = 0 ORDER BY name")
         return [estimators.MenuItem(**dict(r)) for r in rows]
 
     # ------------------------------------------------------------ status
@@ -351,6 +354,9 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
                 conn.execute("UPDATE menu_items SET portion_g = ? WHERE id = ?", (patch.portion_g, item_id))
             if patch.inedible_g is not None:
                 conn.execute("UPDATE menu_items SET inedible_g = ? WHERE id = ?", (patch.inedible_g, item_id))
+            if patch.plates_per_day is not None:
+                conn.execute("UPDATE menu_items SET plates_per_day = ? WHERE id = ?",
+                             (patch.plates_per_day or None, item_id))
             conn.commit()
         return {**dict(conn.execute("SELECT * FROM menu_items WHERE id = ?", (item_id,)).fetchone()),
                 "logged_change": logged}

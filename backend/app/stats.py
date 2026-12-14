@@ -47,7 +47,8 @@ REAL_ONLY = "t.method != 'simulated'"
 def _rows(conn: sqlite3.Connection, since: str, until: str, real_only: bool = False, stall: str | None = None):
     return conn.execute(
         f"""SELECT t.*, m.name, m.stall, m.archived, COALESCE(t.inedible_g, m.inedible_g) AS bones_g,
-                  m.inedible_g AS menu_inedible_g, m.portion_g AS current_portion_g
+                  m.inedible_g AS menu_inedible_g, m.portion_g AS current_portion_g,
+                  m.plates_per_day
            FROM trays t JOIN menu_items m ON m.id = t.menu_item_id
            WHERE t.created_at >= ? AND t.created_at < ? {"AND " + REAL_ONLY if real_only else ""}
                  {"AND m.stall = ?" if stall else ""}
@@ -99,7 +100,7 @@ def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = Non
         d = dishes.setdefault(r["menu_item_id"], {
             "menu_item_id": r["menu_item_id"], "name": r["name"], "stall": r["stall"],
             "portion_g": r["current_portion_g"], "inedible_g": r["menu_inedible_g"],
-            "archived": bool(r["archived"]),
+            "archived": bool(r["archived"]), "plates_per_day": r["plates_per_day"],
             "trays": 0, "waste_g": 0.0, "served_g": 0.0,
             # trays served at today's portion: the only fair basis for a new suggestion
             "current_trays": 0, "current_waste_g": 0.0, "_eaten": [], "_waste": [], "_reading": [], "_tagged": {},
@@ -166,8 +167,10 @@ def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = Non
     advice = list(grouped.values())
     # one saving per dish (a cut and a small serving for the same dish overlap)
     per_dish_saving: dict[int, float] = {}
+    per_dish_sold: dict[int, float] = {}  # across every plate sold where the menu gives plates a day
     for a in advice:
         per_dish_saving[a["menu_item_id"]] = a["projected_saving_kg_per_week"]  # the largest option
+        per_dish_sold[a["menu_item_id"]] = a["saving_kg_per_week_all_sold"] or a["projected_saving_kg_per_week"]
     weekday = weekday_notes(by_dish)
     for d in by_dish:
         del d["_eaten"], d["_waste"], d["_reading"], d["_tagged"], d["_by_day"]
@@ -189,6 +192,10 @@ def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = Non
             # of trays is scanned); None until there is a week of data to scale from
             "per_year_kg": waste_g / 1000 / covered * 365 if covered >= MIN_DAYS_FOR_YEARLY else None,
             "suggested_saving_kg_per_year": sum(per_dish_saving.values()) * 52,
+            # the same across every plate sold, for dishes whose plates a day are on the menu (None if none are)
+            "suggested_saving_kg_per_year_all_sold": (sum(per_dish_sold.values()) * 52
+                                                      if any(a["saving_kg_per_week_all_sold"] for a in advice) else None),
+            "suggestions_with_plates_sold": sum(bool(a["saving_kg_per_week_all_sold"]) for a in advice),
             "co2e_per_kg": CO2E_PER_KG,
             # money: only when the site set its ingredient cost (PLATE_FOOD_COST_PER_KG)
             "food_cost_per_kg": cost_per_kg,
@@ -359,7 +366,8 @@ def suggestions(by_dish: list[dict], days: int, bias_at: Callable[[float], float
             saved = sum(min(w, cut) for w in waste_adj) / n
             out.append({**common, "kind": "cut", "suggested_portion_g": new_portion,
                         "share_wanting_more": sum(e > new_portion for e in eaten_adj) / n,
-                        "projected_saving_kg_per_week": saved * per_week / 1000})
+                        "projected_saving_kg_per_week": saved * per_week / 1000,
+                        "saving_kg_per_week_all_sold": _all_sold(d, saved, per_week)})
         elif held_back is not None and min(new_portion, raw_portion) < d["portion_g"]:
             # "small": a cut too small to act on; "bias": the model's known over-read could explain it;
             # "margin": too few trays yet to be sure (the cut vanishes within the sampling margin)
@@ -379,8 +387,18 @@ def suggestions(by_dish: list[dict], days: int, bias_at: Callable[[float], float
             saved = sum(min(w, cut) for _, w in takers) / n
             out.append({**common, "kind": "small_option", "suggested_portion_g": small,
                         "share_wanting_more": 0.0, "small_takers_share": len(takers) / n,
-                        "projected_saving_kg_per_week": saved * per_week / 1000})
+                        "projected_saving_kg_per_week": saved * per_week / 1000,
+                        "saving_kg_per_week_all_sold": _all_sold(d, saved, per_week)})
     return sorted(out, key=lambda s: s["projected_saving_kg_per_week"], reverse=True)
+
+
+def _all_sold(d: dict, saved_g_per_tray: float, scanned_per_week: float) -> float | None:
+    """The saving across every plate sold, when the menu says how many a day (else None). Staff scan a
+    sample; the sample's saving per tray applies to all plates. Never below the scanned trays' saving."""
+    sold = d.get("plates_per_day")
+    if not sold:
+        return None
+    return saved_g_per_tray * max(sold * 7, scanned_per_week) / 1000
 
 
 def _days_at_portion(d: dict, days: int) -> float:

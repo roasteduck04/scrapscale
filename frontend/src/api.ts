@@ -41,7 +41,7 @@ export class ApiError extends Error {
   }
 }
 
-export type MenuItem = { id: number; name: string; stall: string; portion_g: number; inedible_g: number };
+export type MenuItem = { id: number; name: string; stall: string; portion_g: number; inedible_g: number; plates_per_day?: number | null };
 
 export type Tray = {
   id: number;
@@ -104,6 +104,8 @@ export type Suggestion = {
     cut_g: number | null; median_left_g: number | null; saving_kg_per_week: number | null;
   } | null;
   projected_saving_kg_per_week: number;
+  // across every plate sold, when the menu gives the dish's plates a day
+  saving_kg_per_week_all_sold?: number | null;
   bias_allowance_g?: number;
   alternatives?: Suggestion[];
 };
@@ -138,6 +140,7 @@ export type Stats = {
   totals: {
     trays: number; waste_kg: number; waste_share: number; avg_waste_g: number;
     per_year_kg: number | null; suggested_saving_kg_per_year: number; co2e_per_kg: number; food_cost_per_kg?: number | null;
+    suggested_saving_kg_per_year_all_sold?: number | null; suggestions_with_plates_sold?: number;
   };
   by_dish: DishStat[];
   daily: DayStat[];
@@ -214,7 +217,7 @@ export const api = {
   health: () => request<Health>("/api/health"),
   menu: () => request<MenuItem[]>("/api/menu"),
   addMenu: (item: Omit<MenuItem, "id">) => request<MenuItem>("/api/menu", json("POST", item)),
-  updateMenu: (id: number, patch: Partial<Pick<MenuItem, "portion_g" | "inedible_g">> & { correction?: boolean }) =>
+  updateMenu: (id: number, patch: Partial<Pick<MenuItem, "portion_g" | "inedible_g" | "plates_per_day">> & { correction?: boolean }) =>
     request<MenuItem & { logged_change?: boolean }>(`/api/menu/${id}`, json("PATCH", patch)),
   archiveMenu: (id: number) => request<void>(`/api/menu/${id}`, { method: "DELETE" }),
   addSmallOption: async (id: number, portion: number) => {

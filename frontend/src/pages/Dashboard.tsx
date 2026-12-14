@@ -390,8 +390,15 @@ function Suggestions({ items, held, onApplied, totals, dishes, minTrays }: {
           {totals.food_cost_per_kg ? (
             <>, ≈ <strong>{money(totals.suggested_saving_kg_per_year * totals.food_cost_per_kg)}</strong> of ingredients
               at {money(totals.food_cost_per_kg)}/kg</>
-          ) : null}) <strong>on the trays scanned</strong>, at this rate. Staff scan a sample, so across every plate
-          sold the saving is larger.
+          ) : null}) <strong>on the trays scanned</strong>, at this rate.{" "}
+          {totals.suggested_saving_kg_per_year_all_sold ? (
+            <>Across every plate sold: about <strong>{fmt.int(Math.round(totals.suggested_saving_kg_per_year_all_sold))} kg</strong> a
+              year ({totals.suggestions_with_plates_sold} of {items.length} dishes have plates a day on the{" "}
+              <a href="#/menu">menu</a>; the rest count scanned trays only).</>
+          ) : (
+            <>Staff scan a sample, so across every plate sold the saving is larger: add each dish's plates
+              sold a day on the <a href="#/menu">menu</a> to see it.</>
+          )}
         </p>
       )}
       {error && <div className="banner error">{error}</div>}
@@ -495,6 +502,9 @@ function SuggestionText({ s, cost }: { s: Suggestion; cost?: number | null }) {
           {cost ? ` (≈ ${money(s.projected_saving_kg_per_week * cost)})` : ""} a week
         </span>
         <span className="fine"> on scanned trays</span>
+        {s.saving_kg_per_week_all_sold ? (
+          <span className="fine"> (≈ <strong>{s.saving_kg_per_week_all_sold.toFixed(1)} kg</strong> across every plate sold)</span>
+        ) : null}
         <span className="fine">
           {" "}·{" "}
           {s.kind === "cut"

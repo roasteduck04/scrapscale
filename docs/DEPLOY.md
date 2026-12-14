@@ -110,6 +110,8 @@ and copy `data/backup.db` off the machine.
    and dropped automatically after a model update (the Setup page then asks for a retrain). Without the
    app: `python -m ml.framing --site photos/` and `PLATE_FRAMING_HEAD`.
 4. **Menu:** enter each dish's standard serving and any inedible weight (bones, shells) on the Menu page.
+   Optionally add how many plates of each dish are sold a day (from the till): staff scan only a
+   sample, and with this number the dashboard also shows each suggestion's saving across every plate sold.
 5. **Scan:** for each returned plate, pick the dish and tap **Analyse tray**, or **Clean plate** if nothing is
    left (recorded as exactly zero, no photo needed). Optionally tap what's mostly left.
 6. **Weekly scale check (in the app):** after scanning a plate, put it on a kitchen scale and type the
