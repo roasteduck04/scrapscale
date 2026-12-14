@@ -513,9 +513,12 @@ def daily_target_today(conn: sqlite3.Connection, now: datetime | None = None) ->
     now = now or datetime.now()
     since = (now - timedelta(days=AFTER_CHANGE_DAYS)).isoformat(timespec="seconds")
     today = now.replace(hour=0, minute=0, second=0, microsecond=0).isoformat(timespec="seconds")
+    # both dishes of a small-serving change: "Did it work?" judges the standard and the small one together
     changed = [r[0] for r in conn.execute(
-        "SELECT DISTINCT COALESCE(new_item_id, menu_item_id) FROM portion_changes WHERE changed_at >= ? "
-        "UNION SELECT id FROM menu_items WHERE watch_since IS NOT NULL AND archived = 0", (since,))]
+        "SELECT m.id FROM menu_items m WHERE m.archived = 0 AND (m.watch_since IS NOT NULL OR m.id IN ("
+        " SELECT menu_item_id FROM portion_changes WHERE changed_at >= ?"
+        " UNION SELECT new_item_id FROM portion_changes WHERE changed_at >= ? AND new_item_id IS NOT NULL))",
+        (since, since))]
     counts = {r[0]: r[1] for r in conn.execute(
         f"SELECT t.menu_item_id, COUNT(*) FROM trays t WHERE t.created_at >= ? AND {REAL_ONLY} GROUP BY t.menu_item_id",
         (today,))}

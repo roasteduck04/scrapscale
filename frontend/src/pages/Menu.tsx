@@ -58,13 +58,14 @@ export default function Menu() {
       setDrafts(({ [m.id]: _, ...rest }) => rest);
       setInedible(({ [m.id]: _, ...rest }) => rest);
       setSold(({ [m.id]: _, ...rest }) => rest);
-      setSaved(patch.portion_g == null
-        ? patch.inedible_g == null
-          ? `${m.name}: ${perDay ? `${perDay} plates sold a day` : "plates sold a day cleared"}.`
-          : `${m.name}: bones and shells set to ${bones} g.`
-        : updated.logged_change
-          ? `${m.name}: serving changed to ${portion} g. The dashboard will compare waste before and after.`
-          : `${m.name}: serving set to ${portion} g (not tracked as a portion change).`);
+      const parts = [
+        patch.portion_g == null ? null : updated.logged_change
+          ? `serving changed to ${portion} g (the dashboard will compare waste before and after)`
+          : `serving set to ${portion} g (not tracked as a portion change)`,
+        patch.inedible_g == null ? null : `bones and shells set to ${bones} g`,
+        patch.plates_per_day == null ? null : perDay ? `${perDay} plates sold a day` : "plates sold a day cleared",
+      ].filter(Boolean);
+      setSaved(`${m.name}: ${parts.join("; ")}.`);
       setError(null);
     } catch (e) {
       setError((e as Error).message);

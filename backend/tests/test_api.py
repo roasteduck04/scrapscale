@@ -989,6 +989,9 @@ def test_making_the_change_ends_watch_first(make_client):
                                       "small_of": other["id"]})
     assert small.status_code == 201
     assert next(x for x in c.get("/api/menu").json() if x["id"] == other["id"])["watch_since"] is None
+    # ...and both the standard and the small dish get the daily target for the after weeks
+    target = c.get("/api/quota").json()["daily_target_today"]
+    assert str(other["id"]) in target and str(small.json()["id"]) in target
     third = next(x for x in c.get("/api/menu").json() if x["id"] not in (dish, other["id"], small.json()["id"]))
     c.patch(f"/api/menu/{third['id']}", json={"watch": True})
     c.delete(f"/api/menu/{third['id']}")

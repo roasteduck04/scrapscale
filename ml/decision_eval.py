@@ -224,7 +224,8 @@ def week1(app: sqlite3.Connection, rng: np.random.Generator) -> sqlite3.Connecti
 def run(draws: int, seed_: int = 0) -> dict:
     rng = np.random.default_rng(seed_)
     name = estimators.installed_model_name(Path("models/base"))
-    bias_raw = (lambda g: estimators.typical_bias_g(g, name)) if name else None
+    # as the app: the validation bias with a model, else a zero bias (the sampling margin always applies)
+    bias_raw = (lambda g: estimators.typical_bias_g(g, name)) if name else (lambda g: 0.0)
     gbias, gwithin = german_errors()
     n5k, add = n5k_errors(), near_empty_overread()
     srcs = ("german_real_leftovers", "nutrition5k_under_150g")
