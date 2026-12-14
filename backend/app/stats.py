@@ -253,11 +253,13 @@ def _focus_change(conn: sqlite3.Connection, rows, since: str, until: str):
     line): the latest one in view that can already be judged (as the dashboard's "Did it work?" card: at
     least FOCUS_MIN_DAYS_AFTER days and FOCUS_MIN_TRAYS_AFTER trays since), else the latest one with trays
     in view. Only dishes in `rows`, so a stall filter or the real-only view picks from what is shown; a
-    change just applied doesn't replace the one that already has a result."""
+    change just applied doesn't replace the one that already has a result. No upper bound on the change
+    time: the window ends at midnight after the last tray, and a change made this morning before the
+    first scan still belongs on the chart."""
     changes = conn.execute(
         "SELECT p.menu_item_id, p.new_item_id, p.changed_at, m.name FROM portion_changes p "
-        "JOIN menu_items m ON m.id = p.menu_item_id WHERE p.changed_at >= ? AND p.changed_at < ? "
-        "ORDER BY p.changed_at DESC", (since, until)).fetchall()
+        "JOIN menu_items m ON m.id = p.menu_item_id WHERE p.changed_at >= ? "
+        "ORDER BY p.changed_at DESC", (since,)).fetchall()
     end = datetime.fromisoformat(until)
     fallback = None
     for c in changes:

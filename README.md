@@ -4,7 +4,7 @@ An old phone above the canteen tray return estimates the grams of food left on t
 which portions to cut, and checks whether the cut worked. Cutting portions stops waste being cooked at
 all, which beats composting it afterwards. Built for Arbiter Hacks V1 (Theme track: Rethinking Waste).
 
-**Why it matters:** university canteens bin about 143 g of food per meal (9,192 weighed meals; Qian et al.
+**Why it matters:** Chinese university canteens bin about 143 g of food per meal (9,192 weighed meals; Qian et al.
 2022). For one canteen serving 1,000 plates a day, a 20% cut on the dishes that carry a fifth to a half
 of that waste avoids **1.7–4.3 tonnes of food a year** (2.8–7 t CO₂e; S$7,000–17,000 at an example
 S$4/kg).
@@ -69,12 +69,12 @@ Tested on 502 weighed cafeteria plates the model never saw (Nutrition5k's offici
   check on the other meals; weighing 5 meals fixed most of the bias. From a 45° angle on single small
   items it is barely better than a constant guess, which is why it needs the overhead stand
   ([details](docs/MODEL.md#on-real-leftovers-weighed-by-other-teams)).
-- Shown the same plate with more and with less food, it says which has more **98%** of the time.
+- Shown the same plate with more and with less food, it says which has more **98%** of the time (90% when the two differ by only 5–20 g, 21 pairs).
 - On test it reads leftover-sized plates about **6 g high** (3.6 g without two plates whose dataset label
   is plainly wrong). A bias doesn't average out across trays, so each canteen weighs ~20 plates a week and
   the scale check on the app's Setup page adds them up: about 100–130 plates pin a site's bias to ±3 g, and one
   button applies the correction.
-- Picked from 17 candidates by a rule written before any result, on validation data only
+- Picked from 17 candidates by a rule fixed before the round-2 results, on validation data only
   ([how the model was chosen](docs/MODEL.md#how-the-model-was-chosen)).
 - Where it fails, with photos: dense heaped food reads low, food in deep bowls and leafy food read high
   ([docs/MODEL.md](docs/MODEL.md#where-it-fails)).

@@ -28,7 +28,7 @@ training recipe differs and their models predate DINOv2, so read the depth compa
 and a modern backbone now beat a depth camera from 2021", not as a like-for-like contest. (These test photos come from the dataset's fixed camera rig, not a
 phone; the real leftovers below are the test of other cameras.)
 
-The app's model was chosen on validation by a rule written down before any result
+The app's model was chosen on validation by a rule written down before the round-2 results came in
 ([How the model was chosen](#how-the-model-was-chosen)); the test split was then scored once. What it
 does and doesn't win, on the same 502 test plates. Intervals are 95% and **resample whole capture
 sessions** (Nutrition5k photographed each plate several times as food was added, so plates in a session
@@ -379,7 +379,7 @@ offset in log grams, picked by 2-fold cross-validated dish-average error, which 
 wrote the next rule around dish-average error. That calibrated model shipped on Dec 8 (test: 26.9 g per
 plate, 9.1 g on dish averages).
 
-### Round 2: a rule written before any result
+### Round 2: a rule written before its results
 Four configurations, each predicting every validation and test photo the way the app does
 (`python scripts/make_gpu_notebook.py --experiment …`):
 

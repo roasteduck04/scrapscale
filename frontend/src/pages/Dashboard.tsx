@@ -390,7 +390,8 @@ function Suggestions({ items, held, onApplied, totals, dishes, minTrays }: {
           {totals.food_cost_per_kg ? (
             <>, ≈ <strong>{money(totals.suggested_saving_kg_per_year * totals.food_cost_per_kg)}</strong> of ingredients
               at {money(totals.food_cost_per_kg)}/kg</>
-          ) : null}).
+          ) : null}) <strong>on the trays scanned</strong>, at this rate. Staff scan a sample, so across every plate
+          sold the saving is larger.
         </p>
       )}
       {error && <div className="banner error">{error}</div>}

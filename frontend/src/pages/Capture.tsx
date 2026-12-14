@@ -356,7 +356,8 @@ function WeighBox({ tray, onChange }: { tray: Tray; onChange: (t: Tray) => void 
   const [reading, setReading] = useState("");
   // per dish, kept on the server so every phone at the tray return uses it (hawker plates and bowls
   // differ by 100 g or more)
-  const [tare, setTare] = useState(() => (tray.plate_g != null ? String(tray.plate_g) : ""));
+  // (a 0 is never kept: "zeroed this time" says nothing about the next person's scale)
+  const [tare, setTare] = useState(() => (tray.plate_g ? String(tray.plate_g) : ""));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // a blank plate weight is not 0 g: a 250 g leftover in a 150 g bowl would go in as 400 g of food
@@ -411,7 +412,7 @@ function WeighBox({ tray, onChange }: { tray: Tray; onChange: (t: Tray) => void 
         <div className="field"><label htmlFor="w-read">Scale: plate with leftovers, g</label>
           <input id="w-read" type="number" inputMode="decimal" min={0} step="any" autoFocus required value={reading}
             onChange={(e) => setReading(e.target.value)} /></div>
-        <div className="field"><label htmlFor="w-tare">Empty plate or bowl, g (0 if the scale was zeroed with it; kept for this dish)</label>
+        <div className="field"><label htmlFor="w-tare">Empty plate or bowl, g (0 if the scale was zeroed with it; a weight is kept for this dish)</label>
           <input id="w-tare" type="number" inputMode="decimal" min={0} step="any" required value={tare}
             onChange={(e) => setTare(e.target.value)} /></div>
         <button className="btn primary small" type="submit" disabled={busy}>Save</button>

@@ -8,8 +8,8 @@ export default function Setup() {
       <div>
         <h1>Setup</h1>
         <p className="sub" style={{ margin: 0 }}>
-          Checks that tune the model to this canteen, and the food cost for savings in S$. Both use what staff already do at the tray return; no
-          files or commands. Camera calibration (stand height) is a one-off in docs/DEPLOY.md.
+          Checks that tune the model to this canteen, and the food cost for savings in S$. The checks use what staff already do at the tray return;
+          no files or commands. Camera calibration (stand height) is a one-off in docs/DEPLOY.md.
         </p>
       </div>
       <ScaleCard />

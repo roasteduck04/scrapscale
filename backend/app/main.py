@@ -612,7 +612,9 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
                 raise HTTPException(409, f"only a tray scanned in the last {WEIGH_WINDOW_MIN} minutes can be weighed "
                                          "here; add it from the Tray log (admin token) instead")
             conn.execute("UPDATE trays SET weighed_g = ? WHERE id = ?", (body.weighed_g, tray_id))
-            if body.plate_g is not None:
+            # 0 means "this time the scale was zeroed with the plate on it", not the plate's weight: keeping
+            # it would pre-fill 0 for the next person, who may not zero the scale and weigh the bowl as food
+            if body.plate_g:
                 conn.execute("UPDATE menu_items SET plate_g = ? WHERE id = (SELECT menu_item_id FROM trays WHERE id = ?)",
                              (body.plate_g, tray_id))
             conn.commit()

@@ -812,7 +812,10 @@ def test_empty_plate_weight_is_kept_per_dish_on_the_server(make_client):
     first = post_tray(c, menu_item_id=dish).json()
     assert first["plate_g"] is None
     assert c.put(f"/api/trays/{first['id']}/weighed", json={"weighed_g": 60, "plate_g": 310}).json()["plate_g"] == 310
-    assert post_tray(c, menu_item_id=dish).json()["plate_g"] == 310  # the next scan, from any phone
+    second = post_tray(c, menu_item_id=dish).json()
+    assert second["plate_g"] == 310  # the next scan, from any phone
+    # "0: zeroed the scale with the plate on" is about that weighing, so it doesn't replace the bowl's weight
+    assert c.put(f"/api/trays/{second['id']}/weighed", json={"weighed_g": 40, "plate_g": 0}).json()["plate_g"] == 310
 
 
 def test_framing_setup_needs_a_model_with_a_framing_check(make_client):
