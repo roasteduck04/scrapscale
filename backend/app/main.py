@@ -574,8 +574,11 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
         # Which model's error table applies, without loading the model: the fine-tuned one wins when present.
         mass = state["mass_model"]
         name = getattr(mass, "name", None) if mass is not None else estimators.installed_model_name(settings.model_dir)
-        # once the site's own scale check has set a factor, the test-set bias no longer applies
-        bias_at = (lambda g: estimators.typical_bias_g(g, name)) if name and settings.grams_factor == 1.0 else None
+        # once the site's own scale check has set a factor, the test-set bias no longer applies; the
+        # readings are still a model's, so the advice keeps its sampling margin (a zero bias, not None)
+        bias_at = None
+        if name:
+            bias_at = (lambda g: estimators.typical_bias_g(g, name)) if settings.grams_factor == 1.0 else (lambda g: 0.0)
         return stats.summary(conn, max(1, min(days, 365)), bias_at=bias_at, real_only=real_only,
                              cost_per_kg=food_cost_per_kg(), stall=stall or None)
 

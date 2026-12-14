@@ -394,7 +394,8 @@ function Suggestions({ items, held, onApplied, totals, dishes, minTrays }: {
           {totals.suggested_saving_kg_per_year_all_sold ? (
             <>Across every plate sold: about <strong>{fmt.int(Math.round(totals.suggested_saving_kg_per_year_all_sold))} kg</strong> a
               year ({totals.suggestions_with_plates_sold} of {items.length} dishes have plates a day on the{" "}
-              <a href="#/menu">menu</a>; the rest count scanned trays only).</>
+              <a href="#/menu">menu</a>; the rest count scanned trays only). This assumes the scanned trays are
+              typical: in each scanning slot, scan every tray, finished plates too.</>
           ) : (
             <>Staff scan a sample, so across every plate sold the saving is larger: add each dish's plates
               sold a day on the <a href="#/menu">menu</a> to see it.</>

@@ -35,7 +35,8 @@ dashboard on labelled simulated history.*
 4. **What to change.** The dashboard ranks dishes by waste. Where at least 15% of the serving routinely
    comes back, it suggests a serving that still covers 85% of diners (the rest get a free top-up). It
    counts as saved only food that would actually have been binned. Where many diners eat much less, it
-   suggests adding a small serving instead. Staff can tag what is mostly left (rice, noodles, vegetables,
+   suggests adding a small serving instead; at a hawker-style stall that is the familiar "less rice"
+   option at 20–50 cents less, so nobody pays the same for less food. Staff can tag what is mostly left (rice, noodles, vegetables,
    meat, sides), so the advice can name the part: "mostly rice comes back, so take the 30 g from the rice,
    with more on request". With no cut to the whole serving, it suggests less of just that part (half the
    median amount left on those plates).
@@ -70,10 +71,11 @@ Tested on 502 weighed cafeteria plates the model never saw (Nutrition5k's offici
   items it is barely better than a constant guess, which is why it needs the overhead stand
   ([details](docs/MODEL.md#on-real-leftovers-weighed-by-other-teams)). With 16 meals the intervals are
   wide: 15–26 g raw, 12–18 g after the check (95%, resampling meals).
-- **Does the error change the advice?** Run on the simulated canteen with these real errors, the app's
-  portion advice is cautious, not harmful: it invents a cut nobody needs in 0.3–2% of dishes and almost
-  never cuts too deep, but raw it gives the same cut in only 57% of dishes that need one (77% after the
-  scale check) ([details](docs/MODEL.md#does-the-error-change-the-advice)).
+- **Does the error change the advice?** Over 300 simulated canteens with these real errors: before any
+  plates are weighed, the over-read makes the advice over-eager (a cut for 16% of dishes that don't need
+  one, savings overstated about 1.6×). After the weekly scale check it is cautious: 5% unneeded cuts,
+  0.6% more than 10 g too deep, savings right on the median, but 1 in 8 needed cuts missed. So the pilot
+  corrects the scale before changing any serving ([details](docs/MODEL.md#does-the-error-change-the-advice)).
 - Shown the same plate with more and with less food, it says which has more **98%** of the time (90% when the two differ by only 5–20 g, 21 pairs).
 - On test it reads leftover-sized plates about **6 g high** (3.6 g without two plates whose dataset label
   is plainly wrong). A bias doesn't average out across trays, so each canteen weighs ~20 plates a week and
@@ -118,7 +120,9 @@ setting, deploying for a real canteen, and setting one up (camera, calibration, 
 **[docs/DEPLOY.md](docs/DEPLOY.md)**.
 
 ## Pilot plan
-How we'd run it at one NTU tray return, and how we'd know it worked:
+How we'd run it at one NTU tray return, and how we'd know it worked. Before week 1: the stall tenants
+agree (they set portions and prices; a cut or a cheaper "less rice" option is theirs to make) and so does
+the cleaning contractor whose staff clear the trays, since they do the scanning.
 
 | Week | What happens | Who |
 |---|---|---|
@@ -142,8 +146,9 @@ only 30 a week (60 a side) it is about ±16, and a 20% fall barely does.
   20 plates a week weighed. The scan page shows each dish's count against its 30.
 - Set-up: calibrate the stand once from a photo of an empty plate; after about 50 scans, retrain the
   framing check with one button on the Setup page ([DEPLOY.md](docs/DEPLOY.md)).
-- Habits that keep it cheap: scan in fixed quiet slots (say 11:30–11:50 and 14:00–14:20) rather than at
-  the lunch peak, so the sample is regular and nobody is slowed down; a S$5 Bluetooth shutter on the
+- Habits that keep it cheap: scan in short fixed slots rather than through the whole lunch peak, so
+  nobody is slowed down, and rotate them across the service (say 11:30, 12:30 and 13:30 on different
+  days), scanning every tray in a slot, finished plates too, so the sample is typical of every plate sold; a S$5 Bluetooth shutter on the
   stand lets staff take the photo without touching the phone with dirty gloves; a sign at the tray
   return says the camera photographs plates only (photos stay on the canteen's own PC and are
   deleted after 30 days, `PLATE_PHOTO_DAYS`, while the grams stay), as Singapore's PDPA expects a notice
@@ -180,7 +185,7 @@ The demo dashboard runs on simulated history, labelled as such on every screen w
 
 ## Tests
 ```
-python -m pytest -m "not slow"   # API, portion advice, calibration, framing, site set-up (105 fast tests, about a minute; 108 in all)
+python -m pytest -m "not slow"   # API, portion advice, calibration, framing, site set-up (106 fast tests, about a minute; 109 in all)
 python -m pytest                 # also runs the shipped model on a photo (downloads DINOv2 once)
 ```
 GitHub Actions runs both, lints the Python (ruff), builds the web app, and builds and health-checks the Docker image on every push.

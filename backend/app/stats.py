@@ -165,6 +165,8 @@ def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = Non
         else:
             grouped[a["menu_item_id"]] = {**a, "alternatives": []}
     advice = list(grouped.values())
+    # rank by the saving across every plate sold where the menu gives plates a day: that is the real size
+    advice.sort(key=lambda a: a["saving_kg_per_week_all_sold"] or a["projected_saving_kg_per_week"], reverse=True)
     # one saving per dish (a cut and a small serving for the same dish overlap)
     per_dish_saving: dict[int, float] = {}
     per_dish_sold: dict[int, float] = {}  # across every plate sold where the menu gives plates a day

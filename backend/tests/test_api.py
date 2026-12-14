@@ -922,3 +922,13 @@ def test_plates_sold_a_day_scale_the_saving_to_every_plate(make_client):
     # 0 clears it
     assert c.patch(f"/api/menu/{sug['menu_item_id']}", json={"plates_per_day": 0}).json()["plates_per_day"] is None
     assert any(x["plates_per_day"] is None for x in c.get("/api/menu").json())
+
+
+def test_a_scale_correction_keeps_the_sampling_margin():
+    # after a site correction the app passes a zero bias, not None: the readings are still a model's, so
+    # the serving is set from the upper end of the 85th percentile's sampling range, never deeper
+    waste = [400 - (250 + 3 * i) for i in range(30)]
+    (point,) = cuts(stats.suggestions([dish_with(waste)], days=7))
+    (kept,) = cuts(stats.suggestions([dish_with(waste)], days=7, bias_at=lambda g: 0.0))
+    assert kept["bias_allowance_g"] == 0
+    assert kept["suggested_portion_g"] >= point["suggested_portion_g"]

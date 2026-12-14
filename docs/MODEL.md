@@ -297,27 +297,6 @@ photos aren't independent; `meal_bootstrap_95` in `metrics.json`, from `python -
 19.7 g per photo raw (15.2–25.8), 15.1 g after the app's own scale check (12.1–18.4); the 80% range held
 for 64% of photos as shipped (47–78%) and 71% after the check (60–80%).
 
-### Does the error change the advice?
-Grams per plate are a means; the product is the portion advice. `python -m ml.decision_eval` runs the
-app's own pipeline on the simulated canteen twice per draw: once on the true grams, as if every tray were
-weighed, and once on what the model would have read. The readings are the true grams times real errors.
-For the German leftovers, each simulated dish takes one meal's bias for all its trays, so a dish can read
-high every time, as real food does. Then the photo-to-photo error goes on top. Over 200 draws (10 dishes;
-on true grams the app cuts 2 of them, Economy rice to 420 g and Nasi lemak to 370 g):
-
-| Errors from | Same advice (all dishes) | Same cut where one is needed | A cut nobody needs | Cut > 10 g too deep |
-|---|---|---|---|---|
-| German real leftovers, raw | 91% | 57% | 0.3% | 0% |
-| German real leftovers, after the scale check (20 weighed trays) | 93% | 77% | 1.9% | 0.1% |
-| Nutrition5k test plates under 150 g, raw | 98% | 87% | 0% | 0% |
-
-The model's errors make the advice *cautious*, not harmful: where they change it, the app mostly misses or
-softens a needed cut (raw, on the German errors, the median projected saving is 64% of the true one). It
-almost never invents a cut or cuts too deep, because it sets the new serving from the upper end of what
-diners ate. The scale check recovers most of the gap (median saving 100% of the true one). The
-Nutrition5k row has no per-dish bias, so its errors average out over the trays; the German rows are the
-realistic case.
-
 **How many weighed plates the correction needs, on this site.** Fit the factor on *k* random meals and
 score the meals not weighed (per meal, 500 draws):
 
@@ -388,6 +367,36 @@ Caveats: the bad framings are synthetic, and real tilt is missed (above). So **a
 plates is the minimum** (the app and the command warn below that), and because a site can still land
 in the tail, the Setup page keeps count: the share of scans since the retrain that were saved despite a
 warning. Above 15% it suggests retraining on more photos or checking that the stand hasn't moved.
+
+## Does the error change the advice?
+Grams per plate are a means; the product is the portion advice. `python -m ml.decision_eval` builds 300
+different simulated canteens (each dish's share left, which dishes are one fixed scoop, and the random
+stream all redrawn: 3,000 dish decisions, 622 of them needing a cut on true grams) and runs the app's own
+advice twice: on the true grams, as if every tray were weighed, and on what the model would have read.
+Every option per dish is compared: the cut and its size, and whether a small serving is suggested,
+wherever it sits on the card. What the model "reads" depends on the plate: under 5 g staff tap "Clean
+plate" (0 g); 5–20 g gets an additive over-read drawn from Nutrition5k's near-empty test plates (1–9 g of
+food read as 11–88 g); from 20 g it is the true grams times a real error. For the German leftovers each
+simulated dish takes one meal's bias for all its trays (the same food reads high every time), with the
+photo-to-photo error on top; the Nutrition5k rows draw each plate's error independently.
+
+| Errors from | Same cut where one is needed | Cut > 10 g too deep | Needed cut missed | A cut nobody needs | A small serving nobody needs | Projected saving ÷ true (median, 10–90%) |
+|---|---|---|---|---|---|---|
+| German real leftovers, raw | 92% | 6.9% | 0.8% | 16% | 11% | 1.6× (1.2–3.4) |
+| German real leftovers, after the scale check (20 weighed trays) | 80% | 0.6% | 12% | 5.2% | 3.6% | 1.0× (0.6–1.7) |
+| Nutrition5k plates 10–150 g, raw | 98% | 0% | 1.6% | 8.5% | 4.1% | 1.1× (1.0–1.9) |
+| Nutrition5k plates 10–150 g, after the scale check | 92% | 0% | 5.0% | 7.4% | 3.3% | 1.1× (0.8–1.9) |
+
+**Before a site has weighed plates, the model's over-read makes the advice over-eager**: on the realistic
+German errors it suggests a cut for 16% of dishes that don't need one, a small serving for 11%, and
+overstates the saving by about 1.6×. **After the weekly scale check it turns cautious**: unneeded cuts
+fall to 5%, a cut more than 10 g too deep to 0.6%, and the projected saving is right on the median; the
+price is about 1 in 8 needed cuts missed and 7% a little too shallow, because the advice keeps a sampling
+margin. That is why the pilot applies the scale correction (end of week 3) before any serving changes,
+and why the Setup page's check comes before the dashboard's advice is acted on. (Each "too deep" or
+"invented" cut is still checked afterwards by "Did it work?" against the unchanged dishes.) Limits: the
+canteens are simulated, the near-empty over-read comes from only 16 Nutrition5k plates, and the German
+biases from 16 meals.
 
 ## How the model was chosen
 Every model choice below was made on the validation split, by a rule fixed before the results it judged.

@@ -1,27 +1,33 @@
 """Does the model's error change the advice? A decision-level check on CPU, from cached readings.
 
-The dashboard's portion advice is the product; grams per plate are only a means. This runs the app's own
-pipeline (the simulated canteen from backend.app.seed, then stats.summary) twice per draw: once on the
-true grams (a perfect scale on every tray) and once on what the model would have read, and compares the
-advice dish by dish.
+The dashboard's portion advice is the product; grams per plate are only a means. Each draw builds a
+different simulated canteen (backend.app.seed with each dish's share left, which dishes are one fixed
+scoop, and the random stream all redrawn), then runs the app's own advice (stats.summary) on the true
+grams and on what the model would have read, and compares every option per dish: the cut (its size) and
+whether a small serving is suggested, wherever they sit on the card (lead option or "or instead").
 
-What the model "would have read" comes from real errors on real leftovers: the German care-home photos
-(Food Waste Dataset, 16 weighed meals; ml/results/external_predictions.csv). Errors are split into a
-per-meal part (the same food read high or low every time) and a per-photo part; each simulated dish draws
-one meal's bias for all its trays, so a dish can be read consistently high, as happens with real food.
-A second error source, Nutrition5k test plates under 150 g, has no meal grouping (each plate's error
-drawn independently), so it shows the friendlier, average-out case.
+What the model "would have read", by plate size:
+- under 5 g: staff tap "Clean plate" (one tap in the app), so the reading is 0;
+- 5-20 g: the true grams plus an over-read drawn from Nutrition5k's near-empty test plates (1-9 g food,
+  read 11-88 g; `analysis.near_empty_plates`), since a nearly clean plate gets an additive error;
+- 20 g and more: true grams x a real error. Source "german_real_leftovers": the German care-home photos
+  (16 weighed meals); errors split into a per-meal part (the same food read high or low every time) and a
+  per-photo part; each simulated dish draws one meal's bias for all its trays. Source
+  "nutrition5k_under_150g": test plates of 10-150 g, each plate's error drawn independently (the
+  friendlier case where errors average out).
 
-Three ways of running the app: on true grams; on raw model readings (with the validation bias allowance
-the app uses before a site has weighed plates); and after the site's scale check (20 weighed trays, the
-app's rule in ml.scale_check.site_report, factor applied only when the bias is clear).
+Two ways the app runs on readings: raw (with the validation bias allowance it uses before a site has
+weighed plates) and after the site's scale check (20 weighed trays, the app's rule in
+ml.scale_check.site_report, factor applied only when the bias is clear; the sampling margin stays).
+The truth side is the advice from true grams with no margin: what a perfect scale would suggest.
 
-    python -m ml.decision_eval [--draws 200]
+    python -m ml.decision_eval [--draws 150]
 
-Writes metrics.json["decision_agreement"].
+Writes metrics.json["decision_agreement"] and metrics.json["external"]["foodwaste_hf"]["meal_bootstrap_95"].
 """
 
 import argparse
+import contextlib
 import csv
 import json
 import sqlite3
@@ -38,6 +44,7 @@ EXT_CACHE = Path("ml/results/external_predictions.csv")
 TEST_PRED = Path("ml/results/test_predictions.csv")
 AGREE_G = 10  # two servings within 10 g count as the same advice (servings are rounded to 10 g)
 SITE_PLATES = 20
+CLEAN_G, NEAR_EMPTY_G = 5.0, 20.0
 
 
 def german_errors() -> tuple[np.ndarray, np.ndarray]:
@@ -59,11 +66,29 @@ def n5k_errors() -> np.ndarray:
     return np.log(np.array([float(r["predicted_g"]) for r in rows]) / np.array([float(r["true_g"]) for r in rows]))
 
 
-def base_canteen(days: int = 28) -> sqlite3.Connection:
-    tmp = Path(tempfile.mkdtemp()) / "truth.db"
-    conn = db.connect(tmp)
+def near_empty_overread() -> np.ndarray:
+    plates = json.loads(METRICS.read_text(encoding="utf-8"))["analysis"]["near_empty_plates"]["plates"]
+    return np.array([p["read_g"] - p["true_g"] for p in plates])
+
+
+@contextlib.contextmanager
+def random_canteen(rng: np.random.Generator):
+    """Redraw the simulation's dishes: share left per dish (x/÷ about 1.4), which are one fixed scoop."""
+    profile, fixed = dict(seed.PROFILE), set(seed.FIXED_SCOOP)
+    try:
+        seed.PROFILE = {n: (w, float(np.clip(s * np.exp(rng.normal(0, 0.35)), 0.03, 0.40)))
+                        for n, (w, s) in profile.items()}
+        seed.FIXED_SCOOP = {n for n in profile if rng.random() < 0.35}
+        yield
+    finally:
+        seed.PROFILE, seed.FIXED_SCOOP = profile, fixed
+
+
+def canteen(rng: np.random.Generator, days: int = 28) -> sqlite3.Connection:
+    conn = db.connect(Path(tempfile.mkdtemp()) / "truth.db")
     seed.seed_menu(conn)
-    seed.simulate(conn, days)
+    with random_canteen(rng):
+        seed.simulate(conn, days, seed=int(rng.integers(1 << 30)))
     return conn
 
 
@@ -74,91 +99,125 @@ def copy(conn: sqlite3.Connection) -> sqlite3.Connection:
     return out
 
 
-def cuts(summary: dict) -> dict[int, dict]:
-    return {s["menu_item_id"]: s for s in summary["suggestions"] if s["kind"] == "cut"}
+def options(summary: dict) -> dict[int, dict]:
+    """Every option the dashboard offers per dish, lead card or "or instead": the cut and the small serving."""
+    out: dict[int, dict] = {}
+    for card in summary["suggestions"]:
+        for s in [card, *card.get("alternatives", [])]:
+            o = out.setdefault(s["menu_item_id"], {"cut": None, "small": False, "lead": card["kind"]})
+            if s["kind"] == "cut":
+                o["cut"] = s["suggested_portion_g"]
+            elif s["kind"] == "small_option":
+                o["small"] = True
+    return out
 
 
-def compare(truth: dict[int, dict], model: dict[int, dict], dishes: list[int]) -> dict:
-    agree = false_cut = missed = too_deep = agree_needed = 0
+def lead_saving(summary: dict) -> float:
+    return sum(c["projected_saving_kg_per_week"] for c in summary["suggestions"])
+
+
+def tally(truth: dict[int, dict], model: dict[int, dict], dishes: list[int]) -> dict:
+    t = dict.fromkeys(["need_cut", "same_cut", "missed_cut", "too_deep", "too_shallow", "no_cut_needed",
+                       "invented_cut", "small_truth", "small_same", "no_small_truth", "invented_small",
+                       "lead_same", "dishes"], 0)
+    none = {"cut": None, "small": False, "lead": None}
     for d in dishes:
-        t, m = truth.get(d), model.get(d)
-        if t is None and m is None:
-            agree += 1
-        elif t is None:
-            false_cut += 1
-        elif m is None:
-            missed += 1
+        a, b = truth.get(d, none), model.get(d, none)
+        t["dishes"] += 1
+        t["lead_same"] += a["lead"] == b["lead"]
+        if a["cut"] is not None:
+            t["need_cut"] += 1
+            if b["cut"] is None:
+                t["missed_cut"] += 1
+            else:
+                diff = b["cut"] - a["cut"]
+                t["same_cut"] += abs(diff) <= AGREE_G
+                t["too_deep"] += diff < -AGREE_G
+                t["too_shallow"] += diff > AGREE_G
         else:
-            diff = m["suggested_portion_g"] - t["suggested_portion_g"]
-            agree += abs(diff) <= AGREE_G
-            agree_needed += abs(diff) <= AGREE_G
-            too_deep += diff < -AGREE_G
-    return {"agree": agree, "false_cut": false_cut, "missed": missed, "too_deep": too_deep, "dishes": len(dishes),
-            "agree_needed": agree_needed, "needed": len(truth)}
+            t["no_cut_needed"] += 1
+            t["invented_cut"] += b["cut"] is not None
+        if a["small"]:
+            t["small_truth"] += 1
+            t["small_same"] += b["small"]
+        else:
+            t["no_small_truth"] += 1
+            t["invented_small"] += b["small"]
+    return t
+
+
+def rates(ts: list[dict], ratios: list[float]) -> dict:
+    s = {k: sum(t[k] for t in ts) for k in ts[0]}
+    r = lambda a, b: round(s[a] / s[b], 3) if s[b] else None  # noqa: E731
+    return {
+        "needed_cuts": s["need_cut"],
+        "same_cut_where_one_is_needed": r("same_cut", "need_cut"),
+        "needed_cut_missed": r("missed_cut", "need_cut"),
+        "cut_too_deep_by_over_10g": r("too_deep", "need_cut"),
+        "cut_too_shallow_by_over_10g": r("too_shallow", "need_cut"),
+        "dishes_needing_no_cut": s["no_cut_needed"],
+        "cut_nobody_needs": r("invented_cut", "no_cut_needed"),
+        "small_serving_needed": s["small_truth"],
+        "small_serving_also_suggested": r("small_same", "small_truth"),
+        "small_serving_nobody_needs": r("invented_small", "no_small_truth"),
+        "lead_option_same_kind": r("lead_same", "dishes"),
+        "saving_estimate_vs_truth": [round(float(np.percentile(ratios, q)), 2) for q in (10, 50, 90)] if ratios else None,
+    }
 
 
 def run(draws: int, seed_: int = 0) -> dict:
     rng = np.random.default_rng(seed_)
-    truth_conn = base_canteen()
-    trays = [(r["id"], r["menu_item_id"], r["leftover_g"]) for r in truth_conn.execute(
-        "SELECT id, menu_item_id, leftover_g FROM trays")]
-    dishes = sorted({t[1] for t in trays})
-    truth_sum = stats.summary(truth_conn, 28)
-    truth_cuts = cuts(truth_sum)
-    truth_kg = sum(s["projected_saving_kg_per_week"] for s in truth_cuts.values())
     name = estimators.installed_model_name(Path("models/base"))
-    bias_at = (lambda g: estimators.typical_bias_g(g, name)) if name else None
+    bias_raw = (lambda g: estimators.typical_bias_g(g, name)) if name else None
+    gbias, gwithin = german_errors()
+    n5k, add = n5k_errors(), near_empty_overread()
+    srcs = ("german_real_leftovers", "nutrition5k_under_150g")
+    ts = {(s, v): [] for s in srcs for v in ("raw", "after_scale_check")}
+    ratios = {k: [] for k in ts}
+    applied = {s: [] for s in srcs}
+    for _ in range(draws):
+        base = canteen(rng)
+        trays = [(r["id"], r["menu_item_id"], r["leftover_g"]) for r in base.execute("SELECT id, menu_item_id, leftover_g FROM trays")]
+        dishes = sorted({t[1] for t in trays})
+        truth_sum = stats.summary(base, 28)
+        truth, truth_kg = options(truth_sum), lead_saving(truth_sum)
+        for src in srcs:
+            dish_bias = {d: (rng.choice(gbias) if src == srcs[0] else 0.0) for d in dishes}
+            photo = gwithin if src == srcs[0] else n5k
 
-    bias, within = german_errors()
-    n5k = n5k_errors()
-    sources = {
-        "german_real_leftovers": lambda: (lambda d: rng.choice(bias), lambda n: rng.choice(within, n)),
-        "nutrition5k_under_150g": lambda: (lambda d: 0.0, lambda n: rng.choice(n5k, n)),
-    }
-    out = {}
-    for src, make in sources.items():
-        tallies = {"raw": [], "after_scale_check": []}
-        kg = {"raw": [], "after_scale_check": []}
-        factor_used = []
-        for _ in range(draws):
-            dish_bias, photo = make()
-            b = {d: dish_bias(d) for d in dishes}
-            read = {tid: max(0.0, g * float(np.exp(b[dish] + photo(1)[0]))) for tid, dish, g in trays}
-            conn = copy(truth_conn)
-            conn.executemany("UPDATE trays SET leftover_g = ? WHERE id = ?", [(read[t[0]], t[0]) for t in trays])
-            raw = stats.summary(conn, 28, bias_at=bias_at)
-            tallies["raw"].append(compare(truth_cuts, cuts(raw), dishes))
-            kg["raw"].append(sum(s["projected_saving_kg_per_week"] for s in cuts(raw).values()))
-            # the site's scale check: 20 weighed trays, factor applied only if the bias is clear (app rule)
+            def read(g: float, d: int) -> float:
+                if g < CLEAN_G:
+                    return 0.0
+                if g < NEAR_EMPTY_G:
+                    return g + float(rng.choice(add))
+                return g * float(np.exp(dish_bias[d] + rng.choice(photo)))
+
+            got = {tid: read(g, d) for tid, d, g in trays}
+            conn = copy(base)
+            conn.executemany("UPDATE trays SET leftover_g = ? WHERE id = ?", [(got[t[0]], t[0]) for t in trays])
+            raw = stats.summary(conn, 28, bias_at=bias_raw)
+            ts[(src, "raw")].append(tally(truth, options(raw), dishes))
+            if truth_kg:
+                ratios[(src, "raw")].append(lead_saving(raw) / truth_kg)
             pick = rng.choice(len(trays), SITE_PLATES, replace=False)
-            rep = site_report([trays[i][2] for i in pick], [read[trays[i][0]] for i in pick])
-            f = rep.get("suggested_factor", 1.0)
-            factor_used.append(f != 1.0)
-            conn.executemany("UPDATE trays SET leftover_g = ? WHERE id = ?", [(read[t[0]] * f, t[0]) for t in trays])
-            fixed = stats.summary(conn, 28, bias_at=None if f != 1.0 else bias_at)
-            tallies["after_scale_check"].append(compare(truth_cuts, cuts(fixed), dishes))
-            kg["after_scale_check"].append(sum(s["projected_saving_kg_per_week"] for s in cuts(fixed).values()))
+            f = site_report([trays[i][2] for i in pick], [got[trays[i][0]] for i in pick]).get("suggested_factor", 1.0)
+            applied[src].append(f != 1.0)
+            conn.executemany("UPDATE trays SET leftover_g = ? WHERE id = ?", [(got[t[0]] * f, t[0]) for t in trays])
+            fixed = stats.summary(conn, 28, bias_at=bias_raw if f == 1.0 else (lambda g: 0.0))
+            ts[(src, "after_scale_check")].append(tally(truth, options(fixed), dishes))
+            if truth_kg:
+                ratios[(src, "after_scale_check")].append(lead_saving(fixed) / truth_kg)
             conn.close()
-        res = {}
-        for k, ts in tallies.items():
-            n = sum(t["dishes"] for t in ts)
-            res[k] = {
-                "advice_agrees": round(sum(t["agree"] for t in ts) / n, 3),
-                "same_cut_where_one_is_needed": round(sum(t["agree_needed"] for t in ts) / max(1, sum(t["needed"] for t in ts)), 3),
-                "cut_nobody_needs": round(sum(t["false_cut"] for t in ts) / n, 3),
-                "needed_cut_missed": round(sum(t["missed"] for t in ts) / n, 3),
-                "cut_too_deep_by_over_10g": round(sum(t["too_deep"] for t in ts) / n, 3),
-                "saving_estimate_vs_truth": [round(float(np.percentile(np.array(kg[k]) / truth_kg, q)), 2)
-                                             for q in (10, 50, 90)] if truth_kg else None,
-            }
-        res["scale_factor_applied_share"] = round(float(np.mean(factor_used)), 3)
-        out[src] = res
+        base.close()
+    out = {s: {v: rates(ts[(s, v)], ratios[(s, v)]) for v in ("raw", "after_scale_check")} for s in srcs}
+    for s in srcs:
+        out[s]["scale_factor_applied_share"] = round(float(np.mean(applied[s])), 3)
     return {
-        "what": "the app's portion advice (cuts) on model readings vs on true grams, dish by dish, in the "
-                "simulated canteen (10 dishes, 28 days); readings = true grams x real model errors",
+        "what": "the app's portion advice on model readings vs on true grams, every option per dish (cut size, "
+                "small serving, lead or alternative), over randomly drawn simulated canteens (10 dishes, 28 days "
+                "each); readings = true grams with real model errors (see ml/decision_eval.py)",
         "draws": draws, "agree_within_g": AGREE_G, "site_plates": SITE_PLATES,
-        "truth_cuts": {s["name"]: s["suggested_portion_g"] for s in truth_cuts.values()},
-        "saving_estimate_vs_truth_is": "10th, 50th, 90th percentile of (model's projected kg saved) / (truth's)",
+        "saving_estimate_vs_truth_is": "10th, 50th, 90th percentile of (model's projected kg saved, lead options) / (truth's)",
         **out,
     }
 
@@ -206,7 +265,7 @@ def german_meal_bootstrap(draws: int = 2000, seed_: int = 0) -> dict:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--draws", type=int, default=200)
+    ap.add_argument("--draws", type=int, default=150)
     args = ap.parse_args()
     res = run(args.draws)
     m = json.loads(METRICS.read_text(encoding="utf-8"))

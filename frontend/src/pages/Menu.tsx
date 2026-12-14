@@ -129,7 +129,7 @@ export default function Menu() {
         <table>
           <thead>
             <tr><th>Dish</th><th className="hide-sm">Stall</th><th className="num">Serving, g</th><th className="num">Bones/shells, g</th>
-              <th className="num hide-sm" title="Optional: the dashboard then shows savings across every plate sold, not only the scanned ones">Sold a day</th><th /></tr>
+              <th className="num" title="Optional: the dashboard then shows savings across every plate sold, not only the scanned ones">Sold a day</th><th /></tr>
           </thead>
           <tbody>
             {menu === null && (
@@ -156,7 +156,7 @@ export default function Menu() {
                     onChange={(e) => setInedible((d) => ({ ...d, [m.id]: e.target.value }))}
                   />
                 </td>
-                <td className="num hide-sm">
+                <td className="num">
                   <input
                     className="inline" type="number" min={0} placeholder="–" aria-label={`${m.name} plates sold a day`}
                     value={sold[m.id] ?? (m.plates_per_day ? String(m.plates_per_day) : "")} onKeyDown={onEnter(m)}

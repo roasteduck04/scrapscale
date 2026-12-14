@@ -3909,68 +3909,88 @@
     }
   },
   "decision_agreement": {
-    "what": "the app's portion advice (cuts) on model readings vs on true grams, dish by dish, in the simulated canteen (10 dishes, 28 days); readings = true grams x real model errors",
-    "draws": 200,
+    "what": "the app's portion advice on model readings vs on true grams, every option per dish (cut size, small serving, lead or alternative), over randomly drawn simulated canteens (10 dishes, 28 days each); readings = true grams with real model errors (see ml/decision_eval.py)",
+    "draws": 300,
     "agree_within_g": 10,
     "site_plates": 20,
-    "truth_cuts": {
-      "Economy rice (2 veg 1 meat)": 420,
-      "Nasi lemak": 370
-    },
-    "saving_estimate_vs_truth_is": "10th, 50th, 90th percentile of (model's projected kg saved) / (truth's)",
+    "saving_estimate_vs_truth_is": "10th, 50th, 90th percentile of (model's projected kg saved, lead options) / (truth's)",
     "german_real_leftovers": {
       "raw": {
-        "advice_agrees": 0.911,
-        "same_cut_where_one_is_needed": 0.57,
-        "cut_nobody_needs": 0.003,
-        "needed_cut_missed": 0.086,
-        "cut_too_deep_by_over_10g": 0.0,
+        "needed_cuts": 622,
+        "same_cut_where_one_is_needed": 0.92,
+        "needed_cut_missed": 0.008,
+        "cut_too_deep_by_over_10g": 0.069,
+        "cut_too_shallow_by_over_10g": 0.003,
+        "dishes_needing_no_cut": 2378,
+        "cut_nobody_needs": 0.162,
+        "small_serving_needed": 402,
+        "small_serving_also_suggested": 0.985,
+        "small_serving_nobody_needs": 0.113,
+        "lead_option_same_kind": 0.804,
         "saving_estimate_vs_truth": [
-          0.0,
-          0.64,
-          1.01
+          1.16,
+          1.6,
+          3.38
         ]
       },
       "after_scale_check": {
-        "advice_agrees": 0.934,
-        "same_cut_where_one_is_needed": 0.77,
-        "cut_nobody_needs": 0.019,
-        "needed_cut_missed": 0.045,
-        "cut_too_deep_by_over_10g": 0.001,
+        "needed_cuts": 622,
+        "same_cut_where_one_is_needed": 0.801,
+        "needed_cut_missed": 0.119,
+        "cut_too_deep_by_over_10g": 0.006,
+        "cut_too_shallow_by_over_10g": 0.074,
+        "dishes_needing_no_cut": 2378,
+        "cut_nobody_needs": 0.052,
+        "small_serving_needed": 402,
+        "small_serving_also_suggested": 0.774,
+        "small_serving_nobody_needs": 0.036,
+        "lead_option_same_kind": 0.895,
         "saving_estimate_vs_truth": [
-          0.36,
+          0.57,
           1.0,
-          1.2
+          1.66
         ]
       },
-      "scale_factor_applied_share": 0.79
+      "scale_factor_applied_share": 0.827
     },
     "nutrition5k_under_150g": {
       "raw": {
-        "advice_agrees": 0.975,
-        "same_cut_where_one_is_needed": 0.873,
-        "cut_nobody_needs": 0.0,
-        "needed_cut_missed": 0.025,
+        "needed_cuts": 622,
+        "same_cut_where_one_is_needed": 0.984,
+        "needed_cut_missed": 0.016,
         "cut_too_deep_by_over_10g": 0.0,
+        "cut_too_shallow_by_over_10g": 0.0,
+        "dishes_needing_no_cut": 2378,
+        "cut_nobody_needs": 0.085,
+        "small_serving_needed": 402,
+        "small_serving_also_suggested": 1.0,
+        "small_serving_nobody_needs": 0.041,
+        "lead_option_same_kind": 0.892,
         "saving_estimate_vs_truth": [
-          0.37,
-          1.0,
-          1.0
+          0.99,
+          1.14,
+          1.94
         ]
       },
       "after_scale_check": {
-        "advice_agrees": 0.973,
-        "same_cut_where_one_is_needed": 0.87,
-        "cut_nobody_needs": 0.001,
-        "needed_cut_missed": 0.026,
+        "needed_cuts": 622,
+        "same_cut_where_one_is_needed": 0.924,
+        "needed_cut_missed": 0.05,
         "cut_too_deep_by_over_10g": 0.0,
+        "cut_too_shallow_by_over_10g": 0.026,
+        "dishes_needing_no_cut": 2378,
+        "cut_nobody_needs": 0.074,
+        "small_serving_needed": 402,
+        "small_serving_also_suggested": 0.955,
+        "small_serving_nobody_needs": 0.033,
+        "lead_option_same_kind": 0.899,
         "saving_estimate_vs_truth": [
-          0.37,
-          1.0,
-          1.0
+          0.83,
+          1.08,
+          1.87
         ]
       },
-      "scale_factor_applied_share": 0.055
+      "scale_factor_applied_share": 0.227
     }
   }
 }
