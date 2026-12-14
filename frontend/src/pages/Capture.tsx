@@ -103,6 +103,7 @@ export default function Capture({ health }: { health: Health | null }) {
     setFraming(null);
     setManual(false);
     setMostlyLeft(null);
+    if (input.current) input.current.value = "";  // so the same file chosen again still counts as a change
     input.current?.click();
   }
 
@@ -115,6 +116,12 @@ export default function Capture({ health }: { health: Health | null }) {
         <p className="sub">Photograph the plate from straight above, with the whole plate in frame.</p>
       </div>
 
+      {/* Outside the result/form switch: "Scan the next tray" and Undo open the camera straight away, so
+          the input must exist while the result is showing. */}
+      <input
+        ref={input} id="photo" type="file" accept="image/*" capture="environment" className="visually-hidden" tabIndex={-1}
+        onChange={(e) => pick(e.target.files?.[0])}
+      />
       {result ? (
         <Result tray={result} preview={preview} onNext={next} onChange={setResult} onUndone={() => {
           // back to the form with the dish kept, ready for a retake
@@ -136,10 +143,6 @@ export default function Capture({ health }: { health: Health | null }) {
               </div>
             )}
           </label>
-          <input
-            ref={input} id="photo" type="file" accept="image/*" capture="environment" className="visually-hidden" tabIndex={-1}
-            onChange={(e) => pick(e.target.files?.[0])}
-          />
 
           <div className="field">
             <span className="label-text" id="dish-label">Dish</span>
@@ -352,12 +355,14 @@ function WeighBox({ tray, onChange }: { tray: Tray; onChange: (t: Tray) => void 
   const [tare, setTare] = useState(() => localStorage.getItem(tareKey) ?? "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const food = reading === "" ? null : Number(reading) - Number(tare || 0);
+  // a blank plate weight is not 0 g: a 250 g leftover in a 150 g bowl would go in as 400 g of food
+  const food = reading === "" || tare === "" ? null : Number(reading) - Number(tare);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (food == null || !Number.isFinite(food) || food < 0) {
-      setError("The scale reading must be at least the empty plate's weight.");
+      setError(tare === "" ? "Type the empty plate's weight (0 if you zeroed the scale with the empty plate on it)."
+        : "The scale reading must be at least the empty plate's weight.");
       return;
     }
     // far from the reading: more likely a wrong plate weight or cutlery left on than a model miss
@@ -403,8 +408,8 @@ function WeighBox({ tray, onChange }: { tray: Tray; onChange: (t: Tray) => void 
         <div className="field"><label htmlFor="w-read">Scale: plate with leftovers, g</label>
           <input id="w-read" type="number" inputMode="decimal" min={0} step="any" autoFocus required value={reading}
             onChange={(e) => setReading(e.target.value)} /></div>
-        <div className="field"><label htmlFor="w-tare">Empty plate or bowl, g (kept for this dish)</label>
-          <input id="w-tare" type="number" inputMode="decimal" min={0} step="any" value={tare}
+        <div className="field"><label htmlFor="w-tare">Empty plate or bowl, g (0 if the scale was zeroed with it; kept for this dish)</label>
+          <input id="w-tare" type="number" inputMode="decimal" min={0} step="any" required value={tare}
             onChange={(e) => setTare(e.target.value)} /></div>
         <button className="btn primary small" type="submit" disabled={busy}>Save</button>
       </div>

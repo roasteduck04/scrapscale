@@ -170,6 +170,42 @@ def app_rule_leave_one_meal_out(y: np.ndarray, p: np.ndarray, groups: np.ndarray
             "factor_range": [round(float(min(factors)), 3), round(float(max(factors)), 3)]}
 
 
+def range_coverage(y: np.ndarray, p: np.ndarray, groups: np.ndarray, fit: dict) -> dict:
+    """How often the app's 80% range holds the scale's grams on another site's real leftovers: as shipped
+    (widths fitted on Nutrition5k validation), after the leave-one-meal-out scale correction, and with
+    the widths also re-fitted on the other meals' photos (what a site could do from its weighed plates).
+    The range is reading ×/÷ exp(q) on log1p grams, one q under 150 g and one from 150 g (as the app)."""
+    from ml.scale_check import site_report
+
+    def inside(true, read, q_small, q_big):
+        q = np.where(read < 150, q_small, q_big)
+        lg = np.log1p(np.maximum(read, 0.0))
+        return (true >= np.maximum(0.0, np.expm1(lg - q))) & (true <= np.expm1(lg + q))
+
+    qs, qb = fit["below_150"]["q_log"], fit["from_150"]["q_log"]
+    corrected, refit = np.zeros(len(y), bool), np.zeros(len(y), bool)
+    for m in sorted(set(groups)):
+        out = groups == m
+        f = site_report(y[~out], p[~out])["suggested_factor"]
+        corrected[out] = inside(y[out], p[out] * f, qs, qb)
+        # widths re-fitted on the other meals, after their own correction: the 80th percentile of the
+        # absolute log error, per reading group (falls back to the shipped width with under 10 photos)
+        r, t = p[~out] * f, y[~out]
+        res = np.abs(np.log1p(t) - np.log1p(r))
+        q2 = [float(np.quantile(res[sel], 0.8)) if sel.sum() >= 10 else q0
+              for sel, q0 in ((r < 150, qs), (r >= 150, qb))]
+        refit[out] = inside(y[out], p[out] * f, *q2)
+    raw = inside(y, p, qs, qb)
+    per_meal = lambda ok: float(np.mean([ok[groups == m].mean() for m in sorted(set(groups))]))  # noqa: E731
+    return {"what": "share of photos whose scale grams fall inside the app's 80% range (per photo; per meal = "
+                    "each meal counted once)",
+            "as_shipped": round(float(raw.mean()), 3), "as_shipped_per_meal": round(per_meal(raw), 3),
+            "after_scale_check": round(float(corrected.mean()), 3),
+            "after_scale_check_per_meal": round(per_meal(corrected), 3),
+            "widths_refitted_on_site": round(float(refit.mean()), 3),
+            "widths_refitted_on_site_per_meal": round(per_meal(refit), 3)}
+
+
 def one_photo_per_meal(y: np.ndarray, p: np.ndarray, groups: np.ndarray, draws: int = 500, seed: int = 0) -> dict:
     """What the app sees: one photo per plate. Raw error with one random photo of each meal, repeated."""
     rng = np.random.default_rng(seed)
@@ -340,6 +376,7 @@ def main():
         "one_photo_per_meal_raw": one_photo_per_meal(y, p, groups),
         "leave_one_meal_out": leave_one_meal_out(y, p, groups),
         "app_rule_leave_one_meal_out": app_rule_leave_one_meal_out(y, p, groups),
+        "range_80_coverage": range_coverage(y, p, groups, json.loads(METRICS.read_text())["analysis"]["range_80"]["fit"]),
         "plates_needed": {**plates_needed(ym, pm), "what": "per-meal error on the meals not weighed, after a factor "
                                                             "fitted on k weighed meals (500 random draws)"},
         "baseline_mean_of_other_meals": {

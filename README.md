@@ -58,7 +58,8 @@ Tested on 502 weighed cafeteria plates the model never saw (Nutrition5k's offici
 |---|---|
 | Always guess the typical plate | 115 g |
 | Count food pixels (classic image processing) | 69 g |
-| The dataset authors' depth-camera model (Thames et al. 2021, same test dishes) | 29 g |
+| The dataset authors' colour-image model (Thames et al. 2021, same test dishes) | 40 g |
+| The dataset authors' depth-camera model (same paper) | 29 g |
 | **Platewise: DINOv2-base, fine-tuned end to end, from the colour image alone (no depth)** | **25 g** |
 
 - **15 g** on leftover-sized plates (under 150 g).
@@ -150,7 +151,7 @@ The demo dashboard runs on simulated history, labelled as such on every screen w
 
 ## Tests
 ```
-python -m pytest -m "not slow"   # API, portion advice, calibration, framing, site set-up (101 fast tests, about a minute; 104 in all)
+python -m pytest -m "not slow"   # API, portion advice, calibration, framing, site set-up (102 fast tests, about a minute; 105 in all)
 python -m pytest                 # also runs the shipped model on a photo (downloads DINOv2 once)
 ```
 GitHub Actions runs both, lints the Python (ruff), builds the web app, and builds and health-checks the Docker image on every push.

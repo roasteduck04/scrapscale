@@ -866,3 +866,14 @@ def test_a_site_framing_check_made_for_another_model_is_dropped(make_client, tmp
     st = TestClient(app).get("/api/framing-setup").json()
     assert "different model" in st["message"]
     assert app.state.conn.execute("SELECT COUNT(*) FROM site_settings WHERE key = 'framing_head'").fetchone()[0] == 0
+
+
+def test_food_cost_set_in_the_app_shows_savings_in_money(make_client):
+    c = make_client()
+    seed.simulate(c.app.state.conn, days=28)
+    assert c.get("/api/stats").json()["totals"]["food_cost_per_kg"] is None
+    r = c.put("/api/food-cost", json={"food_cost_per_kg": 4}).json()
+    assert r["food_cost_per_kg"] == 4 and r["set_in_app"]
+    assert c.get("/api/stats").json()["totals"]["food_cost_per_kg"] == 4
+    assert c.put("/api/food-cost", json={"food_cost_per_kg": -1}).status_code == 422
+    assert c.put("/api/food-cost", json={}).json()["food_cost_per_kg"] is None

@@ -3303,6 +3303,15 @@
           0.914
         ]
       },
+      "range_80_coverage": {
+        "what": "share of photos whose scale grams fall inside the app's 80% range (per photo; per meal = each meal counted once)",
+        "as_shipped": 0.643,
+        "as_shipped_per_meal": 0.575,
+        "after_scale_check": 0.707,
+        "after_scale_check_per_meal": 0.674,
+        "widths_refitted_on_site": 0.771,
+        "widths_refitted_on_site_per_meal": 0.741
+      },
       "plates_needed": {
         "no_correction": 18.8,
         "3": {

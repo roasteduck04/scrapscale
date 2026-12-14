@@ -80,6 +80,11 @@ class Weighed(BaseModel):
     weighed_g: float | None = Field(ge=0, le=5000)
 
 
+class FoodCost(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+    food_cost_per_kg: float | None = Field(default=None, gt=0, le=500)
+
+
 class ScaleApply(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False)
 
@@ -564,7 +569,31 @@ def create_app(settings: Settings | None = None, vision=None, mass_model=None) -
         # once the site's own scale check has set a factor, the test-set bias no longer applies
         bias_at = (lambda g: estimators.typical_bias_g(g, name)) if name and settings.grams_factor == 1.0 else None
         return stats.summary(conn, max(1, min(days, 365)), bias_at=bias_at, real_only=real_only,
-                             cost_per_kg=settings.food_cost_per_kg, stall=stall or None)
+                             cost_per_kg=food_cost_per_kg(), stall=stall or None)
+
+    # ------------------------------------------------------------ site set-up: food cost
+
+    def food_cost_per_kg() -> float | None:
+        """S$ of ingredients per kg of food, so savings show in money: set on the Setup page, else
+        PLATE_FOOD_COST_PER_KG, else none."""
+        v = site_setting("food_cost_per_kg")
+        return float(v) if v is not None else settings.food_cost_per_kg
+
+    @app.get("/api/food-cost")
+    def get_food_cost():
+        return {"food_cost_per_kg": food_cost_per_kg(), "env": settings.food_cost_per_kg,
+                "set_in_app": site_setting("food_cost_per_kg") is not None}
+
+    @app.put("/api/food-cost", dependencies=[Depends(require_admin)])
+    def put_food_cost(body: FoodCost):
+        """Set the cost per kg (None: back to the server's setting)."""
+        with write_lock:
+            if body.food_cost_per_kg is None:
+                delete_site_setting("food_cost_per_kg")
+            else:
+                save_site_setting("food_cost_per_kg", repr(float(body.food_cost_per_kg)))
+            conn.commit()
+        return get_food_cost()
 
     # ------------------------------------------------------------ site set-up: weekly scale check
 

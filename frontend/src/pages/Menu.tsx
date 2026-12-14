@@ -7,6 +7,8 @@ export default function Menu() {
   const [inedible, setInedible] = useState<Record<number, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  // a serving edit waiting for "real change or correction?" (three answers, so not window.confirm)
+  const [ask, setAsk] = useState<{ m: MenuItem; portion: number } | null>(null);
   const [form, setForm] = useState({ name: "", stall: "", portion_g: "", inedible_g: "0" });
 
   useEffect(() => {
@@ -22,7 +24,7 @@ export default function Menu() {
     (drafts[m.id] != null && Number(drafts[m.id]) !== m.portion_g) ||
     (inedible[m.id] != null && Number(inedible[m.id]) !== m.inedible_g);
 
-  async function save(m: MenuItem) {
+  async function save(m: MenuItem, correction?: boolean) {
     const portion = drafts[m.id] != null ? Number(drafts[m.id]) : m.portion_g;
     const bones = inedible[m.id] != null ? Number(inedible[m.id]) : m.inedible_g;
     if (!portion || portion < 1 || bones < 0 || bones >= portion) {
@@ -31,13 +33,14 @@ export default function Menu() {
     }
     const patch: { portion_g?: number; inedible_g?: number; correction?: boolean } = {};
     if (portion !== m.portion_g) {
+      if (correction == null) {  // a typo fix must not show up on the dashboard as a portion change
+        setAsk({ m, portion });
+        return;
+      }
       patch.portion_g = portion;
-      // A typo fix must not show up on the dashboard as a portion change.
-      patch.correction = !window.confirm(
-        `Is the kitchen now serving ${portion} g of ${m.name} instead of ${m.portion_g} g?\n\n` +
-        "OK: yes, a real change (the dashboard will check whether it cut waste).\n" +
-        "Cancel: no, I'm only correcting a wrong number.");
+      patch.correction = correction;
     }
+    setAsk(null);
     if (bones !== m.inedible_g) patch.inedible_g = bones;
     if (!Object.keys(patch).length) return;
     try {
@@ -96,6 +99,18 @@ export default function Menu() {
       </div>
       {error && <div className="banner error" role="alert">{error}</div>}
       {saved && <div className="banner ok" role="status">{saved}</div>}
+      {ask && (
+        <div className="banner warn" role="alertdialog" aria-label="Real change or correction?">
+          <div className="stack" style={{ gap: 8 }}>
+            <span>Is the kitchen now serving <strong>{ask.portion} g</strong> of {ask.m.name} instead of {ask.m.portion_g} g?</span>
+            <div className="btn-row" style={{ flexWrap: "wrap" }}>
+              <button className="btn primary small" onClick={() => save(ask.m, false)}>Yes, a real change (check if it cut waste)</button>
+              <button className="btn small" onClick={() => save(ask.m, true)}>No, correcting a wrong number</button>
+              <button className="btn small" onClick={() => setAsk(null)}>Cancel</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="card" style={{ overflowX: "auto" }}>
         <table>

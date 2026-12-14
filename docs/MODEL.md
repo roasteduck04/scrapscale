@@ -20,11 +20,12 @@ matter); that is what's scored here.
 | **DINOv2-base fine-tuned end to end, four turns (what the app runs)** | **24.6 g** | 16.2 g | 80% |
 
 **Against the dataset authors' own models.** The Nutrition5k paper scores its overhead models on the
-same 507 test dishes (Thames et al., CVPR 2021, Table 3): **40.7 g** for RGB plus a depth channel and
-**29.4 g** for a volume estimate from the depth camera. Ours reads plain RGB, no depth camera, and scores
-24.6 g (24.5 g on all 507, including the 5 tiny plates). Their training recipe differs and their models
-predate DINOv2, so read this as "a colour image and a modern backbone now beat a depth camera from
-2021", not as a like-for-like contest. (These test photos come from the dataset's fixed camera rig, not a
+same test dishes (Thames et al., CVPR 2021, Table 3): **40.4 g** from the colour image alone ("2D
+Direct Prediction", the like-for-like comparison with ours), **40.7 g** for RGB plus a depth channel and
+**29.4 g** for a volume estimate from the depth camera. Ours reads the colour image alone and scores
+24.6 g (24.5 g on all 507, including the 5 tiny plates): 39% below their colour-only model. Their
+training recipe differs and their models predate DINOv2, so read the depth comparison as "a colour image
+and a modern backbone now beat a depth camera from 2021", not as a like-for-like contest. (These test photos come from the dataset's fixed camera rig, not a
 phone; the real leftovers below are the test of other cameras.)
 
 The app's model was chosen on validation by a rule written down before any result

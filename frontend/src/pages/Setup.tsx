@@ -8,12 +8,13 @@ export default function Setup() {
       <div>
         <h1>Setup</h1>
         <p className="sub" style={{ margin: 0 }}>
-          Two checks that tune the model to this canteen. Both use what staff already do at the tray return; no
+          Checks that tune the model to this canteen, and the food cost for savings in S$. Both use what staff already do at the tray return; no
           files or commands. Camera calibration (stand height) is a one-off in docs/DEPLOY.md.
         </p>
       </div>
       <ScaleCard />
       <FramingCard />
+      <CostCard />
     </div>
   );
 }
@@ -269,6 +270,40 @@ function FramingCard() {
           )}
         </>
       )}
+    </section>
+  );
+}
+
+/** Ingredient cost per kg, so the dashboard's savings show in S$ as well as kg. */
+function CostCard() {
+  const [v, setV] = useState("");
+  const [msg, setMsg] = useState<string | null>(null);
+  useEffect(() => {
+    api.foodCost().then((r) => setV(r.food_cost_per_kg == null ? "" : String(r.food_cost_per_kg))).catch(() => {});
+  }, []);
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    try {
+      const r = await api.setFoodCost(v === "" ? null : Number(v));
+      setMsg(r.food_cost_per_kg == null ? "Savings show in kg only." : "Savings now also show in S$.");
+    } catch (err) {
+      setMsg((err as Error).message);
+    }
+  }
+  return (
+    <section className="card stack" aria-labelledby="cost-h">
+      <h2 id="cost-h" style={{ margin: 0 }}>Food cost</h2>
+      <p className="card-sub" style={{ margin: 0 }}>
+        What a kg of food costs the stalls in ingredients, on average. The dashboard then shows each
+        suggestion's saving in S$ a week. Leave it empty for kg only.
+      </p>
+      <form className="row" style={{ alignItems: "flex-end" }} onSubmit={save}>
+        <div className="field"><label htmlFor="cost">S$ per kg</label>
+          <input id="cost" type="number" inputMode="decimal" min={0} step="any" value={v}
+            onChange={(e) => setV(e.target.value)} /></div>
+        <button className="btn primary small" type="submit">Save</button>
+      </form>
+      {msg && <p className="fine" role="status" style={{ margin: 0 }}>{msg}</p>}
     </section>
   );
 }

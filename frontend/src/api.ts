@@ -4,6 +4,8 @@ export type Health = {
 };
 
 /** The site's cumulative scale check (server: ml.scale_check.site_report). */
+export type FoodCostInfo = { food_cost_per_kg: number | null; env: number | null; set_in_app: boolean };
+
 export type ScaleCheck = {
   plates: number; min_plates: number; ready: boolean; current_factor: number; model: string | null; weighed_trays: number;
   fitted_on?: "leftover_sized" | "all"; max_g?: number; plates_fitted?: number;
@@ -241,6 +243,8 @@ export const api = {
   setWeighed: (id: number, weighed_g: number | null) => request<Tray>(`/api/trays/${id}/weighed`, json("PUT", { weighed_g })),
   scaleCheck: () => request<ScaleCheck>("/api/scale-check"),
   applyScale: (reset: boolean, factor?: number) => request<ScaleCheck>("/api/scale-check/apply", json("POST", { reset, factor })),
+  foodCost: () => request<FoodCostInfo>("/api/food-cost"),
+  setFoodCost: (v: number | null) => request<FoodCostInfo>("/api/food-cost", json("PUT", { food_cost_per_kg: v })),
   framingSetup: () => request<FramingSetup>("/api/framing-setup"),
   startFramingSetup: () => request<FramingSetup>("/api/framing-setup", { method: "POST" }),
   resetFramingSetup: () => request<FramingSetup>("/api/framing-setup/reset", { method: "POST" }),
