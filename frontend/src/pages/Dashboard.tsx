@@ -262,7 +262,9 @@ function DailyChart({ rows, changes, focus, focusInfo }: {
           />
           {changes.filter((c) => dates.has(c)).map((c) => (
             <ReferenceLine key={c} x={c} stroke="var(--ink-2)" strokeWidth={1}
-              label={{ value: "Portion change", position: "top", fill: "var(--ink-2)", fontSize: 12 }} />
+              label={{ value: "Portion change", fill: "var(--ink-2)", fontSize: 12,
+                // a change on the last day sits on the right edge: put its label inside, or it is cut off
+                position: c === data[data.length - 1]?.date ? "insideTopRight" : "top" }} />
           ))}
           <Area
             type="monotone" dataKey="pct" stroke="var(--series-1)" strokeWidth={2} fill="var(--series-1-wash)" fillOpacity={1}
