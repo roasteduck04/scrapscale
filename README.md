@@ -87,7 +87,7 @@ Tested on 502 weighed cafeteria plates the model never saw (Nutrition5k's offici
   is plainly wrong). A bias doesn't average out across trays, so each canteen weighs ~20 plates a week and
   the scale check on the app's Setup page adds them up: about 100–130 plates pin a site's bias to ±3 g, and one
   button applies the correction.
-- Chosen from 17 trained candidates by a rule written down before the final experiments, on validation data only
+- Chosen from 17 candidates by a rule written down before the final experiments, on validation data only
   ([how the model was chosen](docs/MODEL.md#how-the-model-was-chosen)).
 - Where it fails, with photos: dense heaped food reads low, food in deep bowls and leafy food read high
   ([docs/MODEL.md](docs/MODEL.md#where-it-fails)).
