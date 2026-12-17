@@ -158,6 +158,9 @@ def summary(conn: sqlite3.Connection, days: int = 28, now: datetime | None = Non
     held_back: list[dict] = []
     advice = [a for a in suggestions(by_dish, covered, bias_at, held_back)
               if not (a["kind"] == "small_option" and a["menu_item_id"] in has_small)]
+    # a dish with a card (e.g. a small serving) is not also listed as "not suggested yet" for its too-small cut
+    shown = {a["menu_item_id"] for a in advice}
+    held_back = [h for h in held_back if h["menu_item_id"] not in shown]
     # One card per dish: the biggest saving leads, other options for the same dish ride along with it.
     grouped: dict[int, dict] = {}
     for a in advice:  # already sorted by saving

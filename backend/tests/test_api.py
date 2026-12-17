@@ -693,6 +693,15 @@ def test_cuts_too_small_to_act_on_are_held_back():
     assert held and held[0]["reason"] == "small" and held[0]["cut_g"] == 20
 
 
+def test_a_dish_with_a_card_is_not_also_listed_as_not_suggested(make_client):
+    """A small-serving card and "not suggested yet: only a 10 g cut" for the same dish read as a contradiction."""
+    c = make_client(mass=FakeMass())
+    seed.simulate(c.app.state.conn, 28)
+    s = c.get("/api/stats").json()
+    shown = {a["menu_item_id"] for a in s["suggestions"]}
+    assert shown and not [h for h in s["held_back"] if h["menu_item_id"] in shown]
+
+
 def test_yearly_figure_waits_for_a_week_of_data(make_client):
     c = make_client(mass=FakeMass())
     post_tray(c, menu_item_id=chicken_rice_id(c))
