@@ -9,10 +9,10 @@ python -m ml.prepare). For each seed it runs ml.finetune into data/models/<name>
 ml/results/experiments/<name>/ and python -m ml.experiments. The checkpoints stay on the machine.
 
 On Colab, one cell is enough:
-    !git clone -q https://github.com/roasteduck04/platewise && cd platewise && \\
+    !git clone -q https://github.com/roasteduck04/scrapscale && cd scrapscale && \\
      python scripts/download_nutrition5k.py --out data/nutrition5k --workers 32 && python -m ml.prepare && \\
      python -m ml.run_experiment --name b224e15 --backbone facebook/dinov2-base --seeds 0,1
-    from google.colab import files; files.download("platewise/b224e15_results.zip")
+    from google.colab import files; files.download("scrapscale/b224e15_results.zip")
 """
 
 import argparse

@@ -22,7 +22,7 @@ phone can open the capture page at the machine's IP.
 
 The shipped model is a fine-tuned DINOv2-base (174 MB at float16), too large to commit, so
 `scripts/fetch_model.py` downloads it from the
-[GitHub release](https://github.com/roasteduck04/platewise/releases/tag/model-dinov2-base-v1) into
+[GitHub release](https://github.com/roasteduck04/scrapscale/releases/tag/model-dinov2-base-v1) into
 `models/base/` and checks its SHA-256; the Docker image does this at build time. It reads one photo
 (four turns) in about 1 s on a laptop CPU, loads in about 15–20 s and uses about 1 GB of memory. Scans queue for the
 model one at a time (`PLATE_MODEL_CONCURRENCY`), since each run already uses every core; run **one server
