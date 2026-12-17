@@ -35,7 +35,7 @@ on labelled simulated history.*
    backbone's features, checks the framing first: a photo taken too close, too far or off centre gets
    "retake?" instead of a wrong reading. Bones and shells are subtracted, so only avoidable waste counts.
 4. **What to change.** The dashboard ranks dishes by waste. Where at least 15% of the serving routinely
-   comes back, it suggests a serving that still covers 85% of diners (the rest get a free top-up). It
+   comes back, it suggests a serving that still covers 85% of diners (the rest ask for a top-up). It
    counts as saved only food that would actually have been binned. Where many diners eat much less, it
    suggests adding a small serving instead; at a hawker-style stall that is the familiar "less rice"
    option at 20–50 cents less, so nobody pays the same for less food. Staff can tag what is mostly left (rice, noodles, vegetables,
@@ -139,7 +139,7 @@ the cleaning contractor whose staff clear the trays, since they do the scanning.
 | 4–5 | **After:** the stall serves the new portions; same scanning | Stall, staff |
 | 6 | Read **Did it work?** Success: waste per tray on the changed dishes falls at least 20% net of the unchanged dishes, with its 95% range below zero, and their sales (from the stall's till; the app doesn't track sales) stay within 10% | Operator |
 
-Why 20 a day: in the app's simulation (where the check recovers a planted −38.5% as −38%), subsampled to
+Why 20 a day: in the app's simulation (where the check recovers a planted −38.5% as −37 to −39%, depending on the hour the demo data is created), subsampled to
 the pilot's scan rates with the other dishes at 30 a week, the net change's 95% range is about ±11
 percentage points at 20 plates a day of the changed dish (about 140 a side), so a 20% fall clears zero. At
 only 30 a week (60 a side) it is about ±16, and a 20% fall barely does.
