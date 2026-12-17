@@ -4,6 +4,8 @@ An old phone above the canteen tray return estimates the grams of food left on t
 which portions to cut, and checks whether the cut worked. Cutting portions stops waste being cooked at
 all, which beats composting it afterwards. Built for Arbiter Hacks V1 (Theme track: Rethinking Waste).
 
+**Demo video (2:49):** https://youtu.be/obKfr4B1mgk
+
 **Why it matters:** Chinese university canteens bin about 143 g of food per meal (9,192 weighed meals; Qian et al.
 2022). For one canteen serving 1,000 plates a day, if waste falls 20% on the dishes that carry a fifth to a
 half of it, the canteen avoids **1.7–4.3 tonnes of food a year** (2.8–7 t CO₂e; S$7,000–17,000 at an example
