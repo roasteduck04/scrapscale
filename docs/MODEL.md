@@ -133,7 +133,7 @@ We looked at the largest errors and at error by kind of food (`python -m ml.anal
 
 ![Six photos where the model goes wrong: a mislabelled plate, heaped dense food read low, a large plate read low, food in a bowl read high, a corn cob read as all food, and salad leaves read high](model-failures.png)
 
-- **Dense, heaped food reads low and airy food reads high.** On plates under 150 g, by main food:
+- **Dense, heaped food reads low, and the bias varies by food.** On plates under 150 g, by main food:
   berries +12 g, cantaloupe +11 g, mixed greens +8 g, caesar salad +8 g, cauliflower +7.5 g; almonds
   −6 g, arugula −6 g (8 to 16 plates each). How much food a photo shows depends on how dense it is, and
   one photo can't see density.

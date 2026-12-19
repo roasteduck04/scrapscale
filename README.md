@@ -110,7 +110,8 @@ Tested on 502 weighed cafeteria plates the model never saw (Nutrition5k's offici
   button applies the correction.
 - Chosen from 17 candidates by a rule written down before the final experiments, on validation data only
   ([how the model was chosen](docs/MODEL.md#how-the-model-was-chosen)).
-- Where it fails, with photos: dense heaped food reads low, food in deep bowls and leafy food read high
+- Where it fails, with photos: dense heaped food reads low, food in deep bowls reads high, and the bias varies by food
+  (berries and melon about 12 g high, almonds about 6 g low)
   ([docs/MODEL.md](docs/MODEL.md#where-it-fails)).
 
 Full evaluation, error by plate size, the bias analysis, robustness tests, what mattered and what didn't:
@@ -160,9 +161,9 @@ the cleaning contractor whose staff clear the trays, since they do the scanning.
 
 Why 20 a day: in the app's simulation (where the check reads a planted −38.5% as −38% on average over 60 random histories, and its 95% range
 contains the true value in 57 of them), subsampled to
-the pilot's scan rates with the other dishes at 30 a week, the net change's 95% range is about ±11
-percentage points at 20 plates a day of the changed dish (about 140 a side), so a 20% fall clears zero. At
-only 30 a week (60 a side) it is about ±16, and a 20% fall barely does.
+the pilot's scan rates with the other dishes at 30 a week, the net change's 95% range is about ±12
+percentage points at 20 plates a day of the changed dish (about 280 a side), so a 20% fall clears zero. At
+only 30 a week (60 a side) it is about ±17, and a 20% fall barely does.
 
 **What it takes to run** (10 dishes):
 - Hardware: a spare phone on a stand above the tray return (stand about S$20), a kitchen scale (about
