@@ -22,7 +22,26 @@ confirmed by 20 plates a week on a kitchen scale ([pilot plan](#pilot-plan)).
 median case: the median-error meal, its median-reading photo). The model read 56 g; the scale said 46 g.
 The framing warning comes from the default check, which a site retrains on its own stand. At that kitchen
 the model reads high, which the weekly scale check corrects (20 g → 15 g per photo). Right: the dashboard
-on labelled simulated history.*
+on simulated sample data.*
+
+## What's where
+**The app**
+- `backend/` – FastAPI service: photo upload, the model's reading, menu, portion advice, the before/after check
+- `frontend/` – the web app: the phone scan page, the operator dashboard, menu and set-up pages
+- `models/` – the trained models the app loads (the shipped DINOv2-base is fetched into `models/base/`
+  by `python scripts/fetch_model.py`, 174 MB, from a GitHub release; committed fallbacks: a fine-tuned
+  DINOv2-small and a frozen-feature head)
+- `Dockerfile` – the app in one image (demo mode with sample data on port 7860)
+
+**The model and how it was tested**
+- `ml/` – training, evaluation and the checks behind every number in this README;
+  `ml/results/` holds the results files they produce ([docs/MODEL.md](docs/MODEL.md) explains them)
+- `notebooks/` – the GPU fine-tuning notebook (Kaggle or Colab)
+
+**Tools and docs**
+- `scripts/` – data download, model fetch, camera calibration, scale check, figures and screenshots
+- `docs/` – [MODEL.md](docs/MODEL.md) (full evaluation), [DEPLOY.md](docs/DEPLOY.md) (running a canteen), figures
+- `data/` – downloaded datasets (not committed)
 
 ## How it works
 1. **Photo in.** A phone at the tray-return point photographs the plate from above.
@@ -139,7 +158,8 @@ the cleaning contractor whose staff clear the trays, since they do the scanning.
 | 4–5 | **After:** the stall serves the new portions; same scanning | Stall, staff |
 | 6 | Read **Did it work?** Success: waste per tray on the changed dishes falls at least 20% net of the unchanged dishes, with its 95% range below zero, and their sales (from the stall's till; the app doesn't track sales) stay within 10% | Operator |
 
-Why 20 a day: in the app's simulation (where the check recovers a planted −38.5% as −37 to −39%, depending on the hour the demo data is created), subsampled to
+Why 20 a day: in the app's simulation (where the check reads a planted −38.5% as −38% on average over 60 random histories, and its 95% range
+contains the true value in 57 of them), subsampled to
 the pilot's scan rates with the other dishes at 30 a week, the net change's 95% range is about ±11
 percentage points at 20 plates a day of the changed dish (about 140 a side), so a 20% fall clears zero. At
 only 30 a week (60 a side) it is about ±16, and a 20% fall barely does.
@@ -222,14 +242,3 @@ photos (meal 539006, unchanged):
 - **LeFood-Set**: Sari, Y. A., Nakazawa, A., Wani, Y. A. (2025). LeFood-set: Baseline performance of
   predicting level of leftovers food dataset in a hospital using MT learning. PLOS ONE 20(5): e0320426.
   Data: https://doi.org/10.17632/cchsk79jkt.1
-
-## Repository layout
-- `ml/` – model training and evaluation (food mass estimation from a top-down photo)
-- `backend/` – FastAPI service: photo upload, dish identification, leftover estimate, waste data
-- `frontend/` – web app: phone capture page and operator dashboard
-- `scripts/` – data download and utilities
-- `models/` – the trained models: the shipped fine-tuned DINOv2-base goes in `models/base/`
-  (`python scripts/fetch_model.py`, 174 MB, from a GitHub release); committed fallbacks are a fine-tuned
-  DINOv2-small (45 MB, float16) and the frozen-feature head (plain weights, 8 KB)
-- `docs/` – [MODEL.md](docs/MODEL.md) (full evaluation), [DEPLOY.md](docs/DEPLOY.md) (running and setup), figures
-- `data/` – downloaded datasets (not committed)

@@ -4,7 +4,7 @@ import {
   YAxis,
 } from "recharts";
 import { api, fmt, LEFTOVER_LABEL, type DayStat, type DishStat, type HeldBack, type Stats, type Suggestion } from "../api";
-import { InfoIcon, WarnIcon } from "../icons";
+import { InfoIcon } from "../icons";
 
 const RANGES = [7, 14, 28] as const;
 
@@ -44,6 +44,20 @@ export default function Dashboard() {
           <p className="sub" style={{ margin: 0 }}>
             Food left on returned trays, {fmt.date(stats.window.since)} – {fmt.date(addDays(stats.window.until, -1))}
           </p>
+          {/* one quiet line, not a banner: still says plainly that these trays are simulated, not measured */}
+          {simulated > 0 && !realOnly && (
+            <p className="fine" role="note" style={{ margin: "4px 0 0" }}>
+              Sample data: {simulated === totals.trays ? "all" : `${fmt.int(simulated)} of the`} {fmt.int(totals.trays)} trays
+              here are simulated, not measured.
+              {real > 0 && <> <button className="linkbtn" style={{ fontSize: 13 }} onClick={() => setRealOnly(true)}>Show real trays only</button></>}
+            </p>
+          )}
+          {realOnly && (
+            <p className="fine" role="note" style={{ margin: "4px 0 0" }}>
+              Real trays only ({fmt.int(simulated)} simulated hidden).{" "}
+              <button className="linkbtn" style={{ fontSize: 13 }} onClick={() => setRealOnly(false)}>Show all</button>
+            </p>
+          )}
         </div>
         <div className="spacer" />
         {stalls.length > 1 && (
@@ -60,24 +74,6 @@ export default function Dashboard() {
           ))}
         </div>
       </div>
-
-      {simulated > 0 && !realOnly && (
-        <div className="banner warn" role="note">
-          <WarnIcon />
-          <span>
-            <strong>Demo data.</strong> {fmt.int(simulated)} of the {fmt.int(totals.trays)} trays in this view are
-            simulated to show how the dashboard works. They are not measurements.
-          </span>
-          {real > 0 && <button className="btn small" onClick={() => setRealOnly(true)}>Real trays only</button>}
-        </div>
-      )}
-      {realOnly && (
-        <div className="banner" role="note">
-          <InfoIcon />
-          <span>Showing the {fmt.int(totals.trays)} real tray{totals.trays === 1 ? "" : "s"} only; {fmt.int(simulated)} simulated demo trays are hidden.</span>
-          <button className="btn small" onClick={() => setRealOnly(false)}>Show all</button>
-        </div>
-      )}
 
       {totals.trays === 0 ? (
         <div className="card empty">
