@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from backend.app import estimators, seed, stats
+from backend.app import db, estimators, seed, stats
 from backend.app.config import Settings
 from backend.app.main import create_app
 
@@ -734,6 +734,19 @@ def test_reset_refuses_to_delete_real_trays(make_client, tmp_path, monkeypatch):
     monkeypatch.setattr("sys.argv", ["seed", "--simulate", "--reset"])
     with pytest.raises(SystemExit, match="refusing --reset"):
         seed.main()
+
+
+def test_demo_seed_gives_one_canteen_wide_saving(tmp_path, monkeypatch):
+    """Every demo dish has plates a day and there is a food cost, so the dashboard totals the whole canteen."""
+    monkeypatch.setenv("PLATE_DB", str(tmp_path / "demo.db"))
+    monkeypatch.setattr("sys.argv", ["seed", "--simulate", "--reset"])
+    seed.main()
+    conn = db.connect(tmp_path / "demo.db")
+    plates = [r[0] for r in conn.execute("SELECT plates_per_day FROM menu_items")]
+    assert all(plates) and abs(sum(plates) - seed.DEMO_PLATES_PER_DAY) <= 30
+    s = stats.summary(conn, 28)
+    assert s["totals"]["suggestions_with_plates_sold"] == len(s["suggestions"]) > 0
+    assert conn.execute("SELECT value FROM site_settings WHERE key = 'food_cost_per_kg'").fetchone()[0] == "4.0"
 
 
 def test_held_back_reasons_and_hand_entries_get_no_model_bias():

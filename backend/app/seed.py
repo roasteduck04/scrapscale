@@ -63,7 +63,10 @@ TAG_RATE = 0.6
 # leftovers are all-or-nothing (some finish, some leave half), which a smaller serving helps far less.
 FIXED_SCOOP = {"Chicken rice", "Economy rice (2 veg 1 meat)", "Nasi lemak"}
 APPETITE_SD_G = 45
-DEMO_PLATES_PER_DAY = 300  # simulation only: Nasi lemak's plates a day in the demo
+# Simulation only: the demo canteen sells about this many plates a day, split by PROFILE popularity, and its
+# food costs this much (S$/kg, an example): the README's 1,000-plate canteen
+DEMO_PLATES_PER_DAY = 1000
+DEMO_FOOD_COST = 4.0
 STANDARD_G = {name: portion for name, _, portion, _ in MENU}
 CHANGE_DISH, CHANGE_DAY, CHANGE_TO_G = "Chicken rice", 15, 330
 PORTION_EFFECT = 0.3   # extra grams eaten per extra gram served
@@ -189,9 +192,14 @@ def main():
             print("simulated trays already present; use --reset to regenerate")
         else:
             print(f"added {simulate(conn, args.days)} simulated trays over {args.days} days")
-            # demo only: one dish's plates sold a day (as if from the till), so the dashboard shows the
-            # "across every plate sold" saving next to the scanned one
-            conn.execute("UPDATE menu_items SET plates_per_day = ? WHERE name = ?", (DEMO_PLATES_PER_DAY, "Nasi lemak"))
+            # demo only: every dish's plates sold a day (as if from the till) and a food cost, so the dashboard
+            # shows the canteen-wide saving in kg and S$ next to the scanned one
+            total = sum(w for w, _ in PROFILE.values())
+            for name, (w, _) in PROFILE.items():
+                conn.execute("UPDATE menu_items SET plates_per_day = ? WHERE name = ?",
+                             (round(DEMO_PLATES_PER_DAY * w / total, -1), name))
+            conn.execute("INSERT INTO site_settings (key, value) VALUES ('food_cost_per_kg', ?) "
+                         "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (repr(DEMO_FOOD_COST),))
             conn.commit()
 
 

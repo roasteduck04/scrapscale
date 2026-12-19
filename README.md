@@ -215,10 +215,14 @@ The demo dashboard runs on simulated history, labelled as such on every screen w
 
 ## Tests
 ```
-python -m pytest -m "not slow"   # API, portion advice, calibration, framing, site set-up (111 fast tests, about 30 seconds; 114 in all)
+python -m pytest -m "not slow"   # API, portion advice, calibration, framing, site set-up (112 fast tests, about 30 seconds; 115 in all)
 python -m pytest                 # also runs the shipped model on a photo (downloads DINOv2 once)
 ```
 GitHub Actions runs both, lints the Python (ruff), builds the web app, and builds and health-checks the Docker image on every push.
+
+## Licence
+The code is under the [MIT licence](LICENSE). The datasets keep their own licences (below, all CC BY 4.0), and the
+models are fine-tuned from Meta's DINOv2 (Apache 2.0) on Nutrition5k.
 
 ## Data credit
 This project uses the **Nutrition5k** dataset by Google Research, released under the

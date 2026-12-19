@@ -177,11 +177,12 @@ export default function Capture({ health }: { health: Health | null }) {
                 </button>
               ))}
             </div>
-            <span className="fine">
-              The number is this week's scans of each dish: about {quota} a week is enough for advice ("today"
+            <details className="fine">
+              <summary style={{ cursor: "pointer" }}>What do the numbers mean?</summary>
+              This week's scans of each dish: about {quota} a week is enough for advice ("today"
               marks a dish picked for a change or just changed: about {perDay} a day of it). In today's scanning slot, scan every tray, finished
               plates too, so the sample is typical; rotate the slot through the service on different days.
-            </span>
+            </details>
           </div>
 
           <div className="field">

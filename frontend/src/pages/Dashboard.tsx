@@ -102,19 +102,19 @@ export default function Dashboard() {
           </section>
 
           <section className="grid cols-2">
-            <div className="card">
-              <h2>Where the waste comes from</h2>
-              <p className="card-sub">Avoidable waste by dish, kg</p>
-              <WithTable table={<DishTable rows={stats.by_dish} />}>
-                <DishChart rows={stats.by_dish} />
-              </WithTable>
-              <WeekdayNotes notes={stats.weekday_notes ?? []} />
-            </div>
             <div className="stack">
-              <Suggestions items={stats.suggestions} held={stats.held_back ?? []} onApplied={load} totals={totals}
-                dishes={stats.by_dish} minTrays={stats.min_trays ?? 30} />
+              <div className="card">
+                <h2>Where the waste comes from</h2>
+                <p className="card-sub">Avoidable waste by dish, kg</p>
+                <WithTable table={<DishTable rows={stats.by_dish} />}>
+                  <DishChart rows={stats.by_dish} />
+                </WithTable>
+                <WeekdayNotes notes={stats.weekday_notes ?? []} />
+              </div>
               <Impact stats={stats} />
             </div>
+            <Suggestions items={stats.suggestions} held={stats.held_back ?? []} onApplied={load} totals={totals}
+              dishes={stats.by_dish} minTrays={stats.min_trays ?? 30} />
           </section>
 
           <section className="card">
@@ -403,10 +403,14 @@ function Suggestions({ items, held, onApplied, totals, dishes, minTrays }: {
           ) : null}) <strong>on the trays scanned</strong>, at this rate.{" "}
           {totals.suggested_saving_kg_per_year_all_sold ? (
             <>Across every plate sold: about <strong>{fmt.int(Math.round(totals.suggested_saving_kg_per_year_all_sold))} kg</strong> a
-              year ({totals.suggestions_with_plates_sold} of {items.length} dishes have plates a day on the{" "}
-              <a href="#/menu">menu</a>; the rest count scanned trays only, and the cards stay ranked by scanned trays
-              until every suggested dish has one). This assumes the scanned trays are
-              typical: in each scanning slot, scan every tray, finished plates too.</>
+              year{totals.food_cost_per_kg ? (
+                <>, ≈ <strong>{money(totals.suggested_saving_kg_per_year_all_sold * totals.food_cost_per_kg)}</strong></>
+              ) : null}
+              {(totals.suggestions_with_plates_sold ?? 0) < items.length && (
+                <> ({totals.suggestions_with_plates_sold} of {items.length} dishes have plates a day on the{" "}
+                  <a href="#/menu">menu</a>; the rest count scanned trays only, and the cards stay ranked by scanned trays
+                  until every suggested dish has one)</>
+              )}, if the scanned trays are typical: in each scanning slot, scan every tray, finished plates too.</>
           ) : (
             <>Staff scan a sample, so across every plate sold the saving is larger: add each dish's plates
               sold a day on the <a href="#/menu">menu</a> to see it.</>
