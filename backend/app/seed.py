@@ -166,6 +166,18 @@ def simulate(conn, days: int, seed: int = 7, end: datetime | None = None):
     return len(rows)
 
 
+def demo_settings(conn):
+    """Demo only: every dish's plates sold a day (as if from the till) and a food cost, so the dashboard shows
+    the canteen-wide saving in kg and S$ next to the scanned one."""
+    total = sum(w for w, _ in PROFILE.values())
+    for name, (w, _) in PROFILE.items():
+        conn.execute("UPDATE menu_items SET plates_per_day = ? WHERE name = ?",
+                     (round(DEMO_PLATES_PER_DAY * w / total, -1), name))
+    conn.execute("INSERT INTO site_settings (key, value) VALUES ('food_cost_per_kg', ?) "
+                 "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (repr(DEMO_FOOD_COST),))
+    conn.commit()
+
+
 def real_trays(conn) -> int:
     return conn.execute("SELECT COUNT(*) FROM trays WHERE method != 'simulated'").fetchone()[0]
 
@@ -192,15 +204,7 @@ def main():
             print("simulated trays already present; use --reset to regenerate")
         else:
             print(f"added {simulate(conn, args.days)} simulated trays over {args.days} days")
-            # demo only: every dish's plates sold a day (as if from the till) and a food cost, so the dashboard
-            # shows the canteen-wide saving in kg and S$ next to the scanned one
-            total = sum(w for w, _ in PROFILE.values())
-            for name, (w, _) in PROFILE.items():
-                conn.execute("UPDATE menu_items SET plates_per_day = ? WHERE name = ?",
-                             (round(DEMO_PLATES_PER_DAY * w / total, -1), name))
-            conn.execute("INSERT INTO site_settings (key, value) VALUES ('food_cost_per_kg', ?) "
-                         "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (repr(DEMO_FOOD_COST),))
-            conn.commit()
+            demo_settings(conn)
 
 
 if __name__ == "__main__":

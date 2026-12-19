@@ -169,7 +169,11 @@ const SCAN_KEY = "scrapscale-scan-key";
   }
 }
 
-function authedFetch(path: string, init?: RequestInit): Promise<Response> {
+/** The web demo on GitHub Pages has no server: src/demo.tsx answers with recorded responses. */
+export const DEMO = import.meta.env.VITE_DEMO === "1";
+
+async function authedFetch(path: string, init?: RequestInit): Promise<Response> {
+  if (DEMO) return (await import("./demo")).demoFetch(path, init);
   const headers = new Headers(init?.headers);
   const token = localStorage.getItem(TOKEN_KEY);
   if (token) headers.set("X-Admin-Token", token);

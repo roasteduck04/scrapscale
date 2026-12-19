@@ -8,6 +8,8 @@ all, which beats composting it afterwards. Built for Arbiter Hacks V1 (Theme tra
 
 **Demo video (2:54):** https://youtu.be/HKQ_SMIWHV4
 
+**Click through it:** https://roasteduck04.github.io/scrapscale/ (the app's real screens with recorded model readings and simulated canteen data; no install)
+
 **Why it matters:** Chinese university canteens bin about 143 g of food per meal (9,192 weighed meals; Qian et al.
 2022). For one canteen serving 1,000 plates a day, if waste falls 20% on the dishes that carry a fifth to a
 half of it, the canteen avoids **1.7–4.3 tonnes of food a year** (2.8–7 t CO₂e; S$7,000–17,000 at an example

@@ -67,10 +67,13 @@ can see a canteen's waste numbers; keep the address internal if that matters.
 
 ## Deploy
 The `Dockerfile` builds the web app and serves everything from one container on `$PORT` (default 7860),
-with CPU-only PyTorch. Works on Hugging Face Spaces (Docker SDK; the free CPU tier has 16 GB), Fly.io or
-any host with at least 2 GB of memory (free 512 MB tiers are too small for PyTorch).
+with CPU-only PyTorch. Works on any Docker host with at least 2 GB of memory, such as Fly.io or Hugging Face Spaces
+(which now appears to need a paid plan for Docker). Free 512 MB tiers are too small for PyTorch.
 
-A public demo (resets on every start, no photos stored):
+**Web demo without a server:** `python scripts/build_demo.py` builds the app's own screens with recorded responses, published on
+GitHub Pages at https://roasteduck04.github.io/scrapscale/ (the `gh-pages` branch).
+
+A public demo with the live model (resets on every start, no photos stored):
 ```
 docker build -t scrapscale . && docker run -p 7860:7860 scrapscale
 ```

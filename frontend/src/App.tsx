@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { api, type Health } from "./api";
+import { api, DEMO, type Health } from "./api";
 import Capture from "./pages/Capture";
 import Trays from "./pages/Trays";
 import Menu from "./pages/Menu";
@@ -79,12 +79,18 @@ export default function App() {
         {health && (
           <div className="status-dots" aria-label="Estimators">
             <span className={health.mass_model ? "on" : ""} title={health.loading ? "Loading the model…" : health.mass_model ?? "No trained model loaded"}>
-              {health.loading ? "Model loading…" : "Our model"}<span className="visually-hidden">{health.mass_model ? ": on" : ": off"}</span>
+              {health.loading ? "Model loading…" : DEMO ? "Recorded readings" : "Our model"}<span className="visually-hidden">{health.mass_model ? ": on" : ": off"}</span>
             </span>
             {health.vision_llm && <span className="on" title="On">Vision AI</span>}
           </div>
         )}
       </header>
+      {DEMO && (
+        <p className="demo-note" role="note">
+          Web demo: the app's real screens with the model's recorded readings and simulated canteen data.{" "}
+          <a href="https://github.com/roasteduck04/scrapscale">Get the full app</a>
+        </p>
+      )}
       <main>
         {healthError && (
           <div className="banner error" role="alert">

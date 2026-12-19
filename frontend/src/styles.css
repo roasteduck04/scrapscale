@@ -239,3 +239,9 @@ input.inline { width: 84px; padding: 5px 8px; border: 1px solid var(--line); bor
 .legend .key { display: inline-flex; align-items: center; gap: 6px; }
 .legend .swatch { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
 .legend .swatch.dashed { height: 0; background: none; border-top: 2px dashed; }
+
+/* web demo (VITE_DEMO) */
+.demo-note { margin: 0; padding: 8px 24px; font-size: 13px; color: var(--ink-2); border-bottom: 1px solid var(--line); text-align: center; }
+.demo-samples { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.demo-samples button { padding: 0 0 8px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
+.demo-samples img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; margin-bottom: 8px; }

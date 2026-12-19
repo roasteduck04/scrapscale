@@ -1,6 +1,13 @@
-import { useEffect, useRef, useState } from "react";
-import { api, ApiError, fmt, LEFTOVER_LABEL, METHOD_LABEL, type FramingProblem, type Health, type LeftoverKind, type MenuItem, type Tray } from "../api";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { api, ApiError, DEMO, fmt, LEFTOVER_LABEL, METHOD_LABEL, type FramingProblem, type Health, type LeftoverKind, type MenuItem, type Tray } from "../api";
 import { CameraIcon, CheckIcon, InfoIcon } from "../icons";
+
+// only in the web demo, where a visitor has no tray return to photograph
+const Samples = DEMO ? lazy(async () => {
+  const demo = await import("../demo");
+  const { samples } = await demo.recording();
+  return { default: ({ onPick }: { onPick: (f: File) => void }) => <demo.DemoSamples samples={samples} onPick={onPick} /> };
+}) : null;
 
 /** Shrink phone photos before upload: 12 MB in, ~300 KB out, same information for the model. */
 async function downscale(file: File, max = 1600): Promise<Blob> {
@@ -109,7 +116,7 @@ export default function Capture({ health }: { health: Health | null }) {
     setManual(false);
     setMostlyLeft(null);
     if (input.current) input.current.value = "";  // so the same file chosen again still counts as a change
-    input.current?.click();
+    if (!DEMO) input.current?.click();
   }
 
   const ready = !!file && (canDetectDish || dishId !== "");
@@ -125,17 +132,18 @@ export default function Capture({ health }: { health: Health | null }) {
           the input must exist while the result is showing. */}
       <input
         ref={input} id="photo" type="file" accept="image/*" capture="environment" className="visually-hidden" tabIndex={-1}
-        onChange={(e) => pick(e.target.files?.[0])}
+        onChange={(e) => { pick(e.target.files?.[0]); if (DEMO) import("../demo").then((d) => d.ownPhoto()); }}
       />
       {result ? (
         <Result tray={result} preview={preview} onNext={next} onChange={setResult} onUndone={() => {
           // back to the form with the dish kept, ready for a retake
           setResult(null);
           loadWeek();
-          input.current?.click();
+          if (!DEMO) input.current?.click();
         }} />
       ) : (
         <div className="card stack">
+          {Samples && <Suspense fallback={null}><Samples onPick={pick} /></Suspense>}
           <label className="dropzone" htmlFor="photo" tabIndex={0} role="button" aria-label={preview ? "Retake or choose another photo" : "Take or choose a photo"}
             onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.current?.click(); } }}>
             {preview ? (
