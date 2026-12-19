@@ -119,7 +119,7 @@ export default function Dashboard() {
 
           <section className="card">
             <h2>Daily waste rate</h2>
-            <p className="card-sub">Share of food served that came back uneaten, per day</p>
+            <p className="card-sub">Share of food served that came back uneaten, per day (today joins once it is over)</p>
             <WithTable table={<DayTable rows={stats.daily} focus={focusName(stats)} />}>
               <DailyChart rows={stats.daily} focus={focusName(stats)} focusInfo={stats.daily_focus ?? null}
                 changes={stats.portion_changes.map((c) => c.changed_at.slice(0, 10))} />
@@ -218,7 +218,10 @@ function focusName(stats: Stats): string | null {
 function DailyChart({ rows, changes, focus, focusInfo }: {
   rows: DayStat[]; changes: string[]; focus: string | null; focusInfo: Stats["daily_focus"] | null;
 }) {
-  const data = rows.map((r) => ({
+  // today is left out until it is over: a few morning trays would draw a false plunge or spike
+  const today = new Date().toLocaleDateString("sv");  // local YYYY-MM-DD
+  const full = rows.filter((r) => r.date !== today);
+  const data = (full.length ? full : rows).map((r) => ({
     ...r, pct: r.waste_share * 100, focusPct: r.focus_waste_share == null ? null : r.focus_waste_share * 100,
   }));
   const dates = new Set(data.map((d) => d.date));

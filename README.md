@@ -1,5 +1,7 @@
 # ScrapScale
 
+[![CI](https://github.com/roasteduck04/scrapscale/actions/workflows/ci.yml/badge.svg)](https://github.com/roasteduck04/scrapscale/actions/workflows/ci.yml)
+
 An old phone above the canteen tray return estimates the grams of food left on the plates it scans, tells stalls
 which portions to cut, and checks whether the cut worked. Cutting portions stops waste being cooked at
 all, which beats composting it afterwards. Built for Arbiter Hacks V1 (Theme track: Rethinking Waste).
@@ -34,7 +36,7 @@ on simulated sample data.*
 - `Dockerfile` – the app in one image (demo mode with sample data on port 7860)
 
 **The model and how it was tested**
-- `ml/` – training, evaluation and the checks behind every number in this README;
+- `ml/` – training, evaluation and the checks behind the accuracy and advice numbers here;
   `ml/results/` holds the results files they produce ([docs/MODEL.md](docs/MODEL.md) explains them)
 - `notebooks/` – the GPU fine-tuning notebook (Kaggle or Colab)
 
@@ -52,6 +54,11 @@ cd frontend && npm install && npm run build && cd ..
 python -m backend.app.seed --simulate     # Singapore canteen menu + labelled demo history
 uvicorn backend.app.main:app --port 8000  # open http://localhost:8000
 ```
+**Try it in five minutes:** on *Scan a tray*, choose `backend/tests/fixtures/nutrition5k_dish_1558030289.png` as the photo, pick any
+dish and tap *Analyse tray*; on the *Dashboard*, apply a suggested cut; then see *Did it work?* for the chicken rice cut already in
+the sample data. To scan from a phone on the same Wi-Fi, add `--host 0.0.0.0` and open the computer's address; turn off the phone's
+screen timeout, since browsers let a page keep the screen on only over HTTPS.
+
 Or with Docker: `docker build -t scrapscale . && docker run -p 7860:7860 scrapscale`. Requirements, every
 setting, deploying for a real canteen, and setting one up (camera, calibration, weekly scale check):
 **[docs/DEPLOY.md](docs/DEPLOY.md)**.
@@ -160,7 +167,7 @@ the cleaning contractor whose staff clear the trays, since they do the scanning.
 | 6 | Read **Did it work?** Success: waste per tray on the changed dishes falls at least 20% net of the unchanged dishes, with its 95% range below zero, and their sales (from the stall's till; the app doesn't track sales) stay within 10% | Operator |
 
 Why 20 a day: in the app's simulation (where the check reads a planted −38.5% as −38% on average over 60 random histories, and its 95% range
-contains the true value in 57 of them), subsampled to
+contains the true value in 57 of them: `python -m ml.pilot_precision`), subsampled to
 the pilot's scan rates with the other dishes at 30 a week, the net change's 95% range is about ±12
 percentage points at 20 plates a day of the changed dish (about 280 a side), so a 20% fall clears zero. At
 only 30 a week (60 a side) it is about ±17, and a 20% fall barely does.
@@ -169,7 +176,7 @@ only 30 a week (60 a side) it is about ±17, and a 20% fall barely does.
 - Hardware: a spare phone on a stand above the tray return (stand about S$20), a kitchen scale (about
   S$10), and any computer with about 2 GB free memory for the server, such as the canteen office's PC
   (the model reads a photo in about 1 s on a laptop CPU and needs about 1 GB). No GPU, no subscription.
-- Staff time: a scan is a tap on the dish and a photo; a finished plate is one tap. Advice needs 30 plates
+- Staff time: a scan is a photo, a tap on the dish and a tap on Analyse; a finished plate is one tap. Advice needs 30 plates
   per dish a week, about 45 scans a day in one short slot; during the before/after weeks about 75 a
   day. At an assumed 5 s a scan (not yet timed with canteen staff) that is 4–6 minutes a day, plus about
   20 plates a week weighed. The scan page shows each dish's count against its 30, and "x/20 today" for a
@@ -179,7 +186,7 @@ only 30 a week (60 a side) it is about ±17, and a 20% fall barely does.
 - Habits that keep it cheap: scan in short fixed slots rather than through the whole lunch peak, so
   nobody is slowed down, and rotate them across the service (say 11:30, 12:30 and 13:30 on different
   days), scanning every tray in a slot, finished plates too, so the sample is typical of every plate sold; a S$5 Bluetooth shutter on the
-  stand lets staff take the photo without touching the phone with dirty gloves; a sign at the tray
+  stand means fewer touches of the phone with dirty gloves; a sign at the tray
   return says the camera photographs plates only (photos stay on the canteen's own PC and are
   deleted after 30 days, `PLATE_PHOTO_DAYS`, while the grams stay), as Singapore's PDPA expects a notice
   wherever a camera might catch a person.

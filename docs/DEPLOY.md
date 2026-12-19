@@ -131,7 +131,7 @@ shrinks quickly with more trays, as long as the weekly scale check keeps bias in
 The dashboard gives advice once a dish has 30 trays at its current serving, and the scan page shows each
 dish's count for the week ("12/30"), so one person can scan in quiet moments rather than at the peak. The
 scan page keeps the last dish picked, so a run of plates from one stall is: open camera, shoot, Analyse.
-Savings on the dashboard count scanned trays only, so with sampling the real saving is larger.
+The dashboard shows savings for the scanned trays and, once dishes have plates sold a day on the menu, for every plate sold.
 
 **How the advice guards against the model's error.** A model that reads plates high (see
 [MODEL.md](MODEL.md#accuracy-on-held-out-plates)) would make diners look as if they ate less and push cuts

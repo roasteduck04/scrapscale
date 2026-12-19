@@ -1,5 +1,5 @@
 {
-  "about": "Every number in README.md, docs/ and the Devpost text comes from this file. finetuned: the model the app ships (DINOv2-base fine-tuned, models/base via scripts/fetch_model.py). finetuned_small: the Dec 8 model, now the committed fallback in models/. frozen_head: frozen DINOv2-small features + ridge, the first model and the last fallback. experiments_round2: the selection rule's table (docs/MODEL.md).",
+  "about": "The model, advice and pilot-precision numbers in README.md, docs/ and the Devpost text come from this file. finetuned: the model the app ships (DINOv2-base fine-tuned, models/base via scripts/fetch_model.py). finetuned_small: the Dec 8 model, now the committed fallback in models/. frozen_head: frozen DINOv2-small features + ridge, the first model and the last fallback. experiments_round2: the selection rule's table (docs/MODEL.md).",
   "finetuned": {
     "backbone": "facebook/dinov2-base",
     "epochs": 15,
@@ -4031,6 +4031,17 @@
         "unneeded": 0.28,
         "cut_too_deep_by_over_10g": 0.094
       }
+    }
+  },
+  "pilot_precision": {
+    "what": "the app's before/after check on random simulated canteens with one planted change",
+    "histories": 60,
+    "planted_net_change": -0.385,
+    "mean_net_change": -0.376,
+    "range_holds_planted": 57,
+    "half_width_points": {
+      "60_a_side": 17.4,
+      "280_a_side": 11.7
     }
   }
 }
