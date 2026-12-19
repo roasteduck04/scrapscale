@@ -8,7 +8,7 @@ Nutrition5k (what the model learned on) has full plates. These two public datase
 a meal, weighed on a scale, photographed by other teams with their own cameras:
 
   * Food Waste Dataset (AI Service Centre Berlin-Brandenburg / HPI, 2025, CC BY 4.0): 16 meals from a
-    care-home catering test kitchen in Germany, each photographed 12-40 times from above after eating,
+    catering test kitchen in Germany (its company supplies care homes), each photographed 12-40 times from above after eating,
     with the grams of every ingredient scraped off and weighed. Truth = the sum of those grams.
   * LeFood-Set (Sari, Nakazawa & Wani, PLOS ONE 2025, CC BY 4.0): Indonesian hospital food, one item
     per plate, weighed before and after eating, photographed at 45 degrees (not from above). A trained

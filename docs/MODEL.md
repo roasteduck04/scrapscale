@@ -108,7 +108,7 @@ Leftovers are smaller than full meals, so error by plate size matters more than 
   typical error", which held for only 62%, and a note where validation said the model read 5 g or more
   high or low at that reading; test didn't confirm those notes, so the app no longer shows them. Each model
   has its own table (`error_tables` in `metrics.json`, from validation only), so the small fallback shows
-  its own range. **On real leftovers it is too narrow:** on the German care-home photos (16 meals,
+  its own range. **On real leftovers it is too narrow:** on the German test-kitchen photos (16 meals,
   scale weights) it held for 64% of photos as shipped, 71% after the leave-one-meal-out scale check, and
   77% if the two widths are refitted on that site's own weighed plates (`foodwaste_hf.range_80_coverage`
   in `metrics.json`). A new site should treat it as roughly a 2-in-3 range until it has weighed plates.
@@ -261,7 +261,7 @@ photographed by other teams with their own cameras and plates. We ran the shippe
 unchanged: no training, no tuning (`python scripts/download_external.py`, then
 `python -m ml.external_eval`; every reading in `ml/results/external_predictions.csv`).
 
-**Leftovers photographed from above (German care-home kitchen, 16 meals, 375 photos).** Each meal was
+**Leftovers photographed from above (German catering test kitchen, 16 meals, 375 photos).** Each meal was
 photographed 12–40 times after eating, then the leftovers were scraped off and weighed (26–218 g, mean
 103 g; Food Waste Dataset, AI Service Centre Berlin-Brandenburg / HPI, CC BY 4.0). The app reads one
 photo per tray, so the per-photo rows are the ones that match it:

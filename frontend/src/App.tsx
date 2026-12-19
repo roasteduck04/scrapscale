@@ -81,7 +81,7 @@ export default function App() {
             <span className={health.mass_model ? "on" : ""} title={health.loading ? "Loading the model…" : health.mass_model ?? "No trained model loaded"}>
               {health.loading ? "Model loading…" : "Our model"}<span className="visually-hidden">{health.mass_model ? ": on" : ": off"}</span>
             </span>
-            <span className={health.vision_llm ? "on" : ""} title={health.vision_llm ? "On" : "Off (no API key)"}>Vision AI</span>
+            {health.vision_llm && <span className="on" title="On">Vision AI</span>}
           </div>
         )}
       </header>

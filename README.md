@@ -4,7 +4,7 @@ An old phone above the canteen tray return estimates the grams of food left on t
 which portions to cut, and checks whether the cut worked. Cutting portions stops waste being cooked at
 all, which beats composting it afterwards. Built for Arbiter Hacks V1 (Theme track: Rethinking Waste).
 
-**Demo video (2:48):** https://youtu.be/obKfr4B1mgk
+**Demo video (2:56):** https://youtu.be/obKfr4B1mgk
 
 **Why it matters:** Chinese university canteens bin about 143 g of food per meal (9,192 weighed meals; Qian et al.
 2022). For one canteen serving 1,000 plates a day, if waste falls 20% on the dishes that carry a fifth to a
@@ -18,7 +18,7 @@ confirmed by 20 plates a week on a kitchen scale ([pilot plan](#pilot-plan)).
 <img src="docs/dashboard.png" width="67%" alt="Dashboard: waste by dish, one suggested change per dish, and the before/after check with a 95% range">
 </p>
 
-*Left: a real leftover from another team's dataset (a German care-home kitchen; picked by rule as the
+*Left: a real leftover from another team's dataset (a German catering test kitchen; picked by rule as the
 median case: the median-error meal, its median-reading photo). The model read 56 g; the scale said 46 g.
 The framing warning comes from the default check, which a site retrains on its own stand. At that kitchen
 the model reads high, which the weekly scale check corrects (20 g → 15 g per photo). Right: the dashboard
@@ -42,6 +42,19 @@ on simulated sample data.*
 - `scripts/` – data download, model fetch, camera calibration, scale check, figures and screenshots
 - `docs/` – [MODEL.md](docs/MODEL.md) (full evaluation), [DEPLOY.md](docs/DEPLOY.md) (running a canteen), figures
 - `data/` – downloaded datasets (not committed)
+
+## Quick start
+```
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+pip install -r requirements.txt
+python scripts/fetch_model.py             # the model (174 MB, checksum-checked); without it a smaller one runs
+cd frontend && npm install && npm run build && cd ..
+python -m backend.app.seed --simulate     # Singapore canteen menu + labelled demo history
+uvicorn backend.app.main:app --port 8000  # open http://localhost:8000
+```
+Or with Docker: `docker build -t scrapscale . && docker run -p 7860:7860 scrapscale`. Requirements, every
+setting, deploying for a real canteen, and setting one up (camera, calibration, weekly scale check):
+**[docs/DEPLOY.md](docs/DEPLOY.md)**.
 
 ## How it works
 1. **Photo in.** A phone at the tray-return point photographs the plate from above.
@@ -86,7 +99,7 @@ Tested on 502 weighed cafeteria plates the model never saw (Nutrition5k's offici
 | **ScrapScale: DINOv2-base, fine-tuned end to end, from the colour image alone (no depth)** | **25 g** |
 
 - **15 g** on leftover-sized plates (under 150 g).
-- **On real leftovers it never trained on** (a German care-home kitchen's after-meal photos from above,
+- **On real leftovers it never trained on** (a German catering test kitchen's after-meal photos from above,
   weighed by that team; 16 meals, 375 photos): **20 g** per photo (19 g per meal, where guessing from the other meals is off by 49 g), **15 g** after a scale
   check on the other meals; weighing 5 meals fixed most of the bias. From a 45° angle on single small
   items it is barely better than a constant guess, which is why it needs the overhead stand
@@ -124,7 +137,7 @@ Several open projects scan canteen trays too. Common shortcuts, and what ScrapSc
   other teams' datasets, with an 80% range whose coverage is measured.
 - **Weight from the area of food in the photo**, which ignores how high it is piled. Counting food pixels is
   off by 69 g here; the trained model by 25 g.
-- **Tests on a few dozen plates.** Ours: 502 + 375 + 524 photos, with session-level confidence intervals.
+- **Tests on a few dozen plates.** Ours: 502 plates, 524 plates, and 375 photos of 16 meals, with session-level confidence intervals.
 - **A manual slider to fix bad readings.** Here, staff weighings fit a correction for the whole site, and the
   framing check asks for a retake before a bad photo is read at all.
 - **Ranking dishes and stopping there.** Each portion change is checked against unchanged dishes.
@@ -133,19 +146,6 @@ Several open projects scan canteen trays too. Common shortcuts, and what ScrapSc
 
 What others do that ScrapScale doesn't yet: several dishes on one tray, before-and-after photo pairs, and a
 public hosted demo.
-
-## Quick start
-```
-pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-pip install -r requirements.txt
-python scripts/fetch_model.py             # the model (174 MB, checksum-checked); without it a smaller one runs
-cd frontend && npm install && npm run build && cd ..
-python -m backend.app.seed --simulate     # Singapore canteen menu + labelled demo history
-uvicorn backend.app.main:app --port 8000  # open http://localhost:8000
-```
-Or with Docker: `docker build -t scrapscale . && docker run -p 7860:7860 scrapscale`. Requirements, every
-setting, deploying for a real canteen, and setting one up (camera, calibration, weekly scale check):
-**[docs/DEPLOY.md](docs/DEPLOY.md)**.
 
 ## Pilot plan
 How we'd run it at one NTU tray return, and how we'd know it worked. Before week 1: the stall tenants
@@ -196,7 +196,7 @@ CO₂e ÷ 1.55 Mt of food). It is an illustration until a pilot measures the rea
 One dish per photo, so a tray with plates from two stalls needs two photos. Soups and gravies
 (laksa, yong tau foo soup) can't be weighed from above: the model sees the noodles and toppings, not the
 broth, so a pilot should start with dry dishes or weigh soup bowls separately. Accuracy has been
-measured on Nutrition5k (US cafeteria food) and on one site's real leftovers (a German care-home
+measured on Nutrition5k (US cafeteria food) and on one site's real leftovers (a German catering test
 kitchen, 16 meals, from above). On public photos of Singapore dishes (not
 weighed) it gives full-plate-sized readings when the photo is framed like the stand, and fails when the
 camera is too close or too far ([MODEL.md](docs/MODEL.md#robustness-same-plate-different-photo)). The

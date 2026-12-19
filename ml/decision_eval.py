@@ -10,7 +10,7 @@ What the model "would have read", by plate size:
 - under 5 g: staff tap "Clean plate" (one tap in the app), so the reading is 0;
 - 5-20 g: the true grams plus an over-read drawn from Nutrition5k's near-empty test plates (1-9 g food,
   read 11-88 g; `analysis.near_empty_plates`), since a nearly clean plate gets an additive error;
-- 20 g and more: true grams x a real error. Source "german_real_leftovers": the German care-home photos
+- 20 g and more: true grams x a real error. Source "german_real_leftovers": the German test-kitchen photos
   (16 weighed meals); errors split into a per-meal part (the same food read high or low every time) and a
   per-photo part; each simulated dish draws one meal's bias for all its trays. Source
   "nutrition5k_under_150g": test plates of 10-150 g, each plate's error drawn independently (the
